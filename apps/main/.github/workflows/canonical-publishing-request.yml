@@ -1,0 +1,45 @@
+name: Canonical publishing request staging review
+on:
+  push:
+    branches: [phase-canonical-publishing-request]
+  pull_request:
+    paths:
+      - 'src/features/agreements/**'
+      - 'src/components/publish/**'
+      - 'src/pages/PublishWithUsPage.tsx'
+      - 'tests/unit/canonicalPublishingRequest.test.ts'
+      - 'tests/unit/hostedCanonicalBuild.test.ts'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/canonical-publishing-request.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx vitest run tests/unit/canonicalPublishingRequest.test.ts tests/unit/hostedCanonicalBuild.test.ts tests/unit/publishPhase2.test.ts tests/unit/phase3AgreementAndCart.test.ts tests/unit/phase4CheckoutAndPayment.test.ts
+      - run: npm run build
+      - name: Build opt-in staged request flow (synthetic public configuration)
+        env:
+          VITE_STAGED_AGREEMENTS: 'true'
+          VITE_CANONICAL_PUBLISHING_REQUESTS: 'true'
+          VITE_STAGING_FIREBASE_CONFIG: '{"projectId":"astralink-staging-fixture","apiKey":"public-fixture-key","appId":"1:123456789012:web:abc123","authDomain":"astralink-staging-fixture.firebaseapp.com","firestoreDatabaseId":"(default)","storageBucket":"astralink-staging-fixture.firebasestorage.app","messagingSenderId":"123456789012"}'
+          ASTRALINK_STAGING_PRODUCTION_PROJECT_ID: 'astralink-live-fixture'
+          VITE_CANONICAL_STAGING_WEBSITE_URL: 'https://web.staging-fixture.org'
+          VITE_CANONICAL_PUBLISHING_API_URL: 'https://api.staging-fixture.org'
+          VITE_CANONICAL_AUTHOR_PORTAL_URL: 'https://author.staging-fixture.org'
+        run: npm run build:canonical:staging
+      - name: Verify separate staging website artifact
+        run: grep -q 'STAGING — TEST DATA ONLY' dist-staging-website/index.html

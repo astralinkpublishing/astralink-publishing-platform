@@ -1,0 +1,88 @@
+# ==============================================================================
+# Google Cloud Run Job Manifest — Astralink-Commerce DB Migration & Seed
+# ==============================================================================
+# Target Project : spartan-monument-v7cdj
+# Region         : asia-east1
+#
+# Runs Medusa v2 database migrations (`medusa db:migrate`) and production-safe
+# idempotent commerce bootstrapping (`src/scripts/seed.ts`):
+#   - India region & INR currency + India GST tax region
+#   - Publishing Services & Bookstore sales channels + Jaipur stock location
+#   - Official Astralink Publishing Plans only (demo products & promo codes DISABLED)
+#   - Scoped Publishable Keys + Secret Admin API Key synced directly to Secret Manager
+#     (zero secret values printed to Cloud Logging)
+#
+# Uses dedicated least-privilege setup SA (`astralink-commerce-setup-sa`) so the
+# runtime Medusa service never holds Secret Manager write permissions.
+# ==============================================================================
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: astralink-commerce-setup
+  labels:
+    app: astralink-commerce
+    task: db-migrate-and-seed
+spec:
+  template:
+    spec:
+      taskCount: 1
+      template:
+        metadata:
+          annotations:
+            run.googleapis.com/cloudsql-instances: "<CLOUD_SQL_CONNECTION_NAME>"
+        spec:
+          serviceAccountName: "astralink-commerce-setup-sa@spartan-monument-v7cdj.iam.gserviceaccount.com"
+          maxRetries: 1
+          timeoutSeconds: 600
+          containers:
+            - image: "asia-east1-docker.pkg.dev/spartan-monument-v7cdj/astralink-commerce/server:latest"
+              command: ["/app/scripts/run-setup-job.sh"]
+              resources:
+                limits:
+                  cpu: "1000m"
+                  memory: "1Gi"
+              env:
+                - name: NODE_ENV
+                  value: "production"
+                - name: MEDUSA_TELEMETRY_DISABLED
+                  value: "1"
+                - name: GCP_PROJECT_ID
+                  value: "spartan-monument-v7cdj"
+                - name: MEDUSA_BACKEND_URL
+                  value: "<COMMERCE_PUBLIC_URL>"
+                - name: FIREBASE_PROJECT_ID
+                  value: "spartan-monument-v7cdj"
+                - name: ASTRALINK_CUSTOMER_REGISTRY_DATABASE_ID
+                  value: "ai-studio-astralinkpublish-e4372358-782d-45a3-9c3e-1831eab9b986"
+                - name: ASTRALINK_ADMIN_EMAILS
+                  value: "astralinkpublishing@gmail.com"
+                - name: ASTRALINK_SEED_DEMO_PRODUCTS
+                  value: "false"
+                - name: ASTRALINK_SEED_PROMOTIONS
+                  value: "false"
+                - name: ASTRALINK_SECRET_MANAGER_SYNC
+                  value: "true"
+                - name: ZOHO_PAYMENTS_ENV
+                  value: "sandbox"
+                - name: ALLOW_LIVE_PAYMENTS
+                  value: "false"
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: astralink-commerce-database-url
+                      key: latest
+                - name: JWT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: astralink-commerce-jwt-secret
+                      key: latest
+                - name: COOKIE_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: astralink-commerce-cookie-secret
+                      key: latest
+                - name: ASTRALINK_COMMERCE_INTERNAL_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: astralink-commerce-internal-token
+                      key: latest

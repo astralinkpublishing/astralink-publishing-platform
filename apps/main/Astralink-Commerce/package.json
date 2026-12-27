@@ -1,0 +1,57 @@
+{
+  "name": "astralink-commerce",
+  "version": "1.0.0",
+  "description": "Standalone Medusa.js v2 commerce backend for Astralink Publishing Services and Astralink Bookstore",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev": "medusa develop",
+    "build": "medusa build",
+    "start": "medusa start",
+    "start:cloudrun": "sh ./scripts/start-cloudrun.sh",
+    "db:preflight": "node ./scripts/db-preflight.mjs",
+    "db:migrate": "medusa db:migrate",
+    "seed": "medusa exec ./src/scripts/seed.ts",
+    "create-admin": "medusa user",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run --config vitest.config.ts tests/unit",
+    "test:sandbox": "node ../scripts/isolated-run.mjs commerce test",
+    "docker:dev:up": "docker compose up -d",
+    "docker:dev:down": "docker compose down",
+    "docker:sandbox:up": "docker compose -f docker-compose.sandbox.yml up -d",
+    "docker:sandbox:down": "docker compose -f docker-compose.sandbox.yml down",
+    "sandbox:migrate": "node ../scripts/isolated-run.mjs commerce migrate",
+    "sandbox:seed": "node ../scripts/isolated-run.mjs commerce seed",
+    "sandbox:start": "node ../scripts/isolated-run.mjs commerce start",
+    "env:audit": "node ./scripts/inspect-and-prepare-env.mjs",
+    "verify:connectivity": "node ./scripts/verify-medusa-connectivity.mjs"
+  },
+  "dependencies": {
+    "@medusajs/admin-sdk": "2.23.2",
+    "@medusajs/cli": "2.23.2",
+    "@medusajs/framework": "2.23.2",
+    "@medusajs/medusa": "2.23.2",
+    "dotenv": "^16.4.7",
+    "firebase-admin": "14.6.0",
+    "ioredis": "^5.6.0",
+    "pg": "^8.14.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@medusajs/test-utils": "2.23.2",
+    "@swc/core": "^1.10.18",
+    "@swc/helpers": "0.5.17",
+    "@types/node": "^22.14.0",
+    "ts-node": "10.9.2",
+    "typescript": "^5.8.2",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@medusajs/cloud": {
+      "dompurify": "3.5.0"
+    }
+  }
+}

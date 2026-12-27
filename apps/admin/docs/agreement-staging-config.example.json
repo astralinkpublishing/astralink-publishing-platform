@@ -1,0 +1,20 @@
+{
+  "environment": "staging",
+  "stagingProjectId": "",
+  "productionProjectId": "",
+  "databaseId": "(default)",
+  "privateBucket": "",
+  "apiUrl": "",
+  "adminUrl": "",
+  "authorPortalUrl": "",
+  "websiteUrl": "",
+  "planCatalogPath": "",
+  "planCatalogSha256": "",
+  "legalTemplatePath": "",
+  "legalTemplateSha256": "",
+  "latinFontPath": "",
+  "devanagariFontPath": "",
+  "firstPartySigningEnabled": false,
+  "emailMode": "manual_draft",
+  "gatewayMode": "disabled"
+}

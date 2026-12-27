@@ -1,0 +1,71 @@
+/* Shared customer account shell, isolated from the public site and admin. */
+.ua-shell{background:#f8f9fb;min-height:100dvh;color:#0a2a66}
+.ua-layout{display:grid;min-height:100dvh;grid-template-columns:220px minmax(0,1fr);align-items:start;max-width:1440px;margin:auto;padding:24px;gap:32px}
+.ua-sidebar{position:sticky;top:24px;min-width:0;border:1px solid #e2e6ec;border-radius:16px;background:#fff;padding:16px 12px;box-sizing:border-box;max-height:calc(100dvh - 48px);overflow:auto}
+.ua-sidebar-brand{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px 18px}
+.ua-sidebar-brand a{display:block;min-width:0}
+.ua-sidebar-brand img{display:block;width:144px;max-width:100%;height:auto;object-fit:contain}
+.ua-menu{display:flex;flex-direction:column;gap:0}
+.ua-menu-group{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-top:1px solid #e7ebf1}
+.ua-menu-group:first-child{padding-top:4px;border-top:0}
+.ua-menu-group:last-child{padding-bottom:0}
+.ua-menu-label{font-size:10px;letter-spacing:.07em;font-weight:600;text-transform:uppercase;color:#53647c;padding:0 10px 3px}
+.ua-menu-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border-radius:8px;color:#53647c;font-size:13px;font-weight:500;line-height:1.35;text-decoration:none;box-sizing:border-box;transition:background .15s,color .15s}
+.ua-menu-item svg{flex-shrink:0}
+.ua-menu-item span:nth-child(2){flex:1;min-width:0}
+.ua-menu-item:hover{background:#f2f5f9;color:#0a2a66}
+.ua-menu-item.ua-menu-active{background:#e8edf5;color:#0a2a66;font-weight:600}
+.ua-menu-item:focus-visible,.ua-mobile-menu:focus-visible,.ua-sidebar-brand a:focus-visible{outline:2px solid #0a2a66;outline-offset:2px}
+.ua-menu-count{font-size:11px;font-variant-numeric:tabular-nums;color:#ad5528}
+.ua-mobile-menu{display:none}
+.ua-main{min-width:0;width:100%;max-width:1048px;margin:0 auto}
+.ua-greeting{padding:34px 12px 32px;text-align:center;color:#0a2a66}
+.ua-greeting svg{display:block;margin:0 auto 12px;color:#ce6c2f}
+.ua-greeting h1{margin:0;font-size:clamp(24px,3vw,34px);font-weight:500;letter-spacing:-.035em;line-height:1.18}
+.ua-overview{max-width:850px;margin:0 auto}
+.ua-account-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:44px}
+.ua-book-placeholder{width:72px;min-height:104px;display:grid;place-items:center;flex-shrink:0;background:#eef2f7;color:#53647c;border-radius:5px;border:1px solid #e2e6ec}
+.ua-portal-frame.portal-shell-frame{grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1440px;margin:0 auto;padding:24px;align-items:start}
+.ua-portal-frame .portal-shell-main{min-height:calc(100dvh - 48px)}
+@media(max-width:767px){
+ .ua-layout,.ua-portal-frame.portal-shell-frame{display:flex;flex-direction:column;padding:12px;gap:12px}
+ .ua-sidebar{position:relative;top:auto;width:100%;max-height:none;overflow:visible;padding:8px 10px;border-radius:12px}
+ .ua-sidebar-brand{padding:0;gap:8px;min-height:44px}
+ .ua-sidebar-brand img{width:112px}
+ .ua-mobile-menu{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 9px;border:0;border-radius:8px;background:#eef2f7;color:#0a2a66;font:inherit;font-size:12px;font-weight:600}
+ .ua-menu{display:none;margin-top:10px}.ua-menu.ua-menu-open{display:flex}
+ .ua-greeting{padding:25px 0 24px}
+ .ua-portal-frame .portal-shell-main{width:100%;min-height:calc(100dvh - 90px)}
+}
+@media(prefers-reduced-motion:reduce){.ua-menu-item{transition:none}}
+
+.ua-menu-item .ua-menu-count{flex:none}
+.ua-portal-frame .portal-shell-main > header{min-height:44px}
+
+/* UA07: compact sticky mobile navigation, with bounded scrolling and safe-area space. */
+@media(max-width:767px){
+ .ua-layout,.ua-portal-frame.portal-shell-frame{padding:12px max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .ua-sidebar{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:30;align-self:stretch;box-shadow:0 4px 18px rgba(10,42,102,.045)}
+ .ua-sidebar-expanded .ua-menu{max-height:min(58dvh,460px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-bottom:4px}
+ .ua-mobile-menu{min-width:0;max-width:62%;text-align:left}
+ .ua-mobile-menu span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .ua-mobile-menu svg{flex:none}
+ .ua-account-bar{min-height:40px}
+ .ua-greeting h1{overflow-wrap:anywhere}
+ .ua-main,.ua-portal-frame .portal-shell-main{max-width:100%;min-width:0}
+}
+
+/* Match shared account navigation typography in both bundles. */
+.ua-sidebar,.ua-menu-item,.ua-mobile-menu{font-family:'Plus Jakarta Sans','Plus Jakarta Sans Variable','Noto Sans Devanagari',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+
+/* Keep the workspace menu below the shared site header. */
+.ua-sidebar{top:81px;max-height:calc(100dvh - 97px)}
+.ua-sidebar-brand a{display:none}
+@media(min-width:900px){.ua-sidebar{top:97px;max-height:calc(100dvh - 121px)}}
+@media(min-width:768px){.ua-sidebar-brand{display:none}}
+@media(max-width:767px){
+  .ua-sidebar{top:73px;max-height:calc(100dvh - 154px - env(safe-area-inset-bottom));overflow:auto}
+  .ua-mobile-menu{max-width:100%;width:100%;justify-content:flex-start;background:white;font-size:14px}
+  .ua-mobile-menu span{flex:1}
+}
+.ua-layout,.ua-shell,.ua-portal-frame.portal-shell-frame,.ua-portal-frame .portal-shell-main{min-height:calc(100dvh - 73px)}

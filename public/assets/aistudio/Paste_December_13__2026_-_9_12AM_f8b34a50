@@ -1,0 +1,796 @@
+# **Astralink Publishing — Author & Customer Experience Audit**
+
+मैंने इस audit में Astralink को developer की बजाय एक **35 वर्षीय first-time author** की दृष्टि से देखा है। ऐसा व्यक्ति जिसे publishing की तकनीकी जानकारी कम है, लेकिन अपनी किताब की quality, खर्च, copyright और publishing progress की पूरी चिंता है।
+
+**Audit source:** [Astralink Monorepo — main branch](https://github.com/isrmayank/experimental-mono-repo-Astralink/tree/31293a9a0a2899cd820431b66e8fee449e5132cf?utm_source=chatgpt.com), 12 दिसंबर 2026।
+
+यह actual source-code और customer workflow पर आधारित UX audit है। Live authenticated browser में प्रत्येक option का इस्तेमाल करके परीक्षण नहीं किया गया है। नीचे दिए गए scores मेरे design assessment हैं, वास्तविक customer survey के परिणाम नहीं।
+
+## **1. Overall experience assessment**
+
+Persona alignment
+
+## **7.2/10**
+
+अच्छा foundation, लेकिन simplification की आवश्यकता
+
+Trust & transparency
+
+83/100
+
+Sign-in simplicity
+
+75/100
+
+Navigation clarity
+
+74/100
+
+Publishing onboarding
+
+70/100
+
+Financial clarity
+
+72/100
+
+First-time author friendliness
+
+65/100
+
+Emotional engagement
+
+66/100
+
+मेरी सबसे महत्वपूर्ण observation यह है कि हमने एक काफी advanced publishing management system बनाया है। लेकिन author को उसका management system दिखाई देने की बजाय केवल अपनी किताब की journey दिखाई देनी चाहिए।
+
+## **2. Sign-in और Registration — हर option का audit**
+
+| Existing option              | Audit                                     | Recommendation                            |
+| ---------------------------- | ----------------------------------------- | ----------------------------------------- |
+| Ready for your next chapter? | उत्कृष्ट emotional positioning            | रखें                                      |
+| Original animated logo       | मजबूत brand identity                      | रखें                                      |
+| Continue with Google         | सबसे सरल विकल्प                           | प्राथमिकता दें                            |
+| Continue with Apple          | उपयोगी, यदि configured है                 | रखें                                      |
+| Continue with email          | परिचित और सुरक्षित अनुभव                  | रखें                                      |
+| More sign-in options         | Mobile login छिप जाता है                  | सरल बनाएं                                 |
+| Sign in with mobile          | Mobile-first भारतीय users के लिए उपयोगी   | आसानी से discoverable बनाएं               |
+| Create account               | आवश्यक                                    | स्पष्ट secondary CTA                      |
+| Full name                    | आवश्यक                                    | रखें                                      |
+| Email address                | आवश्यक या login method के अनुसार optional | स्पष्ट करें                               |
+| Mobile number                | उपयोगी                                    | Country code स्पष्ट हो                    |
+| Password                     | आवश्यक                                    | Password requirements पहले दिखें          |
+| Confirm password             | अतिरिक्त friction                         | Password visibility के साथ हटाने पर विचार |
+| Show/Hide password           | अच्छा usability feature                   | रखें                                      |
+| Forgot password              | आवश्यक                                    | Mobile login में भी recovery दें          |
+| Edit email                   | उपयोगी                                    | रखें                                      |
+| Back button                  | आवश्यक                                    | दर्ज की गई जानकारी सुरक्षित रहे           |
+| Error messages               | मौजूद हैं                                 | सरल customer-friendly भाषा सुनिश्चित करें |
+
+### **सबसे महत्वपूर्ण समस्या**
+
+Mobile sign-in वर्तमान में mobile number और password पर आधारित है। यह OTP login नहीं है। भारतीय ग्राहक सामान्यतः mobile sign-in देखकर OTP की उम्मीद कर सकता है।
+
+इसलिए यदि अभी password-based system रखना है, तो उसका स्पष्ट उल्लेख होना चाहिए। भविष्य में OTP आधारित login का मूल्यांकन किया जा सकता है।
+
+### **Recommended sign-in experience**
+
+## **Astralink**
+
+P U B L I S H I N G
+
+# **Ready for your next chapter?**
+
+[image](https://www.google.com/s2/favicons?domain=https://google.com\&sz=32)
+
+Continue with Google
+
+Continue with Apple
+
+or
+
+Enter your email
+
+Continue with email
+
+Sign in with mobile
+
+New to Astralink? **Create account**
+
+Proposed layout concept — logo का schematic representation है, production में आपका original animated logo ही रहेगा।
+
+## **3. My Account — Customer Experience**
+
+वर्तमान में हमारा unified account चार मुख्य tabs में विभाजित है: Overview, Orders, Documents और Profile।
+
+यह structure अच्छा है। इसे बदलने की जरूरत नहीं है, लेकिन प्रत्येक tab का उद्देश्य अधिक स्पष्ट होना चाहिए।
+
+| Existing option            | Recommendation                                        |
+| -------------------------- | ----------------------------------------------------- |
+| Overview                   | ग्राहक की current journey और pending actions दिखाएं।  |
+| Publishing                 | Active publishing project होने पर इसे प्राथमिकता दें। |
+| Explore plans              | नए ग्राहक के लिए primary action रखें।                 |
+| Open Author Portal         | Existing author के लिए सबसे prominent action बनाएं।   |
+| Shopping                   | Publishing से अलग section रखना सही है।                |
+| Wishlist                   | रखें, केवल shopping section में।                      |
+| Browse books               | रखें।                                                 |
+| Orders — All               | Default filter रखें।                                  |
+| Orders — Publishing        | Publishing package और payment history दिखाएं।         |
+| Orders — Bookstore         | Book purchases और shipment status दिखाएं।             |
+| Documents — All            | सही है।                                               |
+| Invoices                   | Book title, invoice date और download option दें।      |
+| Agreements                 | Signed agreement सीधे डाउनलोड हो सके।                 |
+| Profile                    | Author Portal की profile से duplication समाप्त करें।  |
+| GSTIN                      | Optional ही रखें।                                     |
+| Billing & Delivery Address | दोनों अलग होने की सुविधा दें।                         |
+| Sign out                   | Account & Security में रखें।                          |
+
+### **Recommended Account Overview**
+
+My Account
+
+# **Welcome, Abhishek.**
+
+Overview
+
+Orders
+
+Documents
+
+Profile
+
+### **Your publishing journey**
+
+Your book is taking shape.
+
+Cover design
+
+2 of 6 stages
+
+Continue to Author Portal
+
+### **Shopping**
+
+My orders
+
+Wishlist
+
+Browse bookstore
+
+Proposed layout with illustrative customer data.
+
+सबसे महत्वपूर्ण बदलाव: ग्राहक को बार-बार यह तय नहीं करना चाहिए कि उसे My Account में जाना है या Author Portal में। System को उसकी current journey के अनुसार सही destination प्रमुखता से दिखाना चाहिए।
+
+[Existing AccountPage source](https://github.com/isrmayank/experimental-mono-repo-Astralink/blob/31293a9a0a2899cd820431b66e8fee449e5132cf/apps/main/src/pages/AccountPage.tsx?utm_source=chatgpt.com)
+
+## **4. Author Portal — Menu eligibility**
+
+हमारे current system की सबसे अच्छी चीज adaptive navigation है। अलग-अलग stages पर अलग-अलग menus दिखाई देते हैं।
+
+New userApplicantAuthor
+
+Astralink
+
+Home
+
+My Books
+
+Payments
+
+Royalties
+
+My Documents
+
+Support
+
+My Profile
+
+## **Your author workspace**
+
+Activated author
+
+**Your book is in progress**
+
+Review your book cover and track the publishing process.
+
+Author account activated
+
+ऊपर stages बदलकर वर्तमान menu eligibility का simplified representation देख सकते हैं।
+
+**इस architecture को बिल्कुल नहीं बदलना चाहिए।** नए customer को Royalties, ISBN, Production और financial records जैसे options पहले दिन से दिखाने का कोई फायदा नहीं है।
+
+## **5. Author Dashboard / Home**
+
+**Persona score: 8/10**
+
+Current dashboard में time-based greeting, next required action, activation progress, book cards, upcoming items और account summary मौजूद हैं। यह सही direction है।
+
+| Existing element            | Recommendation                           |
+| --------------------------- | ---------------------------------------- |
+| Good Morning / Evening      | रखें, personal connection बनाता है।      |
+| Greeting icon               | Original Astralink design language रखें। |
+| Inspirational quote         | छोटा और secondary रखें।                  |
+| Next required action        | Dashboard का सबसे महत्वपूर्ण element।    |
+| No action required          | सकारात्मक confirmation दें।              |
+| Account activation progress | Activation के बाद hide हो जाए।           |
+| Your Books                  | Cover और वर्तमान stage प्रमुख हों।       |
+| Upcoming items              | केवल वास्तविक upcoming actions दिखें।    |
+| Payment summary             | बकाया राशि स्पष्ट हो।                    |
+| Royalty summary             | केवल verified earnings दिखें।            |
+| Documents shortcut          | रखें।                                    |
+| Start additional book       | स्पष्ट नाम रखें: Publish another book।   |
+
+### **Ideal Author Dashboard**
+
+# **Good morning, Abhishek.**
+
+Every great book begins with a story.
+
+YOUR NEXT STEP
+
+## **Your cover is ready for review.**
+
+Review the design and let us know if you're happy with it.
+
+Review cover
+
+### **My Books**
+
+BEYOND THE CLASSROOM
+
+A. Sharma
+
+**Beyond the Classroom**
+
+Paperback & eBook
+
+Cover design · Awaiting your approval
+
+1 of 6 stages completed
+
+Amount due
+
+## **₹2,500**
+
+Royalties
+
+## **₹0**
+
+Documents
+
+## **3**
+
+Illustrative design concept, not actual author records.
+
+यहाँ author को login करते ही तीन सवालों के जवाब मिलने चाहिए: मेरी किताब कहाँ तक पहुँची है, मुझे अब क्या करना है और मेरा कितना पैसा बाकी है?
+
+## **6. Publishing Plans और Agreement**
+
+**Persona score: 7/10**
+
+हमने agreement-first workflow बनाया है, जो ग्राहक के भरोसे और transparency के लिए अच्छा है। लेकिन commercial और legal terminology को थोड़ा सरल करने की जरूरत है।
+
+### **Publishing Plans — सभी मुख्य options**
+
+| Option            | Recommendation                                         |
+| ----------------- | ------------------------------------------------------ |
+| Plan selection    | Website जैसा ही pricing और layout रखें।                |
+| Plan details      | Expandable रखें।                                       |
+| Included services | स्पष्ट checklist।                                      |
+| Author copies     | कितनी copies शामिल हैं, स्पष्ट दिखाएं।                 |
+| Royalty           | Percentage और calculation basis समझाएं।                |
+| Book title        | यदि तय नहीं है तो working title स्वीकार करें।          |
+| Full legal name   | Profile से pre-fill करें।                              |
+| Language          | Hindi, English और अन्य भाषाओं का searchable selection। |
+| Phone / WhatsApp  | Existing profile से pre-fill करें।                     |
+| Cancel            | Confirmation के साथ draft सुरक्षित रखें।               |
+| Submit for review | Rename: Send for review।                               |
+
+### **Agreement — चार मुख्य sections**
+
+चार sections वाला हमारा concept बिल्कुल सही है। केवल labels customer-friendly होने चाहिए।
+
+# **Your Publishing Agreement**
+
+Review your selected plan and publishing terms.
+
+Your publishing plan
+
+Services, price and included benefits
+
+Publishing terms
+
+Copyright, royalties and responsibilities
+
+Changes to your plan
+
+Optional requests and custom services
+
+Changes to your agreement
+
+Discuss any terms with our team
+
+Request changes
+
+Review & Sign
+
+### **Agreement के प्रत्येक action का audit**
+
+| Existing option                 | Verdict                                                     |
+| ------------------------------- | ----------------------------------------------------------- |
+| Plan customization comment      | रखें, optional।                                             |
+| Agreement customization comment | रखें, optional।                                             |
+| Add comment                     | सही है, लेकिन submitted और draft comment का अंतर स्पष्ट हो। |
+| Request changes                 | उपयोगी; duplicate comment entry न करनी पड़े।                |
+| Refresh                         | Background refresh संभव हो तो prominent button हटाएं।       |
+| Revision number                 | Secondary information में रखें।                             |
+| Invitation ID                   | Manual fallback के रूप में रखें।                            |
+| Invitation code                 | Primary journey में secure link से acceptance हो।           |
+| Accept invitation               | Email invitation के लिए उपयोगी।                             |
+| Review & Sign                   | सही primary CTA।                                            |
+| Full legal name                 | Pre-fill करके confirmation लें।                             |
+| Consent checkbox                | अनिवार्य रखें।                                              |
+| Draw or upload signature        | Optional रखना सही है।                                       |
+| Government ID reference         | केवल आवश्यक होने पर मांगें।                                 |
+| Download agreement              | Signed version स्पष्ट पहचान के साथ मिले।                    |
+| Complete profile                | केवल वास्तव में pending होने पर दिखाएं।                     |
+
+**मुख्य सुधार:** Invitation ID और Invitation Code manually भरना सामान्य ग्राहक के लिए अनावश्यक friction बन सकता है। इसे हटाने की बजाय secure invitation link को primary experience बनाना चाहिए।
+
+## **7. My Books — सबसे महत्वपूर्ण menu**
+
+**Persona score: 7.5/10**
+
+यह portal का केंद्र होना चाहिए। बाकी सारे menus इसी book journey को support करते हैं।
+
+### **Books directory**
+
+| Existing option      | Recommendation                                  |
+| -------------------- | ----------------------------------------------- |
+| All                  | रखें।                                           |
+| In Progress          | रखें।                                           |
+| Published            | रखें।                                           |
+| Book cover           | हमेशा मुख्य visual element रहे।                 |
+| Plan name            | Secondary information।                          |
+| Progress percentage  | अकेले percentage के बजाय stage भी दिखाएं।       |
+| Pending actions      | बहुत स्पष्ट रखें।                               |
+| Publish another book | रखें, लेकिन existing projects से अलग action हो। |
+
+### **Book के अंदर के सभी छह submenus**
+
+My Books
+
+BEYOND THE CLASSROOM
+
+## **Beyond the Classroom**
+
+Publishing in progress
+
+Cover design
+
+ProgressProofsAgreementFilesAuthor CopiesListings
+
+### **Publishing progress**
+
+Manuscript
+
+Complete
+
+Cover Design
+
+Review required
+
+Interior Formatting
+
+Upcoming
+
+ISBN
+
+Upcoming
+
+Final Approval
+
+Upcoming
+
+Publishing
+
+Upcoming
+
+Interactive UX concept — ऊपर छह submenus बदलकर उनका proposed experience देखें।
+
+### **A. Progress**
+
+| Existing stage / option | Recommendation                                        |
+| ----------------------- | ----------------------------------------------------- |
+| Manuscript              | स्पष्ट दिखे कि received है या submission बाकी है।     |
+| Cover Design            | रखें।                                                 |
+| Draft                   | Rename: Interior Formatting।                          |
+| ISBN                    | छोटा explanation दें कि ISBN क्या है।                 |
+| Final Approval          | स्पष्ट दिखाएं कि approval किससे pending है।           |
+| Publishing              | Published और distribution pending अलग-अलग states हों। |
+| Milestone checklist     | Secondary expandable section में रखें।                |
+| Open                    | Action-specific label दें, जैसे Review cover।         |
+
+**महत्वपूर्ण:** छह stages में एक stage पूरा होना जरूरी नहीं कि वास्तविक कार्य का ठीक 16.7% पूरा होना हो। इसलिए author को estimated completion percentage की बजाय completed stages दिखाना बेहतर होगा।
+
+### **B. Proofs**
+
+| Option            | Recommendation                                       |
+| ----------------- | ---------------------------------------------------- |
+| View proof        | Direct preview की सुविधा।                            |
+| Proof version     | नवीनतम version प्रमुख हो।                            |
+| Approve proof     | Confirmation के साथ रखें।                            |
+| Request revisions | सरल comment box।                                     |
+| Previous versions | History में रखें।                                    |
+| Approval status   | Approved, Awaiting your approval, Changes requested। |
+
+### **C. Agreement**
+
+Signed agreement, selected plan और relevant terms एक जगह रहें। जिस book का agreement पहले से signed है, उसके अंदर अनावश्यक नया agreement workflow नहीं दिखना चाहिए।
+
+### **D. Files**
+
+Current source में manuscript submission के लिए publishing coordinator से Support के माध्यम से संपर्क करने को कहा जाता है।
+
+यह workflow नए author को थोड़ा भ्रमित कर सकता है।
+
+| Option                | Recommendation                                 |
+| --------------------- | ---------------------------------------------- |
+| Manuscript submission | Dedicated Upload manuscript action बेहतर होगा। |
+| Contact coordinator   | Secondary सहायता विकल्प।                       |
+| Formats & ISBN        | अलग स्पष्ट section रखें।                       |
+| Book files            | File type, upload date और version दिखाएं।      |
+| Final manuscript      | स्पष्ट पहचान के साथ रखें।                      |
+| Download              | जहाँ अनुमति है वहीं direct download दें।       |
+
+### **E. Author Copies**
+
+| Option                    | Recommendation                                         |
+| ------------------------- | ------------------------------------------------------ |
+| Included copies           | रखें।                                                  |
+| Remaining copies          | प्रमुखता से दिखाएं।                                    |
+| Dispatched copies         | रखें।                                                  |
+| Extra copy price          | Per-copy price स्पष्ट हो।                              |
+| Request additional copies | Rename: Order more copies, यदि वास्तविक order संभव हो। |
+| Select book & edition     | आवश्यक।                                                |
+| Quantity                  | आसान quantity selector।                                |
+| Delivery address          | Saved address से pre-fill करें।                        |
+| Submit request            | Total charges स्पष्ट होने के बाद।                      |
+| Orders and shipments      | Tracking link के साथ।                                  |
+| Confirm delivery          | Delivery के बाद सरल confirmation।                      |
+
+### **F. Listings**
+
+Listings को **Buy & Share** या **Book Listings** नाम देना ज्यादा customer-friendly होगा।
+
+Amazon, Flipkart, Google Books और Astralink Bookstore में जो listings वास्तव में verified हैं, उन्हीं के purchase links दिखें। Copy link और Share book जैसे actions उपयोगी additions होंगे।
+
+[Existing Book Workspace source](https://github.com/isrmayank/experimental-mono-repo-Astralink/blob/31293a9a0a2899cd820431b66e8fee449e5132cf/apps/admin/src/features/portal/components/PortalBookWorkspace.tsx?utm_source=chatgpt.com)
+
+## **8. Payments**
+
+**Persona score: 7.5/10**
+
+ग्राहक को accounting software की जरूरत नहीं है। उसे अपने publishing खर्च की स्थिति जाननी है।
+
+# **Payments**
+
+Outstanding amount
+
+## **₹2,500**
+
+Total publishing cost
+
+## **₹7,500**
+
+Already paid
+
+## **₹5,000**
+
+Make a payment
+
+### **Payment history**
+
+First installment
+
+Offline payment · Confirmed
+
+### **₹5,000**
+
+Invoices & receipts
+
+Proposed layout with illustrative amounts. Live payment capability is not verified.
+
+| Existing option         | Recommendation                         |
+| ----------------------- | -------------------------------------- |
+| Agreed amount           | Rename: Total publishing cost।         |
+| Amount paid             | रखें।                                  |
+| Amount due              | सबसे prominent रखें।                   |
+| Select payment record   | Book title के अनुसार selection।        |
+| Payment schedule        | Rename: Upcoming payments।             |
+| Installments            | Due date और paid status स्पष्ट हो।     |
+| Partial payment         | रखें, policy के अनुसार।                |
+| Offline payment         | Confirmation और receipt उपलब्ध हों।    |
+| Invoices & receipts     | Direct access रखें।                    |
+| Resume sandbox checkout | केवल internal testing में।             |
+| Check test payment      | वास्तविक customer को नहीं दिखना चाहिए। |
+
+Repository में sandbox payment और internal test settlement capability मौजूद है। Final author-facing experience में इन्हें production payment options से पूरी तरह अलग रखना जरूरी है।
+
+## **9. Royalties**
+
+**Persona score: 8.5/10**
+
+यह वर्तमान portal के सबसे अच्छे designed menus में से एक है। इसे भारी redesign की जरूरत नहीं है।
+
+| Existing option         | Recommendation                                 |
+| ----------------------- | ---------------------------------------------- |
+| All titles              | रखें।                                          |
+| Book filter             | एक से अधिक books पर ही दिखे।                   |
+| Total earnings          | प्रमुखता दें।                                  |
+| Paid                    | Rename: Royalties received।                    |
+| Pending                 | Rename: Awaiting payout।                       |
+| Copies sold             | रखें।                                          |
+| Paperback               | रखें।                                          |
+| eBook                   | रखें।                                          |
+| Recent sales            | Platform reporting period के साथ।              |
+| Download statement      | रखें।                                          |
+| Month / Year            | दोनों उपयोगी हैं।                              |
+| Select year             | रखें।                                          |
+| Select month            | रखें।                                          |
+| No published statements | स्पष्ट करें कि statement अभी जारी नहीं हुआ है। |
+
+### **Ideal Royalties layout**
+
+## **Royalties**
+
+All books
+
+Total royalty earnings
+
+## **₹4,850**
+
+## **₹3,600**
+
+Received
+
+## **₹1,250**
+
+Awaiting payout
+
+## **84**
+
+Copies sold
+
+Paperback
+
+60 copies sold
+
+₹3,900
+
+eBook
+
+24 copies sold
+
+₹950
+
+Download royalty statement
+
+Illustrative figures · Based on verified royalty statements.
+
+Royalty के मामले में transparency animation या charts से अधिक महत्वपूर्ण है। Latest statement date और payout status अवश्य स्पष्ट होने चाहिए।
+
+## **10. My Documents**
+
+**Persona score: 8/10**
+
+| Existing option         | Recommendation                                |
+| ----------------------- | --------------------------------------------- |
+| All                     | Default view।                                 |
+| Agreements              | Signed agreement और revisions।                |
+| ISBN                    | Rename: ISBN documents।                       |
+| Payments                | Rename: Invoices & receipts।                  |
+| Royalties               | Royalty statements।                           |
+| Download                | सभी उपलब्ध documents पर consistent icon।      |
+| Document status         | केवल जरूरी status, जैसे Signed या Issued।     |
+| Payment acknowledgments | Invoices & receipts के अंतर्गत व्यवस्थित हों। |
+| No documents available  | कब documents उपलब्ध होंगे, यह बताएं।          |
+
+एक सुधार और करना चाहिए: document को **book title, document type और date** के अनुसार पहचानने की सुविधा हो।
+
+## **11. Support**
+
+**Persona score: 6.5/10**
+
+वर्तमान support system में conversations और structured requests हैं। लेकिन इसका अनुभव ticket management software जैसा नहीं होना चाहिए।
+
+| Existing option      | Recommendation                                            |
+| -------------------- | --------------------------------------------------------- |
+| Subject              | उपयोगी, लेकिन हमेशा mandatory रखना जरूरी नहीं।            |
+| Book                 | केवल multiple books होने पर पूछें।                        |
+| General inquiry      | रखें।                                                     |
+| Topic                | Optional categorization।                                  |
+| Priority             | Normal/Urgent का निर्णय system या support team भी कर सके। |
+| Message              | सबसे prominent field।                                     |
+| Send message         | सही है।                                                   |
+| Conversations        | Chat-style chronological view।                            |
+| Reply                | Conversation के नीचे inline reply।                        |
+| Ticket status        | Open/Resolved की जगह सरल customer-facing भाषा।            |
+| No conversations yet | Helpful welcome state।                                    |
+
+### **Publishing Support**
+
+We're here to help you.
+
+Hello Abhishek! Your cover design is ready for review. Let us know if you would like any changes.
+
+Publishing team
+
+Can we make the title slightly larger?
+
+Write your message...
+
+Ticket-based backend बरकरार रहे। केवल author-facing presentation conversation आधारित बनाई जाए।
+
+## **12. My Profile — सबसे अधिक simplification की जरूरत**
+
+**Persona score: 6.5/10**
+
+हमारे Main Account और Author Portal दोनों में profile fields मौजूद हैं। यह duplication author के लिए confusion पैदा कर सकता है।
+
+| Existing field           | Recommendation                                           |
+| ------------------------ | -------------------------------------------------------- |
+| Full name                | Agreement और account से pre-fill।                        |
+| Pen name                 | Optional।                                                |
+| Email address            | Verified login email और contact email का अंतर स्पष्ट हो। |
+| Mobile number            | एक common source से sync।                                |
+| WhatsApp number          | Same as mobile विकल्प।                                   |
+| Address and location     | Saved billing/delivery address reuse करें।               |
+| Profile photograph       | Optional ही रखें।                                        |
+| Upload photo             | आसान preview और replace।                                 |
+| Remove photo             | रखें।                                                    |
+| Bank account holder name | आवश्यक payout information।                               |
+| Bank name                | रखें।                                                    |
+| Account number           | Saved value masked हो।                                   |
+| IFSC code                | Input validation हो।                                     |
+| UPI ID                   | Optional।                                                |
+| Bank verification status | Pending / Verified की सरल भाषा।                          |
+| Author bio               | Optional।                                                |
+| Profile completion       | केवल आवश्यक fields के आधार पर।                           |
+| Save profile             | एक स्पष्ट action और success confirmation।                |
+
+### **Recommended profile structure**
+
+## **Abhishek Sharma**
+
+Author at Astralink
+
+Personal information
+
+Name, pen name and contact details
+
+Royalty bank details
+
+Required for royalty payments
+
+Public author profile
+
+Photograph and biography · Optional
+
+Account & security
+
+Sign-in and account preferences
+
+Bank details आवश्यक रखने की हमारी policy सही हो सकती है, लेकिन उन्हें मांगने का समय महत्वपूर्ण है। Agreement के बाद स्पष्ट कारण बताकर secure तरीके से collect करना चाहिए। Optional bio या photograph के अभाव में profile को incomplete नहीं बताना चाहिए।
+
+## **13. Sidebar, Header और Mobile Navigation**
+
+| Existing option          | Recommendation                                             |
+| ------------------------ | ---------------------------------------------------------- |
+| Auto-expand sidebar      | Existing functionality रखें।                               |
+| Collapsed icons          | रखें, लेकिन स्पष्ट tooltips जरूरी हैं।                     |
+| Pin sidebar              | उपयोगी, secondary preference।                              |
+| Unpin sidebar            | रखें।                                                      |
+| Focus mode               | Author Portal में कम उपयोगी; advanced preference में रखें। |
+| Pending count badges     | केवल author के actionable tasks गिनें।                     |
+| Logo                     | Portal Home पर ले जाए।                                     |
+| My Profile               | Footer में रखना सही है।                                    |
+| Account menu             | My Account और Sign out स्पष्ट हों।                         |
+| Mobile bottom navigation | अधिकतम पांच options रखें।                                  |
+| Support on mobile        | आसानी से accessible होना चाहिए।                            |
+| Documents on mobile      | Profile या account menu के अंदर छिप न जाए।                 |
+
+### **Recommended mobile navigation**
+
+Home
+
+Books
+
+Payments
+
+Royalties
+
+More
+
+वर्तमान mobile navigation में Profile पांचवां option है। मेरी recommendation उसे More से replace करने की है, जिसके अंदर Documents, Support और My Profile तीनों मिलें। इससे सभी महत्वपूर्ण सुविधाएं आसानी से उपलब्ध रहेंगी।
+
+## **14. UI terminology audit**
+
+हमारे backend की terminology और customer-facing terminology अलग होनी चाहिए।
+
+| Technical wording    | Customer-friendly wording     |
+| -------------------- | ----------------------------- |
+| Portal activation    | Start your publishing journey |
+| Publishing applicant | Your publishing request       |
+| Agreement execution  | Agreement signed              |
+| Approved revision    | Approved version              |
+| Draft                | Interior formatting           |
+| Milestone            | Publishing step               |
+| Receivables          | Amount due                    |
+| Payment schedule     | Upcoming payments             |
+| Entitlement          | Included author copies        |
+| Listing              | Where to buy your book        |
+| Disbursement         | Royalty payment               |
+| Ticket               | Conversation                  |
+| Coordinator          | Publishing team               |
+| Sandbox checkout     | केवल internal testing में     |
+| Synthetic records    | केवल preview में              |
+
+Internal technical vocabulary backend में रहने दें। ग्राहक को दिखने वाली भाषा सरल होनी चाहिए।
+
+## **15. Implementation priorities**
+
+हमें पूरा portal फिर से बनाने की जरूरत नहीं है। Existing architecture और components को reuse करते हुए चार phases में सुधार करना बेहतर होगा।
+
+01
+
+Sign-in & Unified Account
+
+Registration friction, mobile recovery, account routing और profile duplication.
+
+High priority
+
+02
+
+Publishing Onboarding & Agreements
+
+Plan selection, simplified agreement review, secure invitation और clear activation journey.
+
+High priority
+
+03
+
+Author Dashboard & My Books
+
+Next action, six-stage journey, proof approvals, files, author copies और listings.
+
+High priority
+
+04
+
+Financials, Support & Navigation
+
+Payments, royalty clarity, documents, profile, conversations और mobile navigation.
+
+Refinement
+
+## **Final assessment**
+
+| Area              | Current assessment | Target |
+| ----------------- | ------------------ | ------ |
+| Sign-in           | 7.5/10             | 9.5/10 |
+| My Account        | 7/10               | 9.5/10 |
+| Author Dashboard  | 8/10               | 9.5/10 |
+| Plans & Agreement | 7/10               | 9.5/10 |
+| My Books          | 7.5/10             | 9.5/10 |
+| Payments          | 7.5/10             | 9.5/10 |
+| Royalties         | 8.5/10             | 9.5/10 |
+| Documents         | 8/10               | 9.5/10 |
+| Support           | 6.5/10             | 9.5/10 |
+| Profile           | 6.5/10             | 9.5/10 |
+
+**Astralink की core design philosophy होनी चाहिए — Author First, Technology Second.**
+
+हम Apple की simplicity, Claude की minimalism और Astralink की publishing identity को combine करें। Author को यह महसूस होना चाहिए कि एक dedicated publishing team उसकी किताब पर काम कर रही है, न कि उसे स्वयं कोई ERP software manage करना पड़ रहा है।
+
+इस audit में मैंने code में कोई बदलाव नहीं किया है। वास्तविक mobile responsiveness, हर button की functionality, authentication recovery, payment transactions और author-specific access का end-to-end browser audit अभी बाकी है।

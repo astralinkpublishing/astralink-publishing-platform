@@ -1,0 +1,31 @@
+# Optional Google Cloud Build pipeline for Astralink-Commerce.
+# Run manually via:
+#   gcloud builds submit --config deploy/cloudbuild.yaml --substitutions="_REGION=asia-east1,_REPOSITORY=astralink-commerce,_SHORT_SHA=$(git rev-parse --short HEAD)"
+substitutions:
+  _REGION: asia-east1
+  _REPOSITORY: astralink-commerce
+  _IMAGE_NAME: server
+  _SHORT_SHA: manual
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:${_SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:latest
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:${_SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY

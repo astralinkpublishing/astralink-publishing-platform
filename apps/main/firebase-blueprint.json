@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated author/reader account profile and GST billing details for Astralink Publishing (supports Email+Password, Mobile+Password, and Google Sign-In).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authMethod": {
+          "type": "string",
+          "description": "Primary authentication method used to create the account.",
+          "enum": ["email", "mobile", "google"]
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional contact or billing email address.",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "phone": {
+          "type": "string",
+          "description": "Primary mobile number for login or billing.",
+          "maxLength": 50
+        },
+        "whatsapp": {
+          "type": "string",
+          "description": "Optional WhatsApp contact number.",
+          "maxLength": 50
+        },
+        "penName": {
+          "type": "string",
+          "description": "Optional author pen name.",
+          "maxLength": 120
+        },
+        "billingAddress": {
+          "type": "string",
+          "description": "Optional postal delivery & billing address for books and GST tax invoices.",
+          "maxLength": 400
+        },
+        "gstin": {
+          "type": "string",
+          "description": "Optional 15-character Indian GSTIN for B2B tax invoices.",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "authMethod", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserOrder": {
+      "title": "UserOrder",
+      "description": "Publishing plan or bookstore purchase order and Zoho Books GST invoice record owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Unique order identifier matching the document ID.",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderType": {
+          "type": "string",
+          "description": "Whether this purchase is a publishing plan or a bookstore title.",
+          "enum": ["plan", "book"]
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "Astralink or Zoho Books invoice reference number.",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the parent users/{userId} document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "description": "Publishing plan ID or Bookstore book ID.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "itemTitle": {
+          "type": "string",
+          "description": "Plan display name or Book title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "itemSubtitle": {
+          "type": "string",
+          "description": "Subtitle or author/edition metadata.",
+          "maxLength": 200
+        },
+        "formatLabel": {
+          "type": "string",
+          "description": "Format or edition label (Paperback, eBook, Paperback + eBook).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Quantity purchased (1 to 50)."
+        },
+        "baseAmount": {
+          "type": "number",
+          "description": "Subtotal before GST."
+        },
+        "discountAmount": {
+          "type": "number",
+          "description": "Optional promo discount amount."
+        },
+        "gstRatePercent": {
+          "type": "number",
+          "description": "Applicable GST percentage (0 for printed books, 18 for eBooks/plans)."
+        },
+        "gstAmount": {
+          "type": "number",
+          "description": "Calculated GST amount."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total payable amount."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR", "USD"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "placed", "failed", "refunded"]
+        },
+        "paymentProvider": {
+          "type": "string",
+          "enum": ["zoho_payments", "medusa_store", "direct_order"]
+        },
+        "paymentsSessionId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "paymentMethodType": { "type": "string", "maxLength": 40 },
+        "medusaOrderId": { "type": "string", "maxLength": 128 },
+        "medusaDisplayId": { "type": "number" },
+        "zohoBooksInvoiceId": { "type": "string", "maxLength": 128 },
+        "zohoBooksInvoiceNumber": { "type": "string", "maxLength": 64 },
+        "zohoBooksInvoiceUrl": { "type": "string", "maxLength": 500 },
+        "zohoBooksCustomerId": { "type": "string", "maxLength": 128 },
+        "zohoBooksStatus": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "customerEmail": { "type": "string", "maxLength": 254 },
+        "customerPhone": { "type": "string", "maxLength": 50 },
+        "billingAddress": { "type": "string", "maxLength": 400 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "bookTitle": { "type": "string", "maxLength": 200 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderId",
+        "orderType",
+        "invoiceNumber",
+        "userId",
+        "itemId",
+        "itemTitle",
+        "formatLabel",
+        "quantity",
+        "baseAmount",
+        "gstRatePercent",
+        "gstAmount",
+        "totalAmount",
+        "currency",
+        "status",
+        "paymentProvider",
+        "customerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "Public contact message, consultation callback, or publishing enquiry submitted to the Astralink desk.",
+      "type": "object",
+      "properties": {
+        "inquiryId": { "type": "string", "maxLength": 64 },
+        "applicationId": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "whatsapp": { "type": "string", "maxLength": 50 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "preferredReplyMethod": { "type": "string", "maxLength": 40 },
+        "penName": { "type": "string", "maxLength": 200 },
+        "bookTitle": { "type": "string", "maxLength": 200 },
+        "language": { "type": "string", "maxLength": 60 },
+        "genre": { "type": "string", "maxLength": 100 },
+        "readiness": { "type": "string", "maxLength": 120 },
+        "manuscriptStatus": { "type": "string", "maxLength": 120 },
+        "selectedPlan": { "type": "string", "maxLength": 140 },
+        "wordCount": { "type": "string", "maxLength": 100 },
+        "publishTimeline": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 5000 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "source": { "type": "string", "maxLength": 80 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time", "maxLength": 40 }
+      },
+      "required": ["type", "name", "message", "status", "timestamp"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator role assignment keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 }
+      },
+      "required": ["uid"]
+    },
+    "ServerPaymentOrder": {
+      "title": "ServerPaymentOrder",
+      "description": "Server-only Zoho Payments transaction ledger written by Admin SDK.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["orderId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and GST billing settings, readable and writable only by the authenticated owner or admin."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/UserOrder" },
+      "description": "Private per-user publishing plan & bookstore purchase history with Zoho Books GST invoice records."
+    },
+    "/contact_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ContactInquiry" },
+      "description": "Publicly creatable contact enquiries and publishing applications; readable only by admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin lookup registry; self-get only, no client writes."
+    },
+    "/plan_payment_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ServerPaymentOrder" },
+      "description": "Server-only Zoho Payments order ledger; no direct client access."
+    }
+  }
+}

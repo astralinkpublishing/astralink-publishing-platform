@@ -1,0 +1,152 @@
+import {manageRoyaltyAccess,readExistingRoyalties} from '../../admin/server/author-identity/royalty-access.mjs';
+import {createCrmAndRegistrationApiHandler} from '../../admin/server/crm/apiHandler.mjs';
+import {createWorkflowRoutes} from '../../admin/server/ppms/apiHandler.mjs';
+import {hasCapability} from '../../admin/server/foundation/auth.mjs';
+
+import {createProjectWorkflow} from '../../admin/server/ppms/workflow.mjs';
+import {BackendHttpError,resolveVerifiedActorFromRequest} from '../../admin/server/foundation/auth.mjs';
+import type {createUnicodeAgreementPdfRenderer} from '../../admin/server/publishing-requests/unicode-agreement-pdf.mjs';
+import type {createBucketFileAdapter} from '../../admin/server/submissions/private-files.mjs';
+import type {RequestHandler} from 'express';
+import type {Auth} from 'firebase-admin/auth';
+import type {Firestore} from 'firebase-admin/firestore';
+import {createHash} from 'node:crypto';
+import {createPublishingDbAdapter} from '../../admin/server/foundation/firebase.mjs';
+import {createPublishingRequestApiHandler} from '../../admin/server/publishing-requests/apiHandler.mjs';
+import {createAuthorIdentityApiHandler} from '../../admin/server/author-identity/apiHandler.mjs';
+import {createCommercialRoutes} from '../../admin/server/commercial/apiHandler.mjs';
+import {PUBLISHING_PLANS} from '../src/data/publishingData';
+
+// Use the same static catalogue as Main. Prices are in paise, before GST.
+// Any change to the terms invalidates stale selections on the client.
+export function websitePlans() {
+  return Object.fromEntries(PUBLISHING_PLANS.map(plan=>{
+    const terms={
+      planId:plan.id,planName:plan.name,active:true,currency:'INR',
+      basePricePaise:plan.priceNumeric*100,royaltyTerms:plan.royalty,
+      includedServices:plan.features,deliverables:[],publishingTimeline:'',
+      includedAuthorCopies:Number.parseInt(plan.comparison.authorCopies,10)||0,
+    };
+    return [plan.id,{...terms,version:createHash('sha256').update(JSON.stringify(terms)).digest('hex').slice(0,16)}];
+  }));
+}
+
+// Explicit staff routes only. Each service also checks the actor and record scope.
+function staffRoute(method:string, path:string, signing:boolean) {
+  if(path==='admin/promo-codes'&&(method==='GET'||method==='POST'))return 'agreement';
+  if(method==='GET'){
+    if(path==='publishing-operations/dashboard')return 'operations';
+    if(path==='commercial/dashboard')return 'commercial';
+    if(/^(crm\/(authors|leads)(\/[\w-]+)?|crm\/audit\/[\w-]+|author-registrations(\/[\w-]+)?|author-identities\/[\w-]+)$/.test(path))return 'crm';
+    if(/^(authors(\/[\w-]+\/profile)?|author-accounts\/[\w-]+(\/audit)?)$/.test(path))return 'identity';
+    if(/^(agreement-plans|publishing-requests(\/[\w-]+(\/audit|\/production-scope)?)?)$/.test(path))return 'agreement';
+  }
+  if(method==='PATCH'){
+    if(/^publishing-requests\/[\w-]+(\/(review|agreement|legal-draft))?$/.test(path))return 'agreement';
+    if(/^authors\/[\w-]+\/(profile|public-visibility|bio)$/.test(path))return 'identity';
+  }
+  if(method==='POST'){
+    if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
+    if(/^authors\/[\w-]+\/(bank-verification|activate-profile-from-agreement)$/.test(path))return 'identity';
+    if(/^author-accounts\/[\w-]+\/invitations$/.test(path))return 'identity';
+    if(signing && /^publishing-requests\/[\w-]+\/publisher-signature$/.test(path))return 'agreement';
+    if(/^publishing-requests(\/[\w-]+\/(consultations|messages|agreement-plan|clause-decisions|approve|revisions))?$/.test(path))return 'agreement';
+  }
+  return null;
+}
+export function authorApi(native:Firestore, auth:Auth, projectId:string,
+  privateStorage?:ReturnType<typeof createBucketFileAdapter>, enableSigning=false,
+  agreementPdfRenderer?:ReturnType<typeof createUnicodeAgreementPdfRenderer>, staffWorkspace=false):RequestHandler {
+  const firstPartySigningEnabled=enableSigning&&Boolean(privateStorage);
+  const db=createPublishingDbAdapter(native);
+  const deps={db,auth,projectId,planCatalog:websitePlans(),firstPartySigningEnabled,
+    internalTestPlan:{promoActivation:staffWorkspace&&firstPartySigningEnabled,environment:'production',env:{ASTRALINK_ENV:'production'}}};
+  const intake=createPublishingRequestApiHandler({...deps,paidTestUid:undefined,signatureVerifier:undefined,
+    paymentProvider:undefined,privateStorage,agreementPdfRenderer,clock:undefined,
+    idGenerator:undefined,ownerUid:undefined,canonicalSandboxGateway:undefined});
+  const identity=createAuthorIdentityApiHandler({...deps,idGenerator:undefined,ownerUid:undefined});
+  const commercial=createCommercialRoutes(deps);
+  const workflow=createProjectWorkflow(deps);
+  const operations=createWorkflowRoutes(deps,workflow);
+  const crm=createCrmAndRegistrationApiHandler({db,auth,projectId,clock:undefined,idGenerator:undefined,ownerUid:undefined});
+  return async (req,res,next)=>{
+    if(!req.path.startsWith('/api/v1/'))return next();
+    res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+    const path=req.path.slice('/api/v1/'.length);
+    const read=req.method==='GET';
+    const submit=req.method==='POST';
+    const patch=req.method==='PATCH';
+    const profile=(read&&/^author-portal\/(profile|workspace|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile');
+    const activate=submit&&firstPartySigningEnabled&&staffWorkspace&&/^publishing-requests\/[\w-]+\/zero-due-test-settlement$/.test(path);
+    const payments=activate||read&&(/^publishing-projects\/[\w-]+\/commercial\/schedule$/.test(path)||
+      /^publishing-requests\/[\w-]+\/(payment-summary|financial-records(?:\/[\w-]+)?)$/.test(path));
+    const review=(read||submit)&&/^publishing-requests\/[\w-]+\/agreement-review$/.test(path);
+    const invite=submit&&path==='author-invitations/accept';
+    const comment=submit&&/^publishing-requests\/[\w-]+\/customization-comments$/.test(path);
+    const sign=submit&&firstPartySigningEnabled&&/^publishing-requests\/[\w-]+\/author-signature$/.test(path);
+    const pdf=read&&privateStorage&&/^publishing-requests\/[\w-]+\/agreement-pdf\/[1-9][0-9]*$/.test(path);
+    const createBook=submit&&path==='publishing-projects'&&(staffWorkspace||req.body?.royaltyOnly!==true);
+    // The identity handler enforces finance:manage and verifies manual transfers.
+    const statement=submit&&/^authors\/[\w-]+\/royalties$/.test(path)&&
+      (['create','edit','publish'].includes(req.body?.action)||
+        (staffWorkspace&&['process','settle','batch','reverse'].includes(req.body?.action)));
+    const staff=staffWorkspace && staffRoute(req.method,path,firstPartySigningEnabled);
+    const royaltyAdmin=submit&&staffWorkspace&&path==='admin/royalty-access';
+    const royaltySelf=submit&&path==='account/existing-royalties';
+    const allowed=royaltyAdmin||royaltySelf||staff||createBook||statement||sign||pdf||profile||payments||review||invite||comment||
+      (read&&['website-publishing-plans','my-agreement-requests','agreement-reviews'].includes(path))||
+      (submit&&(path==='website-promo-quote'||path==='website-publishing-requests'||/^publishing-requests\/[\w-]+\/clause-proposals$/.test(path)));
+    if(!allowed)return res.status(404).json({code:'NOT_FOUND'});
+    if(!req.headers.authorization)return res.status(401).json({code:'UNAUTHENTICATED'});
+    const url=new URL(req.originalUrl,'https://astralink.in');
+    if(url.pathname!==req.path)return res.status(400).json({code:'INVALID_PATH'});
+    try{
+      if(royaltyAdmin||royaltySelf){
+        const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
+        return res.json(royaltyAdmin ? await manageRoyaltyAccess(db,actor,req.body) : await readExistingRoyalties(db,actor));
+      }
+      if(staff){
+        const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
+        if(!hasCapability(actor,'publishing_request:read_all'))return res.status(403).json({code:'FORBIDDEN'});
+        if(staff==='operations'||staff==='commercial'){
+          const handler=staff==='operations'?operations:commercial;
+          await handler(req,url,(status:number,body:unknown)=>res.status(status).json(body));
+          if(!res.headersSent)res.status(404).json({code:'NOT_FOUND'});
+          return;
+        }
+        const handler=staff==='identity'?identity:staff==='crm'?crm:intake;
+        const result=await handler({method:req.method,url:req.originalUrl,headers:req.headers,body:req.body});
+        return res.status(result.status).json(result.body);
+      }
+      if(createBook){
+        const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
+        const project=await workflow.createProject(actor,req.body??{},req.headers['idempotency-key']);
+        return res.status(201).json(project);
+      }
+      if(payments){
+        const handled=await commercial(req,url,(status:number,body:unknown)=>res.status(status).json(body));
+        if(!handled&&!res.headersSent)res.status(404).json({code:'NOT_FOUND'});
+        return;
+      }
+      // Names, comment type and channel are derived from the authenticated actor.
+      if(comment && staffWorkspace){
+        const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
+        if(hasCapability(actor,'publishing_request:review')){
+          const result=await intake({method:req.method,url:req.originalUrl,headers:req.headers,body:req.body});
+          return res.status(result.status).json(result.body);
+        }
+      }
+      const body=comment?{thread:req.body?.thread,body:req.body?.body,expectedRevision:req.body?.expectedRevision}:req.body;
+      const result=await (profile||invite||statement?identity:intake)({method:req.method,url:req.originalUrl,headers:req.headers,body});
+      if(result.status===200&&comment)return res.json({saved:true});
+      if(result.status===200&&invite&&result.body&&'accepted' in result.body){
+        const {accepted,authorId,firebaseUid}=result.body;
+        return res.json({accepted,authorId,firebaseUid});
+      }
+      return res.status(result.status).json(result.body);
+    }catch(error){
+      if(error instanceof BackendHttpError)return res.status(error.status).json({code:error.code,error:error.message});
+      if(!res.headersSent)res.status(503).json({code:'PUBLISHING_UNAVAILABLE'});
+    }
+  };
+}

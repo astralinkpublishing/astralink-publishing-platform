@@ -1,0 +1,5 @@
+import {billingNav} from './billing-nav.mjs';
+import {test,expect} from '@playwright/test';
+test('accepted quote converts without recalculating amount',async({page})=>{
+ await page.goto('http://127.0.0.1:4175/#/billing');await billingNav(page,'Professional invoice editor');await page.getByLabel('Editor project',{exact:true}).selectOption('DEMO-P03');await page.getByRole('button',{name:'Add Starlite preset',exact:true}).click();await page.getByLabel('Confirm example price, classification and GST inputs').check();await page.getByRole('button',{name:'Save demo document'}).click();await billingNav(page,'Billing documents');await page.getByRole('button',{name:'View DEMO-Q-001',exact:true}).click();await page.getByRole('button',{name:'Simulate acceptance'}).click();await page.getByRole('button',{name:'Convert to demo invoice',exact:true}).click();await expect(page.getByRole('status')).toContainText('DEMO-INV-003');await expect(page.getByRole('button',{name:'Convert to demo invoice',exact:true})).toHaveCount(0);
+});

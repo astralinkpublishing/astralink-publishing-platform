@@ -1,0 +1,38 @@
+name: Editorial process timeline review
+on:
+  push:
+    branches: [main]
+    paths: ['src/pages/ProcessPage.tsx','src/data/publishingData.ts','src/components/plans/PlanCategoryTabs.tsx','tests/unit/processExperience.test.ts','scripts/check-process-browser.mjs','.github/workflows/process-review.yml']
+  pull_request:
+    paths: ['src/pages/ProcessPage.tsx','src/data/publishingData.ts','src/components/plans/PlanCategoryTabs.tsx','tests/unit/processExperience.test.ts','scripts/check-process-browser.mjs','.github/workflows/process-review.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npx vitest run tests/unit/contactExperience.test.ts tests/unit/homeColorTheme.test.ts tests/unit/homeEditorialExperience.test.ts tests/unit/processExperience.test.ts tests/unit/splitNavigation.test.ts
+      - run: npm run build
+      - run: |
+          if grep -rl --include='*.js' 'prod_preview_' dist/assets; then exit 1; fi
+      - run: npx playwright install --with-deps chromium
+      - name: Offline desktop and mobile process smoke test
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/home-portfolio-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node scripts/check-process-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: process-desktop-mobile-review
+          path: artifacts/process-review/
+          if-no-files-found: ignore

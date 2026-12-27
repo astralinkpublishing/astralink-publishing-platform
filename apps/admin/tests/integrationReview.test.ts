@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {reviewMapping,syntheticReview} from '../src/features/billing/integrationReview.ts';
+test('hidden duplicate documents block mapping, clean example never activates',()=>{let r=reviewMapping(syntheticReview(true));assert.equal(r.hiddenCount,1);assert.equal(r.issues.filter(i=>i.code==='duplicate_number').length,2);assert.equal(r.eligibleForFurtherReview,false);r=reviewMapping(syntheticReview(false));assert.equal(r.mapped.length,2);assert.equal(r.eligibleForFurtherReview,true);assert.equal(r.productionEnabled,false)});
+test('ambiguous link and wrong author block mapping',()=>{const x=syntheticReview(false);x.links.push({...x.links[0]});x.projects[1].authorId='wrong_author';const r=reviewMapping(x);assert.equal(r.mapped.length,0);assert.ok(r.issues.some(i=>i.code==='ambiguous_mapping'));assert.ok(r.issues.some(i=>i.code==='owner_mismatch'))});
+test('invalid paise, inconsistent balance and demo identity rejected',()=>{const x=syntheticReview(false);x.invoices[0].receivedPaise=0.5;x.invoices[1].authorId='DEMO-A01';const r=reviewMapping(x);assert.equal(r.eligibleForFurtherReview,false);assert.ok(r.issues.some(i=>i.code==='invalid_record'));assert.ok(r.issues.some(i=>i.code==='balance_mismatch'))});

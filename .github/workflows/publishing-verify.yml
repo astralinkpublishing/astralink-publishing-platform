@@ -1,0 +1,66 @@
+name: Publishing journey verification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/main/**'
+      - 'apps/admin/**'
+      - 'package-lock.json'
+      - '.github/workflows/publishing-verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publishing-verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked workspace dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Main typecheck
+        run: npm run typecheck --workspace react-example
+      - name: Admin and Author typecheck
+        run: npm run typecheck --workspace astralink-admin
+      - name: Main publishing and payment regression tests
+        working-directory: apps/main
+        run: npx --no-install vitest run tests/unit/publishPhase2.test.ts tests/unit/canonicalPublishingRequest.test.ts tests/unit/phase3AgreementAndCart.test.ts tests/unit/phase4CheckoutAndPayment.test.ts tests/unit/phase5AccountAndRelease.test.ts tests/unit/unifiedAccountJourney.test.ts tests/unit/hostedCanonicalBuild.test.ts tests/unit/mountedPublishingStart.test.ts
+      - name: Author documents, payments and editorial reviews
+        working-directory: apps/main
+        run: >-
+          npx --no-install vitest run
+          tests/unit/authorFiles.test.ts tests/unit/authorReceipts.test.ts
+          tests/unit/sharedGstInvoices.test.ts tests/unit/razorpayTestBalance.test.ts
+          tests/unit/editorialReview.test.ts tests/unit/unifiedAuthorProjectCard.test.ts
+      - name: Admin agreement and payment regression tests
+        working-directory: apps/admin
+        run: node --experimental-strip-types --test tests/agreements.test.ts tests/websitePublishingRequest.test.ts tests/agreementIndependentThreads.test.ts tests/signedPaymentSchedule.test.ts tests/canonicalSandboxCheckout.test.ts tests/authorPortalPhases.test.ts tests/agreementReleasePreflight.test.ts
+      - name: Manuscript, invoice and production journey
+        working-directory: apps/admin
+        run: >-
+          node --experimental-strip-types --test tests/manualManuscriptReview.test.ts
+          tests/manualPublishingInvoice.test.ts tests/phase08Journey.test.ts
+      - name: Build Main
+        run: npm run build --workspace react-example
+      - name: Build Admin
+        run: npm run build --workspace astralink-admin
+      - name: Build mounted Author Portal
+        run: npm run build:author:mounted --workspace astralink-admin
+      - name: Install browser
+        working-directory: apps/admin
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Build synthetic browser preview
+        working-directory: apps/admin
+        run: npm run build:preview
+      - name: Agreement desktop and mobile regression
+        working-directory: apps/admin
+        run: npm run test:browser -- author-agreement.spec.mjs --workers=1

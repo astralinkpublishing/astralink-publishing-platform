@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {gstinChecksumOk,estimateGst} from '../src/features/billing/gstPreview.ts';
+test('GSTIN checksum on synthetic identifier, case and typo',()=>{const stem='08ABCDE1234F1Z';const valid=[...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c=>stem+c).filter(gstinChecksumOk);assert.equal(valid.length,1);assert.equal(gstinChecksumOk(' '+valid[0].toLowerCase()+' '),true);assert.equal(gstinChecksumOk(stem+'!'),false);assert.equal(gstinChecksumOk('bad'),false);assert.equal(gstinChecksumOk(valid[0].slice(0,-1)+(valid[0].endsWith('0')?'1':'0')),false)});
+test('exclusive, inclusive, inter-state and odd-paise conservation',()=>{assert.deepEqual(estimateGst(100000,1800,'exclusive','intra'),{taxable:100000,cgst:9000,sgst:9000,igst:0,tax:18000,total:118000});assert.deepEqual(estimateGst(118000,1800,'inclusive','inter'),{taxable:100000,cgst:0,sgst:0,igst:18000,tax:18000,total:118000});const odd=estimateGst(3,1800,'exclusive','intra');assert.equal(odd.cgst+odd.sgst,odd.tax);assert.equal(estimateGst(1000,0,'inclusive','inter').total,1000)});
+test('invalid amount or rate fails closed',()=>{for(const a of [-1,NaN,Infinity,0.5,100000000001])assert.throws(()=>estimateGst(a,1800,'exclusive','intra'));for(const rate of [-1,NaN,1.5,10001])assert.throws(()=>estimateGst(1000,rate,'exclusive','intra'))});

@@ -1,0 +1,20 @@
+import {billingNav} from './billing-nav.mjs';
+import {test,expect} from '@playwright/test';
+import {mkdirSync} from 'node:fs';
+mkdirSync('test-results/screenshots',{recursive:true});
+for(const width of [1440,390])test('invoice designer layout and totals '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.goto('http://127.0.0.1:4175/#/billing');
+ await billingNav(page,'Invoice designer');
+ await expect(page.getByRole('article',{name:'Sample document'})).toBeVisible();
+ await expect(page.getByTestId('sample-total')).toContainText('5,900');
+ await page.getByLabel('Sample transaction').selectOption('copies');
+ await page.getByLabel('Price mode').selectOption('inclusive');
+ await page.getByLabel('Document layout').selectOption('compact');
+ await expect(page.getByTestId('sample-total')).toContainText('2,500');
+ await expect(page.getByText('SAMPLE — NOT A TAX INVOICE',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+ await page.screenshot({path:'test-results/screenshots/invoice-designer-'+width+'.png',fullPage:true});
+ await page.getByLabel('Example GST rate (%)').fill('101');
+ await expect(page.getByRole('alert')).toContainText('valid example GST rate');
+ await expect(page.getByRole('article',{name:'Sample document'})).toHaveCount(0);
+});

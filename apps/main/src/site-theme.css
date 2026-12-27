@@ -1,0 +1,84 @@
+/* Public publishing theme: semantic utilities backed by the established brand tokens. */
+@theme inline {
+  --color-astral-paper: var(--astral-white);
+  --color-astral-ivory: var(--astral-ivory);
+  --color-astral-mist: var(--astral-ice-tint);
+  --color-astral-plans-wash: var(--astral-plans-wash);
+  --color-astral-midnight: var(--astral-midnight);
+  --color-astral-navy: var(--astral-navy);
+  --color-astral-slate: var(--astral-slate);
+  --color-astral-copper: var(--astral-copper);
+  --color-astral-copper-ink: var(--astral-copper-shadow);
+  --color-astral-copper-hover: var(--astral-copper-hover);
+  --color-astral-copper-light: var(--astral-copper-highlight);
+  --color-astral-ice: var(--astral-ice);
+  --color-astral-ivory-divider: var(--astral-ivory-divider);
+  --color-astral-field-border: var(--astral-field-border);
+  --color-astral-matte-navy: var(--astral-matte-navy);
+  --color-astral-on-dark-muted: var(--astral-on-dark-muted);
+}
+
+
+@layer base {
+  :root {
+    /* Official Astralink Brand Colour Palette */
+    --astral-navy: #0A2A66;
+    --astral-copper: #CE6C2F;
+    --astral-copper-shadow: #AD5528;
+    --astral-copper-highlight: #E99E65;
+    --astral-slate: #53647C;
+    --astral-ice: #E2EAF5;
+    --astral-white: #FFFFFF;
+    --astral-champagne: #F4DDC5;
+    --astral-aura: linear-gradient(135deg, #E2EAF5 0%, #FFFFFF 48%, #F4DDC5 100%);
+    --astral-copper-metallic: linear-gradient(
+      135deg,
+      #AD5528 0%,
+      #CE6C2F 25%,
+      #E99E65 50%,
+      #CE6C2F 75%,
+      #AD5528 100%
+    );
+
+    /* Celestial Matte Editorial Extended Surface Tokens (Backgrounds Only) */
+    --astral-midnight: #0D1B33;
+    --astral-matte-navy: #1B2D4A;
+    --astral-deep-slate: #263954;
+    --astral-matte-navy-gradient: linear-gradient(135deg, #0D1B33 0%, #1B2D4A 55%, #263954 100%);
+    --astral-ice-tint: #F5F8FC;
+    --astral-plans-wash: #F2F6FB;
+    --astral-ivory: #F8F6F1;
+    --astral-ivory-divider: #E5DED2;
+    --astral-field-border: #7B899D;
+    --astral-copper-hover: #934620;
+    --astral-on-dark-muted: #D5DFED;
+    --astral-champagne-tint: #FAF4EC;
+
+    /* Legacy tokens retained for untouched Phase 2 sections */
+    --bg-pearl: #F4EDE0;
+    --bg-champagne: #EDE3D2;
+    --navy-royal: #14213D;
+    --navy-sapphire: #1D2D50;
+    --coral-vibrant: #FF6B5B;
+    --gold-champagne: #CE6C2F;
+    --gold-luminous: #F89858;
+    --ink-oxford: #14213D;
+    --ink-slate: #475569;
+    --border-gold-light: #E2D7C5;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: #FFFFFF;
+    color: #0A2A66;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: lining-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-serif, .font-editorial, .font-literary-serif {
+    font-family: 'Playfair Display', 'Noto Serif Devanagari', 'Tiro Devanagari Hindi', 'Noto Serif Bengali', Georgia, serif;
+    font-variant-numeric: lining-nums;
+  }
+}

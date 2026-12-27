@@ -1,0 +1,113 @@
+name: M03 catalogue isolated review
+on:
+  push:
+    branches: [m03-catalogue-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: Astralink-Commerce/package-lock.json
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+        working-directory: Astralink-Commerce
+      - run: node scripts/isolated-run.mjs commerce test
+      - run: node scripts/isolated-run.mjs commerce typecheck
+  main:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: node scripts/phase1-reconcile.mjs --self-test
+      - run: npm run test:isolated
+      - run: npm run build:isolated
+      - name: Ported Admin catalogue module tests (synthetic only)
+        run: node --experimental-strip-types --test review/m03/tests/*.node.ts
+  firestore-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Actual isolated Auth and Firestore rules test
+        env:
+          M03_CATALOGUE_RULES: 'true'
+          GCLOUD_PROJECT: demo-astralink-m02
+          GOOGLE_CLOUD_PROJECT: demo-astralink-m02
+          FIREBASE_CLI_DISABLE_TELEMETRY: 'true'
+          CI: 'true'
+        run: npx --yes firebase-tools@14.12.0 emulators:exec --project demo-astralink-m02 --config firebase.m02-emulator.json --only auth,firestore "node scripts/test-m02-firestore.mjs && ./node_modules/.bin/tsx scripts/test-m02-customer-registry.ts"
+      - name: Shared Main and Admin permissions
+        env:
+          M03_CATALOGUE_RULES: 'true'
+          GCLOUD_PROJECT: demo-astralink-m02
+          GOOGLE_CLOUD_PROJECT: demo-astralink-m02
+          PHASE1_COMBINED: 'true'
+        run: npx --yes firebase-tools@14.12.0 emulators:exec --project demo-astralink-m02 --config firebase.phase1-emulator.json --only auth,firestore "node scripts/test-m02-firestore.mjs && ./node_modules/.bin/tsx scripts/test-durable-checkout.ts && ./node_modules/.bin/tsx scripts/test-m03-catalogue-runtime.mjs"
+  commerce-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: Astralink-Commerce/package-lock.json
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+        working-directory: Astralink-Commerce
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: node scripts/isolated-run.mjs commerce build
+      - run: docker compose -f docker-compose.sandbox.yml up -d --wait
+        working-directory: Astralink-Commerce
+      - run: node scripts/isolated-run.mjs commerce migrate
+      - run: |
+          set -o pipefail
+          node scripts/isolated-run.mjs commerce seed > /tmp/m02-review-seed.log 2>&1 || { cat /tmp/m02-review-seed.log; exit 1; }
+      - name: Actual Medusa and Firebase customer integration
+        env:
+          M03_CATALOGUE_RULES: 'true'
+          GCLOUD_PROJECT: demo-astralink-m02
+          GOOGLE_CLOUD_PROJECT: demo-astralink-m02
+          CI: 'true'
+        run: npx --yes firebase-tools@14.12.0 emulators:exec --project demo-astralink-m02 --config firebase.m02-emulator.json --only auth,firestore "bash scripts/test-m02-commerce-runtime.sh"
+      - run: docker compose -f docker-compose.sandbox.yml down -v
+        if: always()
+        working-directory: Astralink-Commerce
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m02-review-runtime
+          path: /tmp/m02-review-runtime.log
+          if-no-files-found: ignore

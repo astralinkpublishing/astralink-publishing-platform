@@ -1,0 +1,17 @@
+.billing-test-fixture {
+  margin: auto;
+  max-width: 80rem;
+  min-width: 0;
+  padding: 1rem;
+}
+.billing-test-fixture > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+.billing-test-fixture > nav button {
+  border: 1px solid var(--line, #d5dce5);
+  border-radius: .5rem;
+  padding: .5rem;
+}

@@ -1,0 +1,126 @@
+{
+  "sourceRevision": "115ce3fdab74ba55157526094bc7add90ecb8035",
+  "books": [
+    {
+      "id": "principles-of-business-structure",
+      "title": "Principles of Business Structure and Modern Management",
+      "authorName": "Dr. Priyanka Gaur",
+      "source": "Your_paragraph_text__2__bc6dc485.png",
+      "publicSource": false
+    },
+    {
+      "id": "strategic-management-for-modern-business",
+      "title": "Strategic Management for Modern Business",
+      "authorName": "Afsar Ali",
+      "source": "strategic_management_afsar_ali.png",
+      "publicSource": true
+    },
+    {
+      "id": "kursi",
+      "title": "कुर्सी",
+      "authorName": "मयंक सहल",
+      "source": "KURSI_2_0_FINAL_COVER.pdf__2__23b1f740.png",
+      "publicSource": false
+    },
+    {
+      "id": "loko-oitijhher-ek-dolil-baiji-nritya",
+      "title": "লোক ঐতিহ্যের এক দলিল: বাইজি নৃত্য",
+      "authorName": "তনুশ্রী মহাপাত্র",
+      "source": "___________________________________3__8342d663.png",
+      "publicSource": true
+    },
+    {
+      "id": "chhou-nritter-itibitto",
+      "title": "ছৌ নাচের ইতিবৃত্ত",
+      "authorName": "অর্ণবেশ দুয়ারী",
+      "source": "arnbesh_duari_wb_cc6bb7a4.png",
+      "publicSource": true
+    },
+    {
+      "id": "woh-jo-syllabus-mein-nahi-tha",
+      "title": "वह जो सिलेबस में नहीं था",
+      "authorName": "शालिनी चौहान",
+      "source": "WO_JO_SYLLABUS_ME_NHI_THA_-_1_bdff2879.png",
+      "publicSource": true
+    },
+    {
+      "id": "surkh-ibartein",
+      "title": "सुर्ख़ इबारतें",
+      "authorName": "मंजु गुप्ता 'मंजुमन'",
+      "source": "SURKH_IBARTE_A5_BOOK_COVER.pdf__2__7c577451.png",
+      "publicSource": false
+    },
+    {
+      "id": "veer-rakt",
+      "title": "वीर रक्त",
+      "authorName": "वर्षा कंवर",
+      "source": "VEER_RAKT_COVER__.pdf_58c4e12f.png",
+      "publicSource": true
+    },
+    {
+      "id": "chonde-chonde-sikhi",
+      "title": "ছন্দে ছন্দে শিখি",
+      "authorName": "সুষমা দত্ত",
+      "source": "___________________________3__24823bdc.png",
+      "publicSource": true
+    }
+  ],
+  "authors": [
+    {
+      "id": "dr-priyanka-gaur",
+      "name": "Dr. Priyanka Gaur",
+      "source": "WhatsApp_Image_2026-03-14_at_9.54.44_AM_f5d75863.jpg",
+      "initials": "PG",
+      "bookTitle": "Principles of Business Structure and Modern Management",
+      "quote": "Preparing a university textbook for the NEP and CBCS syllabus takes careful chapter structure and clear tables. Astralink formatted every unit neatly and shared timely proofs, giving my students and colleagues a clean, readable edition."
+    },
+    {
+      "id": "afsar-ali",
+      "name": "Afsar Ali",
+      "source": "afsar_ali_final_ok_1.pdf_8d87b6eb.png",
+      "initials": "AA",
+      "bookTitle": "Strategic Management for Modern Business",
+      "quote": "For a management book, readability and clean presentation matter as much as the content. Astralink turned a dense draft into a well-laid-out paperback and eBook and got it listed smoothly on Amazon and Flipkart."
+    },
+    {
+      "id": "shalini-chauhan",
+      "name": "Shalini Chauhan",
+      "source": "Untitled_design__9__4050c6c7.png",
+      "initials": "SC",
+      "bookTitle": "वह जो सिलेबस में नहीं था",
+      "quote": "Hindi books often struggle with sloppy fonts and cramped spacing, so I was cautious before publishing. The Astralink team handled the Devanagari typesetting carefully and listened patiently to every small change I asked for on the cover."
+    },
+    {
+      "id": "arnabesh-duary",
+      "name": "Arnabesh Duary",
+      "source": "IMG-20260120-WA0000_faccda94.jpg",
+      "initials": "AD",
+      "bookTitle": "ছৌ নাচের ইতিবৃত্ত",
+      "quote": "Documenting Purulia’s Chhau dance meant working with regional Bengali terms and archival photographs. The team took the time to get the Bengali layout and print quality right instead of rushing the book to press."
+    },
+    {
+      "id": "varsha-kanwar",
+      "name": "Varsha Kanwar",
+      "source": "20260530_091210_1__37cc9502.jpg",
+      "initials": "VK",
+      "bookTitle": "वीर रक्त",
+      "quote": "From the cover concept for Veer Rakt to the final printed copies, everything was discussed clearly at each stage. As an author, having direct contact with the team made the whole process stress-free."
+    },
+    {
+      "id": "tanushree-mahapatra",
+      "name": "Tanushree Mahapatra",
+      "source": "WhatsApp_Image_2026-02-03_at_6.36.09_PM__1__5ebbf2c2.jpg",
+      "initials": "TM",
+      "bookTitle": "লোক ঐতিহ্যের এক দলিল: বাইজি নৃত্য",
+      "quote": "Research books need patience during proofreading and footnote formatting. What stood out with Astralink was how carefully they checked every Bengali proof with me before giving the final print go-ahead."
+    },
+    {
+      "id": "sushama-dutta",
+      "name": "Sushama Dutta",
+      "source": "IMG-20260120-WA0019_884d041f.jpg",
+      "initials": "SD",
+      "bookTitle": "ছন্দে ছন্দে শিখি",
+      "quote": "Children’s poetry needs open page spacing and clear type so young readers enjoy holding the book. Astralink gave each poem proper room on the page and delivered a warm, neat print edition."
+    }
+  ]
+}

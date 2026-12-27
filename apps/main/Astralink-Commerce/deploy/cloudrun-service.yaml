@@ -1,0 +1,148 @@
+# ==============================================================================
+# Google Cloud Run Service Manifest — Astralink-Commerce (Medusa v2)
+# Cost-optimized for low initial operating cost in asia-east1 (Taiwan, Tier 1):
+#   - minScale: 0 (scales to zero when idle; pay only per request)
+#   - maxScale: 1 while Redis is deferred (safe single-instance MEDUSA_WORKER_MODE=shared; raise only after enabling Redis)
+#   - 1 vCPU / 1 GiB RAM (sufficient for Medusa v2 + Admin Dashboard)
+#   - Cloud SQL Auth Proxy Unix socket mount
+#   - Secret Manager references for all sensitive credentials
+#   - Zoho Payments & Zoho Books remain DEFERRED (sandbox lock enforced)
+#
+# Replace placeholders (<GCP_PROJECT_ID>, <REGION>, <CLOUD_SQL_CONNECTION_NAME>,
+# <SERVICE_ACCOUNT_EMAIL>, <COMMERCE_PUBLIC_URL>) before applying, or run
+# `./scripts/gcp-setup-medusa.sh --apply` after explicit user approval.
+# ==============================================================================
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: astralink-commerce
+  labels:
+    app: astralink-commerce
+    managed-by: manual-cloud-run
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        # Keep maxScale=1 while REDIS_URL is unset so shared worker mode does not duplicate jobs/workflows.
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/cloudsql-instances: "<CLOUD_SQL_CONNECTION_NAME>"
+        # Uncomment VPC annotations below only when connecting to private-IP Memorystore/Valkey Redis:
+        # run.googleapis.com/network-interfaces: '[{"network":"default","subnetwork":"default"}]'
+        # run.googleapis.com/vpc-access-egress: private-ranges-only
+    spec:
+      serviceAccountName: "astralink-commerce-sa@spartan-monument-v7cdj.iam.gserviceaccount.com"
+      containerConcurrency: 40
+      timeoutSeconds: 60
+      containers:
+        - image: "asia-east1-docker.pkg.dev/spartan-monument-v7cdj/astralink-commerce/server:latest"
+          ports:
+            - name: http1
+              containerPort: 9000
+          resources:
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            periodSeconds: 30
+            timeoutSeconds: 5
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: MEDUSA_WORKER_MODE
+              value: "shared"
+            - name: MEDUSA_FF_CACHING
+              value: "false"
+            - name: DISABLE_MEDUSA_ADMIN
+              value: "false"
+            - name: RUN_MIGRATIONS_ON_STARTUP
+              value: "false"
+            - name: MEDUSA_BACKEND_URL
+              value: "<COMMERCE_PUBLIC_URL>"
+            - name: STORE_CORS
+              value: "https://astralink.in,https://www.astralink.in,https://books.astralink.in"
+            - name: ADMIN_CORS
+              value: "<COMMERCE_PUBLIC_URL>,https://admin.astralink.in"
+            - name: AUTH_CORS
+              value: "<COMMERCE_PUBLIC_URL>,https://astralink.in,https://www.astralink.in,https://books.astralink.in,https://admin.astralink.in"
+            # Derived from existing Astralink Firebase configuration (no duplicate project/database)
+            - name: FIREBASE_PROJECT_ID
+              value: "spartan-monument-v7cdj"
+            - name: ASTRALINK_CUSTOMER_REGISTRY_DATABASE_ID
+              value: "ai-studio-astralinkpublish-e4372358-782d-45a3-9c3e-1831eab9b986"
+            - name: ASTRALINK_ADMIN_EMAILS
+              value: "astralinkpublishing@gmail.com"
+            # Zoho Payments & Zoho Books remain deferred until M06-M07 (sandbox lock enforced)
+            - name: ZOHO_PAYMENTS_ENV
+              value: "sandbox"
+            - name: ALLOW_LIVE_PAYMENTS
+              value: "false"
+            - name: ZOHO_PAYMENTS_DOMAIN
+              value: "IN"
+            - name: ZOHO_BOOKS_DOMAIN
+              value: "IN"
+            # Required Secret Manager credentials (M01-M05)
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: astralink-commerce-database-url
+                  key: latest
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: astralink-commerce-jwt-secret
+                  key: latest
+            - name: COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: astralink-commerce-cookie-secret
+                  key: latest
+            - name: ASTRALINK_COMMERCE_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: astralink-commerce-internal-token
+                  key: latest
+            # Optional Redis (uncomment after provisioning Memorystore/Valkey Redis + VPC egress)
+            # - name: REDIS_URL
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: astralink-commerce-redis-url
+            #       key: latest
+            #
+            # Deferred M06-M07 Zoho Payments & Zoho Books secrets (uncomment only after M06-M07 approval):
+            # - name: ZOHO_PAYMENTS_ACCOUNT_ID
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-account-id, key: latest } }
+            # - name: ZOHO_PAYMENTS_API_KEY
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-api-key, key: latest } }
+            # - name: ZOHO_PAYMENTS_SIGNING_KEY
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-signing-key, key: latest } }
+            # - name: ZOHO_PAYMENTS_WEBHOOK_SIGNING_KEY
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-webhook-signing-key, key: latest } }
+            # - name: ZOHO_PAYMENTS_CLIENT_ID
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-client-id, key: latest } }
+            # - name: ZOHO_PAYMENTS_CLIENT_SECRET
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-client-secret, key: latest } }
+            # - name: ZOHO_PAYMENTS_REFRESH_TOKEN
+            #   valueFrom: { secretKeyRef: { name: zoho-payments-refresh-token, key: latest } }
+            # - name: ZOHO_BOOKS_ORG_ID
+            #   valueFrom: { secretKeyRef: { name: zoho-books-org-id, key: latest } }
+            # - name: ZOHO_BOOKS_CLIENT_ID
+            #   valueFrom: { secretKeyRef: { name: zoho-books-client-id, key: latest } }
+            # - name: ZOHO_BOOKS_CLIENT_SECRET
+            #   valueFrom: { secretKeyRef: { name: zoho-books-client-secret, key: latest } }
+            # - name: ZOHO_BOOKS_REFRESH_TOKEN
+            #   valueFrom: { secretKeyRef: { name: zoho-books-refresh-token, key: latest } }

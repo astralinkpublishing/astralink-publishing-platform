@@ -1,0 +1,128 @@
+// Owner's original Astralink source: 8c8b6be59cbd080965da50095bae4baf404af5b9 src/lib/gstInvoicePdf.ts.
+// Historical reference data only, never current approved price or tax advice.
+interface AstralinkBillingProduct {code:string;productCode:string;name:string;planMatchKeyword:string;mrpPrice:number;defaultOfferPrice:number;price:number;sacCode:string;codeType:'SAC'|'HSN';gstRatePercent:number;serviceDescription:string;description:string}
+export const ASTRALINK_BILLING_PRODUCTS: AstralinkBillingProduct[] = [
+  {
+    code: 'AL-STARLITE',
+    productCode: 'AL-STARLITE',
+    name: 'Starlite',
+    planMatchKeyword: 'STARLITE',
+    mrpPrice: 1450,
+    defaultOfferPrice: 999,
+    price: 999,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription:
+      'Starlite Publishing Package (ISBN, Formatting, Cover Design & Distribution)',
+    description:
+      'Starlite Publishing Package (ISBN, Formatting, Cover Design & Distribution)',
+  },
+  {
+    code: 'AL-NOVA',
+    productCode: 'AL-NOVA',
+    name: 'Nova',
+    planMatchKeyword: 'NOVA',
+    mrpPrice: 2150,
+    defaultOfferPrice: 1499,
+    price: 1499,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription:
+      'Nova Publishing Package (ISBN, Formatting, Cover Design & Distribution)',
+    description:
+      'Nova Publishing Package (ISBN, Formatting, Cover Design & Distribution)',
+  },
+  {
+    code: 'AL-ORBIT',
+    productCode: 'AL-ORBIT',
+    name: 'Orbit',
+    planMatchKeyword: 'ORBIT',
+    mrpPrice: 3600,
+    defaultOfferPrice: 2499,
+    price: 2499,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription:
+      'Orbit Publishing Package (ISBN, Formatting, Cover Design, Author Copies & Distribution)',
+    description:
+      'Orbit Publishing Package (ISBN, Formatting, Cover Design, Author Copies & Distribution)',
+  },
+  {
+    code: 'AL-GALAXY',
+    productCode: 'AL-GALAXY',
+    name: 'Galaxy',
+    planMatchKeyword: 'GALAXY',
+    mrpPrice: 5750,
+    defaultOfferPrice: 3999,
+    price: 3999,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription:
+      'Galaxy Publishing Package (ISBN, Formatting, Premium Cover, Author Copies & Distribution)',
+    description:
+      'Galaxy Publishing Package (ISBN, Formatting, Premium Cover, Author Copies & Distribution)',
+  },
+  {
+    code: 'AL-INFINITY',
+    productCode: 'AL-INFINITY',
+    name: 'Infinity',
+    planMatchKeyword: 'INFINITY',
+    mrpPrice: 14300,
+    defaultOfferPrice: 9999,
+    price: 9999,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription:
+      'Infinity Publishing Package (Complete Publishing, Hardcover/Paperback, Marketing & Distribution)',
+    description:
+      'Infinity Publishing Package (Complete Publishing, Hardcover/Paperback, Marketing & Distribution)',
+  },
+  {
+    code: 'AL-COPIES',
+    productCode: 'AL-COPIES',
+    name: 'Author Copies',
+    planMatchKeyword: 'COPIES',
+    mrpPrice: 2500,
+    defaultOfferPrice: 2500,
+    price: 2500,
+    sacCode: '4901',
+    codeType: 'HSN',
+    gstRatePercent: 5,
+    serviceDescription: 'Supply of Printed Author Copies & Physical Books',
+    description: 'Supply of Printed Author Copies & Physical Books',
+  },
+  {
+    code: 'AL-EDIT-DESIGN',
+    productCode: 'AL-EDIT-DESIGN',
+    name: 'Editing & Design',
+    planMatchKeyword: 'EDIT',
+    mrpPrice: 2499,
+    defaultOfferPrice: 1999,
+    price: 1999,
+    sacCode: '998386',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription: 'Manuscript Editing, Proofreading, Interior Formatting & Cover Design',
+    description: 'Manuscript Editing, Proofreading, Interior Formatting & Cover Design',
+  },
+  {
+    code: 'AL-CUSTOM',
+    productCode: 'AL-CUSTOM',
+    name: 'Custom',
+    planMatchKeyword: 'OTHER',
+    mrpPrice: 0,
+    defaultOfferPrice: 0,
+    price: 0,
+    sacCode: '998911',
+    codeType: 'SAC',
+    gstRatePercent: 18,
+    serviceDescription: 'Book Publishing Services',
+    description: 'Book Publishing Services',
+  },
+];
+export const legacyPresets=ASTRALINK_BILLING_PRODUCTS.map(p=>({code:p.code,name:p.name,description:p.serviceDescription,offerPaise:p.price*100,mrpPaise:p.mrpPrice*100,classification:p.sacCode,legacyRateBps:p.gstRatePercent*100}));

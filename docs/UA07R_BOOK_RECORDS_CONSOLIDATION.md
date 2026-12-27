@@ -1,0 +1,7 @@
+# UA07-R — My Books consolidation (second tranche)
+
+One six-section vocabulary is shared by Main and mounted Author. The former nine-tab detailed records interface now groups existing modules beneath Progress (overview, book royalties), Proofs (cover, editing, production), Agreement (documents), Files (manuscript), Author Copies and Listings. Existing module availability, pending counts, lazy group fetching, protected file downloads, proof decisions and copy ordering remain unchanged. The connected canonical book workspace links to the corresponding detailed section of the same book. Main resolves the target only against activated, already scoped publishing cards. No route query grants access.
+
+This is navigation-level consolidation, not a completed data-layer migration. The detailed Main panels are still separate components/routes because backend parity and authenticated browser behavior have not been verified. Independent admin/author previews remain untouched. Profile/Documents aggregation and live visual acceptance remain pending.
+
+Verification: shared section helper blob `020bccdede0e84c75fbf053c388c809ba724b773` matched the isolated local source. Strict TypeScript check with the exact inspected workspace module type declarations and 30 isolated mapping/selection/route assertions passed. Existing detailed panel dispatch block is byte-identical to the previous main. Full builds, Vitest suite and authenticated browser interaction tests were not run.

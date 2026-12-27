@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+dist-staging-website/
+server-hosting.mjs
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+test-results/
+playwright-report/
+
+.medusa/

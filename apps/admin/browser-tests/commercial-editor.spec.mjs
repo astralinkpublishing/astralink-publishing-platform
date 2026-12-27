@@ -1,0 +1,5 @@
+import {billingNav} from './billing-nav.mjs';
+import {test,expect} from '@playwright/test';
+for(const width of [1440,390])test('professional editor saves multi-item quotation '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.goto('http://127.0.0.1:4175/#/billing');await billingNav(page,'Professional invoice editor');await page.getByLabel('Editor project',{exact:true}).selectOption({index:1});await page.getByRole('button',{name:'Add Starlite preset',exact:true}).click();await page.getByRole('button',{name:'Add Nova preset',exact:true}).click();await expect(page.getByTestId('editor-total')).toContainText('2,498');await page.getByLabel('Confirm example price, classification and GST inputs').check();await page.getByRole('button',{name:'Save demo document'}).click();await expect(page.getByRole('status')).toContainText('DEMO-Q-001');await billingNav(page,'Billing documents');await expect(page.getByRole('button',{name:'Download PDF DEMO-Q-001',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+});

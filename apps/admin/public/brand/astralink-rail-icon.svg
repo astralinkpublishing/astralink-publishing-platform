@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 40 550 585" width="550" height="585" version="1.1" id="logo" preserveAspectRatio="xMidYMid meet">
+  <title id="title1">Astralink Publishing — Metallic Copper</title>
+  <desc id="desc1">Original outlined logo with metallic copper icon: #CE6C2F base, #AD5528 shadow, #E99E65 highlight. Typography and subtitle rules unchanged.</desc>
+  <defs id="defs44">
+    <linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="52" y1="448" x2="245" y2="213">
+      <stop stop-color="#031b47" id="stop1"/>
+      <stop offset=".32" stop-color="#063776" id="stop2"/>
+      <stop offset=".66" stop-color="#075fb6" id="stop3"/>
+      <stop offset="1" stop-color="#075cbb" id="stop4"/>
+    </linearGradient>
+    <linearGradient id="blue-inner" gradientUnits="userSpaceOnUse" x1="103" y1="420" x2="209" y2="316">
+      <stop stop-color="#064c9e" id="stop5"/>
+      <stop offset=".52" stop-color="#003064" id="stop6"/>
+      <stop offset=".78" stop-color="#1276c9" id="stop7"/>
+      <stop offset="1" stop-color="#0066bb" id="stop8"/>
+    </linearGradient>
+    <linearGradient id="blue-outer" gradientUnits="userSpaceOnUse" x1="66" y1="465" x2="231" y2="393">
+      <stop stop-color="#02173e" id="stop9"/>
+      <stop offset=".4" stop-color="#042755" id="stop10"/>
+      <stop offset=".76" stop-color="#0755af" id="stop11"/>
+      <stop offset="1" stop-color="#0974d5" id="stop12"/>
+    </linearGradient>
+    <linearGradient id="blue-thread" gradientUnits="userSpaceOnUse" x1="84" y1="350" x2="251" y2="472">
+      <stop stop-color="#05478b" id="stop13"/>
+      <stop offset=".6" stop-color="#218ee5" id="stop14"/>
+      <stop offset="1" stop-color="#063b7b" id="stop15"/>
+    </linearGradient>
+    <linearGradient id="gold-swoosh" gradientUnits="userSpaceOnUse" x1="241" y1="90" x2="192" y2="510">
+      <stop offset="0" stop-color="#AD5528"/><stop offset="0.22" stop-color="#CE6C2F"/><stop offset="0.46" stop-color="#E99E65"/><stop offset="0.7" stop-color="#CE6C2F"/><stop offset="1" stop-color="#AD5528"/></linearGradient>
+    <linearGradient id="gold-thread" gradientUnits="userSpaceOnUse" x1="96" y1="288" x2="244" y2="510">
+      <stop offset="0" stop-color="#CE6C2F"/><stop offset="0.42" stop-color="#E99E65"/><stop offset="0.72" stop-color="#DA8245"/><stop offset="1" stop-color="#CE6C2F"/></linearGradient>
+    <linearGradient id="book" gradientUnits="userSpaceOnUse" x1="18" y1="540" x2="532" y2="540">
+      <stop offset="0" stop-color="#AD5528"/><stop offset="0.15" stop-color="#CE6C2F"/><stop offset="0.26" stop-color="#E99E65"/><stop offset="0.4" stop-color="#CE6C2F"/><stop offset="0.5" stop-color="#AD5528"/><stop offset="0.65" stop-color="#CE6C2F"/><stop offset="0.79" stop-color="#E99E65"/><stop offset="1" stop-color="#AD5528"/></linearGradient>
+    <linearGradient id="right-page" gradientUnits="userSpaceOnUse" x1="277" y1="540" x2="510" y2="446">
+      <stop offset="0" stop-color="#AD5528"/><stop offset="0.24" stop-color="#CE6C2F"/><stop offset="0.49" stop-color="#E99E65"/><stop offset="0.74" stop-color="#CE6C2F"/><stop offset="1" stop-color="#AD5528"/></linearGradient>
+    <linearGradient id="spark" x1="0" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#E99E65"/><stop offset="0.4" stop-color="#CE6C2F"/><stop offset="1" stop-color="#AD5528"/></linearGradient>
+    <radialGradient id="star-light" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#E99E65" stop-opacity="0.6554" id="stop40"/>
+      <stop offset=".055" stop-color="#E99E65" stop-opacity="0.4746" id="stop41"/>
+      <stop offset=".18" stop-color="#E99E65" stop-opacity="0.2486" id="stop42"/>
+      <stop offset=".52" stop-color="#E99E65" stop-opacity="0.03955" id="stop43"/>
+      <stop offset="1" stop-color="#E99E65" stop-opacity="0" id="stop44"/>
+    </radialGradient>
+    <path id="sparkle" d="M0 -1 C.09 -.40 .29 -.10 .94 0 C.29 .10 .09 .40 0 1 C-.09 .40 -.29 .10 -.94 0 C-.29 -.10 -.09 -.40 0 -1Z"/>
+  <linearGradient id="subtitle-metal-left" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#B75B40"/><stop offset="35%" stop-color="#D97757"/><stop offset="65%" stop-color="#EAA184"/><stop offset="100%" stop-color="#D97757"/></linearGradient><linearGradient id="subtitle-metal-right" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#D97757"/><stop offset="35%" stop-color="#EAA184"/><stop offset="65%" stop-color="#D97757"/><stop offset="100%" stop-color="#B75B40"/></linearGradient></defs>
+  <g id="book-pages" stroke="#AD5528" stroke-width=".32" stroke-linejoin="round">
+    <path fill="url(#book)" d="M17 561 L42 534 Q56 526 81 526 C159 525 237 546 275 582 C333 540 429 517 505 532 L532 561 C429 546 332 558 275 612 C210 559 106 540 17 561Z" id="path44"/>
+    <path fill="url(#right-page)" d="M275 582 C315 523 391 493 489 491 L510 519 C417 513 329 537 275 582Z" id="path45"/>
+    <path fill="url(#right-page)" d="M275 582 C305 504 369 476 466 444 L421 354 L509 462 C390 490 316 514 275 582Z" id="path46"/>
+    <path fill="none" stroke="#E99E65" stroke-width=".6" d="M42 535 Q56 526 81 527 C159 526 237 547 275 582 M275 582 C315 523 391 494 489 492 M275 582 C305 505 369 477 466 444 L421 355" id="path47"/>
+  </g>
+  <g id="swoosh">
+    <path fill="url(#blue)" d="M244 74 C185 125 108 206 67 284 C45 325 39 363 54 400 C75 454 129 480 192 510 C233 529 260 551 275 582 C291 503 270 447 229 402 C194 363 146 327 137 279 C122 218 163 147 244 74Z" id="path48"/>
+    <path fill="url(#blue-outer)" d="M244 74 C185 125 108 206 67 284 C45 325 39 363 54 400 C75 454 129 480 192 510 C233 529 260 551 275 582 C259 530 231 504 174 473 C111 439 70 404 66 357 C62 284 148 164 244 74Z" id="path49"/>
+    <path fill="url(#blue-inner)" d="M244 74 C182 139 118 220 117 283 C112 347 144 386 201 431 C248 469 274 517 275 582 C288 507 269 451 229 402 C194 363 146 327 137 279 C122 218 163 147 244 74Z" id="path50"/>
+    <path fill="url(#blue-thread)" d="M111 240 C87 295 93 350 121 385 C146 418 193 441 231 478 C255 502 270 541 275 582 C269 545 255 509 228 482 C190 445 143 422 116 388 C89 353 85 299 111 240Z" id="path51"/>
+    <path fill="url(#gold-thread)" d="M144 174 C106 220 83 269 83 314 C80 379 127 415 187 451 C246 486 273 529 275 582 C267 533 241 493 181 459 C117 423 72 381 76 315 C78 268 104 216 144 174Z" id="path52"/>
+    <path fill="url(#blue-inner)" d="M244 74 C195 132 158 195 150 235 C140 279 155 310 184 341 C222 378 258 414 271 455 C286 498 283 543 275 582 C289 503 268 447 227 402 C192 363 144 327 135 279 C120 218 161 147 244 74Z" id="path53"/>
+    <path fill="url(#gold-swoosh)" d="M244 74 C195 132 158 195 150 235 C140 279 155 310 184 341 C222 378 258 414 271 455 C286 498 283 543 275 582 C289 503 268 447 227 402 C192 363 150 327 141 279 C127 218 169 147 244 74Z" id="path54"/>
+  </g>
+  <g id="central-eight-point-star">
+    <path d="M275.000 178.000 L285.332 261.055 L324.497 236.503 L299.945 275.668 L383.000 286.000 L299.945 296.332 L324.497 335.497 L285.332 310.945 L275.000 394.000 L264.668 310.945 L225.503 335.497 L250.055 296.332 L167.000 286.000 L250.055 275.668 L225.503 236.503 L264.668 261.055Z" fill="#CE6C2F" id="path55"/>
+    <path d="M275 286 L275.000 178.000 L285.332 261.055Z" fill="#E99E65" id="path56"/>
+    <path d="M275 286 L285.332 261.055 L324.497 236.503Z" fill="#CE6C2F" id="path57"/>
+    <path d="M275 286 L324.497 236.503 L299.945 275.668Z" fill="#DA8245" id="path58"/>
+    <path d="M275 286 L299.945 275.668 L383.000 286.000Z" fill="#AD5528" id="path59"/>
+    <path d="M275 286 L383.000 286.000 L299.945 296.332Z" fill="#E99E65" id="path60"/>
+    <path d="M275 286 L299.945 296.332 L324.497 335.497Z" fill="#CE6C2F" id="path61"/>
+    <path d="M275 286 L324.497 335.497 L285.332 310.945Z" fill="#DA8245" id="path62"/>
+    <path d="M275 286 L285.332 310.945 L275.000 394.000Z" fill="#AD5528" id="path63"/>
+    <path d="M275 286 L275.000 394.000 L264.668 310.945Z" fill="#E99E65" id="path64"/>
+    <path d="M275 286 L264.668 310.945 L225.503 335.497Z" fill="#CE6C2F" id="path65"/>
+    <path d="M275 286 L225.503 335.497 L250.055 296.332Z" fill="#DA8245" id="path66"/>
+    <path d="M275 286 L250.055 296.332 L167.000 286.000Z" fill="#AD5528" id="path67"/>
+    <path d="M275 286 L167.000 286.000 L250.055 275.668Z" fill="#E99E65" id="path68"/>
+    <path d="M275 286 L250.055 275.668 L225.503 236.503Z" fill="#CE6C2F" id="path69"/>
+    <path d="M275 286 L225.503 236.503 L264.668 261.055Z" fill="#DA8245" id="path70"/>
+    <path d="M275 286 L264.668 261.055 L275.000 178.000Z" fill="#AD5528" id="path71"/>
+    <path d="M275.000 178.000 L285.332 261.055 L324.497 236.503 L299.945 275.668 L383.000 286.000 L299.945 296.332 L324.497 335.497 L285.332 310.945 L275.000 394.000 L264.668 310.945 L225.503 335.497 L250.055 296.332 L167.000 286.000 L250.055 275.668 L225.503 236.503 L264.668 261.055Z" fill="url(#star-light)" opacity=".55" id="path72"/>
+    <circle cx="275" cy="286" r="1.8" fill="#EEAC79" id="circle72"/>
+  </g>
+  <g id="six-small-stars" fill="url(#spark)" stroke="#AD5528" stroke-width=".65" stroke-linejoin="round">
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(275 73) scale(18.2 18.2)" stroke-width="0.016153846153846154" id="use72"/>
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(275 139) scale(12.5 12.5)" stroke-width="0.0336" id="use73"/>
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(382 195) scale(12.5 12.5)" stroke-width="0.0336" id="use74"/>
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(418 286) scale(12.5 12.5)" stroke-width="0.0336" id="use75"/>
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(375 370) scale(12.5 12.5)" stroke-width="0.0336" id="use76"/>
+    <use href="#sparkle" xlink:href="#sparkle" transform="translate(275 421) scale(12.5 12.5)" stroke-width="0.0336" id="use77"/>
+  </g>
+  </svg>

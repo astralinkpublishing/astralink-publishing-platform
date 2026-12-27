@@ -1,0 +1,3 @@
+# Phase 17 — Purchases and expenses (demo)
+
+Vendor directory, project-linked or overhead expenses, expense categories, unique vendor bill references, partial simulated vendor payments, unpaid-only void with history retained, and cost/paid/payable totals. No actual transfers, supplier GSTINs, tax calculations, input tax credit, invoices, inventory purchases, purchase orders, bank sync or durable data. Author receivables stay separate. State is session-only and resets on reload. Recorded costs are not accounting profit; future reports must distinguish project direct cost, overhead, tax, accrual and cash flow. Actual vendor payable records require secure backend, authorization, immutable evidence, reconciliation and correction workflow.

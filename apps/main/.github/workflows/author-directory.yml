@@ -1,0 +1,25 @@
+name: Native author directory validation
+on:
+  push:
+    branches: [main]
+    paths: ['src/pages/OurAuthorsPage.tsx','src/lib/authorCatalogue*','src/lib/authorCatalogue/**','src/lib/splitNavigation.ts','src/App.tsx','src/components/home/**','src/data/publishingJourney.ts','src/index.css','tests/unit/homeColorTheme.test.ts','tests/unit/homeEditorialExperience.test.ts','tests/unit/authorCatalogue.test.ts','tests/unit/splitNavigation.test.ts','.github/workflows/author-directory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npx vitest run tests/unit/authorCatalogue.test.ts tests/unit/splitNavigation.test.ts tests/unit/homeColorTheme.test.ts tests/unit/homeEditorialExperience.test.ts tests/unit/processExperience.test.ts
+      - run: npm run build
+      - run: |
+          if grep -rl --include='*.js' 'prod_preview_' dist/assets; then echo 'Sample catalogue leaked into production'; exit 1; fi

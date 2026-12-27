@@ -1,0 +1,127 @@
+/* A single native table, always in document flow, without hidden responsive
+   copies, portals, translations, or overflow containers around the header. */
+.astral-comparison {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+  border: 1px solid #E2EAF5;
+  border-radius: 16px;
+  background: #FFFFFF;
+}
+.astral-comparison-table {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #0A2A66;
+}
+.astral-comparison-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.astral-comparison-table thead { display: table-header-group; }
+.astral-comparison-table tbody { display: table-row-group; }
+.astral-comparison-table tr { display: table-row; }
+.astral-comparison-table th, .astral-comparison-table td {
+  display: table-cell;
+  min-width: 0;
+  padding: 17px 18px;
+  overflow-wrap: anywhere;
+}
+.astral-comparison-table thead th {
+  position: sticky;
+  top: var(--astral-comparison-nav-offset, 73px);
+  transition: top 300ms cubic-bezier(0.22,1,0.36,1);
+  z-index: 20;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2EAF5;
+  vertical-align: bottom;
+}
+.astral-comparison-table thead th:first-child { border-top-left-radius: 16px; }
+.astral-comparison-table thead th:last-child { border-top-right-radius: 16px; }
+.astral-comparison-feature-title {
+  text-align: left;
+  color: #53647C;
+  font-size: 14px;
+  font-weight: 500;
+}
+.astral-comparison-plan-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #0A2A66;
+  font-size: 16px;
+  font-weight: 600;
+}
+.astral-comparison-price {
+  margin-top: 5px;
+  text-align: center;
+  color: #53647C;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.astral-comparison-price small { font-size: 11px; }
+.astral-comparison-choose {
+  display: block;
+  width: 100%;
+  max-width: 150px;
+  min-height: 44px;
+  margin: 10px auto 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #0A2A66;
+  color: #FFFFFF;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.astral-comparison-choose:hover { background: #1B2D4A; }
+.astral-comparison-choose:focus-visible { outline: 2px solid #0A2A66; outline-offset: 2px; }
+.astral-comparison-table .astral-comparison-group-title th {
+  background: #F5F8FC;
+  color: #0A2A66;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.astral-comparison-label, .astral-comparison-value { border-bottom: 1px solid #E2EAF5; }
+.astral-comparison-label { text-align: left; color: #0A2A66; font-size: 14px; font-weight: 500; }
+.astral-comparison-value { text-align: center; color: #53647C; font-size: 14px; font-weight: 400; }
+.astral-comparison-mark { display: block; margin: 0 auto; }
+.astral-comparison-table tbody:last-child tr:last-child > * { border-bottom: 0; }
+/* Follow the same visibility state and transition as the fixed site header. */
+@media (max-width: 899px) {
+  .astral-comparison-table { --astral-comparison-nav-offset: 65px; }
+}
+#site-header-wrap[data-scroll-hidden="true"]:not(:has(:focus-visible)) ~ main .astral-comparison-table {
+  --astral-comparison-nav-offset: 0px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .astral-comparison-table thead th { transition: none; }
+}
+@media (max-width: 767px) {
+  .astral-comparison-table th, .astral-comparison-table td { padding: 10px 5px; }
+  .astral-comparison-table .astral-comparison-group-title th { padding-left: 10px; }
+  .astral-comparison-label, .astral-comparison-value, .astral-comparison-feature-title { font-size: 12px; }
+  .astral-comparison-plan-title { font-size: 12px; }
+  .astral-comparison-plan-title svg { width: 24px; height: 24px; }
+  .astral-comparison-price { font-size: 12px; }
+  .astral-comparison-price small { display: block; font-size: 10px; }
+  .astral-comparison-choose { font-size: 11px; padding: 5px 2px; }
+  .astral-comparison-mark { width: 19px; height: 19px; }
+}

@@ -1,0 +1,51 @@
+# Main with the mounted Author Portal and staff workspace.
+scripts:
+  runCommand: node apps/main/server-hosting.mjs
+env:
+  - variable: VITE_ASTRALINK_PHONE_OTP_ENABLED
+    value: "true"
+    availability: [BUILD]
+  - variable: VITE_ASTRALINK_APPLE_SIGN_IN_ENABLED
+    value: "true"
+    availability: [BUILD]
+  - variable: NODE_ENV
+    value: production
+    availability: [RUNTIME]
+  # Safe non-secret Firebase defaults (derived from existing config)
+  - variable: FIREBASE_PROJECT_ID
+    value: spartan-monument-v7cdj
+    availability: [RUNTIME]
+  - variable: ASTRALINK_CUSTOMER_REGISTRY_DATABASE_ID
+    value: ai-studio-astralinkpublish-e4372358-782d-45a3-9c3e-1831eab9b986
+    availability: [RUNTIME]
+  - variable: ASTRALINK_ADMIN_EMAILS
+    value: astralinkpublishing@gmail.com
+    availability: [RUNTIME]
+  - variable: ASTRALINK_ADMIN_ORIGINS
+    value: https://admin.astralink.in,https://astralink.in,https://www.astralink.in
+    availability: [RUNTIME]
+  - variable: ASTRALINK_AUTHOR_ACCEPTANCE
+    value: "true"
+    availability: [RUNTIME]
+  - variable: ASTRALINK_STAFF_WORKSPACE
+    value: "true"
+    availability: [RUNTIME]
+  - variable: ASTRALINK_AUTHOR_INTAKE
+    value: "true"
+    availability: [RUNTIME]
+  - variable: ASTRALINK_AUTHOR_FILES
+    value: "true"
+    availability: [RUNTIME]
+  - variable: VITE_PUBLISHING_API_URL
+    value: same-origin
+    availability: [BUILD]
+  # Production safety flags: keep demo seed data and live payments disabled; Redis remains deferred.
+  - variable: ALLOW_LIVE_PAYMENTS
+    value: "false"
+    availability: [RUNTIME]
+  - variable: ZOHO_PAYMENTS_ENV
+    value: sandbox
+    availability: [RUNTIME]
+  - variable: SEED_DEMO_DATA
+    value: "false"
+    availability: [RUNTIME]

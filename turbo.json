@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["NODE_ENV", "VITE_*", "CONTEXT", "ASTRALINK_COMBINED_STAGING_ENABLED"],
+      "outputs": ["dist/**", "dist-staging-website/**", "server-hosting.mjs"]
+    },
+    "build:author": {
+      "inputs": ["$TURBO_DEFAULT$", "author/**", "author/.env*", ".env*"],
+      "env": ["NODE_ENV", "VITE_*"],
+      "outputs": ["dist-author/**"]
+    },
+    "build:author:mounted": {
+      "inputs": ["$TURBO_DEFAULT$", "author/**", "author/.env*", ".env*"],
+      "env": ["NODE_ENV", "VITE_*"],
+      "outputs": ["dist-author-mounted/**"]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["NODE_ENV", "VITE_*"],
+      "outputs": []
+    }
+  }
+}

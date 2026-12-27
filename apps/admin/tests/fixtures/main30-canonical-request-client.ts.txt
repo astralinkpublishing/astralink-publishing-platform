@@ -1,0 +1,70 @@
+export interface CanonicalRequestTarget {apiUrl:string;authorPortalUrl:string}
+export interface CanonicalPlan {planId:string;version:string;planName:string;basePricePaise:number;currency:'INR';includedAuthorCopies:number;royaltyTerms:string;publishingTimeline:string}
+export interface CanonicalRequestInput {planId:string;planVersion:string;authorName:string;authorPhone:string;bookTitle:string;language:string;genre?:string;pageCount:number|null;requirements:string}
+export interface CanonicalRequestReceipt {id:string;bookTitle:string;planName:string;status:'received'}
+export const requestStatusLabels = {
+ received: 'Request received',
+ preparing: 'Agreement in preparation',
+ invitation_required: 'Invitation required',
+ ready: 'Ready for your review',
+ changes_requested: 'Changes requested',
+ completed: 'Agreement signed',
+ closed: 'Request closed',
+} as const;
+export interface CanonicalRequestStatus {
+ agreementId: string;
+ bookTitle: string;
+ planName: string;
+ status: keyof typeof requestStatusLabels;
+}
+export class CanonicalRequestError extends Error {constructor(public code:string,message:string){super(message);}}
+function origin(raw:unknown){
+ if(typeof raw!=='string'||!raw.trim())throw Error('Configure explicit canonical staging endpoints.');
+ const u=new URL(raw);
+ if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash||u.pathname!=='/'||!u.hostname.includes('.')||/(^|\.)(localhost|local|test|example|invalid)$/.test(u.hostname)||/^(?:\d+\.){3}\d+$/.test(u.hostname))throw Error('Canonical requests require explicit HTTPS origin roots.');
+ return u.origin;
+}
+export function validateCanonicalRequestTarget(input:{stagedAgreementsEnabled:boolean;combinedStaging:boolean;productionAgreementsEnabled:boolean;apiUrl?:string;authorPortalUrl?:string}):CanonicalRequestTarget{
+ if(!input.stagedAgreementsEnabled||input.combinedStaging||input.productionAgreementsEnabled)throw Error('Canonical request intake is available only in the explicit staged agreement build.');
+ const apiUrl=origin(input.apiUrl),authorPortalUrl=origin(input.authorPortalUrl);
+ if(apiUrl===authorPortalUrl)throw Error('Use separate staging API and portal origins.');
+ return {apiUrl,authorPortalUrl};
+}
+async function request(target:CanonicalRequestTarget,token:string,path:string,init:RequestInit={},fetcher:typeof fetch=fetch){
+ if(!token)throw new CanonicalRequestError('UNAUTHENTICATED','Sign in with your verified email.');
+ const res=await fetcher(target.apiUrl+'/api/v1/'+path,{...init,cache:'no-store',credentials:'omit',redirect:'error',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json',...init.headers}});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok){
+  const code=typeof data?.code==='string'?data.code:'SERVICE_UNAVAILABLE';
+  const messages:Record<string,string>={EMAIL_NOT_VERIFIED:'Verify your email before sending the request.',PLAN_VERSION_STALE:'The plan has changed. Refresh the current plans and select again.',DUPLICATE_ACTIVE_REQUEST:'A request for this book already exists. Check My Agreement in the Author Portal.',IDEMPOTENCY_CONFLICT:'The request details changed. Check My Agreement before submitting again.',FORBIDDEN:'This account cannot submit a publishing request.',VALIDATION_ERROR:'Please check the entered book and contact details.'};
+  throw new CanonicalRequestError(code,messages[code]||'We could not confirm your request. Please retry or check My Agreement.');
+ }
+ return data;
+}
+export async function loadCanonicalPlans(target:CanonicalRequestTarget,token:string,fetcher?:typeof fetch):Promise<CanonicalPlan[]>{
+ const result=await request(target,token,'website-publishing-plans',{},fetcher);
+ if(!Array.isArray(result?.plans)||!result.plans.every((p:CanonicalPlan)=>p&&typeof p.planId==='string'&&typeof p.version==='string'&&typeof p.planName==='string'&&p.currency==='INR'&&Number.isSafeInteger(p.basePricePaise)&&p.basePricePaise>=0))throw new CanonicalRequestError('INVALID_RESPONSE','Current publishing plans are unavailable.');
+ return result.plans;
+}
+export async function submitCanonicalRequest(target:CanonicalRequestTarget,token:string,input:CanonicalRequestInput,key:string,fetcher?:typeof fetch):Promise<CanonicalRequestReceipt>{
+ const result=await request(target,token,'website-publishing-requests',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(input)},fetcher);
+ const r=result?.request;
+ if(!r||typeof r.id!=='string'||typeof r.bookTitle!=='string'||typeof r.planName!=='string'||r.status!=='received')throw new CanonicalRequestError('INVALID_RESPONSE','Request confirmation unavailable. Check My Agreement.');
+ return {id:r.id,bookTitle:r.bookTitle,planName:r.planName,status:r.status};
+}
+
+export async function loadCanonicalRequestStatuses(target:CanonicalRequestTarget,token:string,fetcher?:typeof fetch):Promise<{requests:CanonicalRequestStatus[];truncated:boolean}>{
+ const result=await request(target,token,'my-agreement-requests',{},fetcher);
+ if(typeof result?.truncated!=='boolean'||!Array.isArray(result.requests)||result.requests.length>50) {
+  throw new CanonicalRequestError('INVALID_RESPONSE','Publishing request status is unavailable.');
+ }
+ const requests=result.requests.map((row:CanonicalRequestStatus)=>{
+  if(!row||typeof row.agreementId!=='string'||typeof row.bookTitle!=='string'||typeof row.planName!=='string'||
+     typeof row.status!=='string'||!Object.hasOwn(requestStatusLabels,row.status)) {
+   throw new CanonicalRequestError('INVALID_RESPONSE','Publishing request status is unavailable.');
+  }
+  const {agreementId,bookTitle,planName,status}=row;
+  return {agreementId,bookTitle,planName,status};
+ });
+ return {requests,truncated:result.truncated};
+}

@@ -1,0 +1,1398 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() &&
+        request.auth.token.email == 'astralinkpublishing@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function isAuthorByPortalEmail(data) {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 254 &&
+        'portalEmail' in data &&
+        data.portalEmail is string &&
+        data.portalEmail == request.auth.token.email.lower();
+    }
+
+    function isAuthorByRecordEmail(data) {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 254 &&
+        'authorEmail' in data &&
+        data.authorEmail is string &&
+        data.authorEmail == request.auth.token.email.lower();
+    }
+
+    function authorRecordMatchesVerifiedEmail(authorId) {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 3 &&
+        request.auth.token.email.size() <= 254 &&
+        exists(/databases/$(database)/documents/authors/$(authorId)) &&
+        'portalEmail' in get(/databases/$(database)/documents/authors/$(authorId)).data &&
+        get(/databases/$(database)/documents/authors/$(authorId)).data.portalEmail is string &&
+        get(/databases/$(database)/documents/authors/$(authorId)).data.portalEmail == request.auth.token.email.lower();
+    }
+
+    function projectBelongsToAuthor(projectId, authorId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.authorId == authorId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptionalBoundedInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isNullableId(val) {
+      return val == null || (val is string && val.size() >= 1 && val.size() <= 64 && val.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isBoundedMapList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map);
+    }
+
+    function hasValidAuditCreate(data) {
+      return data.createdAt == request.time &&
+        data.updatedAt == request.time &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function hasValidAuditUpdate(data) {
+      return data.createdAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function authorExists(authorId) {
+      return exists(/databases/$(database)/documents/authors/$(authorId)) ||
+        existsAfter(/databases/$(database)/documents/authors/$(authorId));
+    }
+
+    function projectExists(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId)) ||
+        existsAfter(/databases/$(database)/documents/projects/$(projectId));
+    }
+
+    function invoiceExists(invoiceId) {
+      return exists(/databases/$(database)/documents/invoices/$(invoiceId)) ||
+        existsAfter(/databases/$(database)/documents/invoices/$(invoiceId));
+    }
+
+    function vendorExists(vendorId) {
+      return exists(/databases/$(database)/documents/vendors/$(vendorId)) ||
+        existsAfter(/databases/$(database)/documents/vendors/$(vendorId));
+    }
+
+    function expenseExists(expenseId) {
+      return exists(/databases/$(database)/documents/expenses/$(expenseId)) ||
+        existsAfter(/databases/$(database)/documents/expenses/$(expenseId));
+    }
+
+    function statementExists(statementId) {
+      return exists(/databases/$(database)/documents/royalty_statements/$(statementId)) ||
+        existsAfter(/databases/$(database)/documents/royalty_statements/$(statementId));
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 254) &&
+        isBoundedString(data.displayName, 1, 120) &&
+        data.role == 'admin' &&
+        data.active is bool &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidWorkspaceSetting(data) {
+      return data.keys().hasAll(['seeded', 'seededByUid', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['seeded', 'seededByUid', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.seeded is bool &&
+        isValidId(data.seededByUid) &&
+        data.seededByUid == request.auth.uid &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidPublisherProfile(data) {
+      return data.keys().hasAll(['current', 'history', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['current', 'history', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.current is map &&
+        data.current.keys().hasAll(['revision', 'name', 'state', 'address', 'displayBank', 'displaySignature']) &&
+        data.current.keys().hasOnly(['revision', 'name', 'state', 'address', 'displayBank', 'displaySignature']) &&
+        data.current.revision is int && data.current.revision >= 1 && data.current.revision <= 100000 &&
+        isBoundedString(data.current.name, 1, 120) &&
+        isBoundedString(data.current.state, 1, 60) &&
+        isBoundedString(data.current.address, 1, 200) &&
+        data.current.displayBank is bool &&
+        data.current.displaySignature is bool &&
+        isBoundedMapList(data.history, 100) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidAgreementSettings(data) {
+      return data.keys().hasAll(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        isBoundedString(data.publisherName, 1, 120) &&
+        isBoundedString(data.publisherTagline, 0, 200) &&
+        isBoundedString(data.signatoryName, 1, 120) &&
+        isBoundedString(data.signatoryDesignation, 0, 140) &&
+        isBoundedString(data.adminSignatureDataUrl, 0, 120000) &&
+        isBoundedMapList(data.defaultTermsSections, 30) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidAuthorBankDetails(bank) {
+      return bank is map &&
+        bank.keys().hasOnly(['payoutMethod', 'accountHolderName', 'bankName', 'accountNumber', 'ifscCode', 'branchName', 'accountType', 'upiId', 'upiVerified']) &&
+        (!('payoutMethod' in bank) || bank.payoutMethod in ['bank', 'upi', 'both']) &&
+        isOptionalBoundedString(bank, 'accountHolderName', 120) &&
+        isOptionalBoundedString(bank, 'bankName', 120) &&
+        isOptionalBoundedString(bank, 'accountNumber', 40) &&
+        isOptionalBoundedString(bank, 'ifscCode', 20) &&
+        isOptionalBoundedString(bank, 'branchName', 120) &&
+        (!('accountType' in bank) || bank.accountType in ['Savings', 'Current']) &&
+        isOptionalBoundedString(bank, 'upiId', 120) &&
+        isOptionalBool(bank, 'upiVerified');
+    }
+
+    function isValidAuthor(data, authorId) {
+      return data.keys().hasAll(['id', 'name', 'title', 'status', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'name', 'title', 'status', 'sourceLeadId', 'portalEmail', 'penName', 'mobileNumber', 'whatsappNumber', 'plan', 'photo', 'role', 'category', 'location', 'featuredBookTitle', 'bio', 'testimonial', 'showOnOurAuthors', 'displayOrder', 'payoutInfo', 'bankDetails', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == authorId &&
+        isValidId(data.id) &&
+        isBoundedString(data.name, 1, 100) &&
+        isBoundedString(data.title, 1, 160) &&
+        data.status == 'Demo author' &&
+        (!('sourceLeadId' in data) || isNullableId(data.sourceLeadId)) &&
+        isOptionalBoundedString(data, 'portalEmail', 254) &&
+        isOptionalBoundedString(data, 'penName', 100) &&
+        isOptionalBoundedString(data, 'mobileNumber', 30) &&
+        isOptionalBoundedString(data, 'whatsappNumber', 30) &&
+        isOptionalBoundedString(data, 'plan', 60) &&
+        isOptionalBoundedString(data, 'photo', 120000) &&
+        isOptionalBoundedString(data, 'role', 100) &&
+        isOptionalBoundedString(data, 'category', 60) &&
+        isOptionalBoundedString(data, 'location', 100) &&
+        isOptionalBoundedString(data, 'featuredBookTitle', 160) &&
+        isOptionalBoundedString(data, 'bio', 1500) &&
+        isOptionalBoundedString(data, 'testimonial', 1000) &&
+        isOptionalBool(data, 'showOnOurAuthors') &&
+        isOptionalBoundedInt(data, 'displayOrder', 1, 9999) &&
+        isOptionalBoundedString(data, 'payoutInfo', 300) &&
+        (!('bankDetails' in data) || data.bankDetails == null || isValidAuthorBankDetails(data.bankDetails)) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidLead(data, leadId) {
+      return data.keys().hasAll(['id', 'name', 'title', 'stage', 'followUp', 'authorId', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'name', 'title', 'stage', 'followUp', 'authorId', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == leadId &&
+        isValidId(data.id) &&
+        isBoundedString(data.name, 1, 100) &&
+        isBoundedString(data.title, 1, 160) &&
+        data.stage in ['new', 'contacted', 'consultation', 'proposal', 'follow_up', 'negotiation', 'converted', 'closed'] &&
+        isBoundedString(data.followUp, 0, 10) &&
+        isNullableId(data.authorId) &&
+        isBoundedMapList(data.events, 100) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll(['id', 'authorId', 'bookId', 'title', 'plan', 'target', 'stage', 'state', 'publishedDemo', 'versions', 'finalManuscriptId', 'tasks', 'editions', 'proofs', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'authorId', 'authorEmail', 'bookId', 'title', 'plan', 'target', 'stage', 'state', 'publishedDemo', 'versions', 'finalManuscriptId', 'tasks', 'editions', 'proofs', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == projectId &&
+        isValidId(data.id) &&
+        isValidId(data.authorId) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        isValidId(data.bookId) &&
+        isBoundedString(data.title, 1, 160) &&
+        data.plan is map &&
+        data.plan.keys().hasAll(['name', 'capturedAt', 'source']) &&
+        data.plan.keys().hasOnly(['name', 'capturedAt', 'source']) &&
+        data.plan.name in ['Infinity', 'Elite'] &&
+        isBoundedString(data.plan.capturedAt, 1, 40) &&
+        data.plan.source == 'demo_reference' &&
+        isBoundedString(data.target, 0, 10) &&
+        data.stage in ['initiated', 'manuscript_received', 'revision_required', 'editorial_review', 'design_in_progress', 'author_review', 'quality_control'] &&
+        data.state in ['active', 'on_hold', 'archived'] &&
+        data.publishedDemo is bool &&
+        isBoundedMapList(data.versions, 100) &&
+        isNullableId(data.finalManuscriptId) &&
+        isBoundedMapList(data.tasks, 100) &&
+        isBoundedMapList(data.editions, 50) &&
+        isBoundedMapList(data.proofs, 100) &&
+        isBoundedMapList(data.events, 200) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidAgreementTerms(terms) {
+      return terms is map &&
+        terms.keys().hasAll(['templateName', 'royaltyPrintPct', 'royaltyEbookPct', 'authorCopiesIncluded', 'rightsType', 'territory', 'termYears', 'deliverables', 'specialClauses']) &&
+        terms.keys().hasOnly(['templateName', 'royaltyPrintPct', 'royaltyEbookPct', 'authorCopiesIncluded', 'rightsType', 'territory', 'termYears', 'deliverables', 'specialClauses']) &&
+        isBoundedString(terms.templateName, 1, 100) &&
+        terms.royaltyPrintPct is int && terms.royaltyPrintPct >= 0 && terms.royaltyPrintPct <= 100 &&
+        terms.royaltyEbookPct is int && terms.royaltyEbookPct >= 0 && terms.royaltyEbookPct <= 100 &&
+        terms.authorCopiesIncluded is int && terms.authorCopiesIncluded >= 0 && terms.authorCopiesIncluded <= 1000 &&
+        terms.rightsType in ['non_exclusive', 'exclusive'] &&
+        isBoundedString(terms.territory, 1, 100) &&
+        terms.termYears is int && terms.termYears >= 1 && terms.termYears <= 50 &&
+        terms.deliverables is list && terms.deliverables.size() <= 20 && (terms.deliverables.size() == 0 || terms.deliverables[0] is string) &&
+        isBoundedString(terms.specialClauses, 0, 1500);
+    }
+
+    function isValidAgreementAuthorDetails(details) {
+      return details is map &&
+        details.keys().hasAll(['fullName']) &&
+        details.keys().hasOnly(['fullName', 'penName', 'phone', 'address', 'language', 'genre', 'selectedPlan']) &&
+        isBoundedString(details.fullName, 1, 120) &&
+        isOptionalBoundedString(details, 'penName', 100) &&
+        isOptionalBoundedString(details, 'phone', 30) &&
+        isOptionalBoundedString(details, 'address', 300) &&
+        isOptionalBoundedString(details, 'language', 60) &&
+        isOptionalBoundedString(details, 'genre', 60) &&
+        isOptionalBoundedString(details, 'selectedPlan', 60);
+    }
+
+    function isValidAgreementEditAudit(audit) {
+      return audit is map &&
+        audit.keys().hasAll(['reason', 'unlockedAt', 'unlockedBy']) &&
+        audit.keys().hasOnly(['reason', 'unlockedAt', 'unlockedBy']) &&
+        isBoundedString(audit.reason, 5, 400) &&
+        isBoundedString(audit.unlockedAt, 1, 40) &&
+        audit.unlockedBy in ['Admin', 'Author'];
+    }
+
+    function isValidAgreementExecution(exec) {
+      return exec is map &&
+        exec.keys().hasAll(['authorSignerName', 'authorSignerEmail', 'authorSignedAt', 'authorConsent', 'publisherSignerName', 'publisherApprovedAt', 'verificationCode']) &&
+        exec.keys().hasOnly(['authorSignerName', 'authorSignerEmail', 'authorSignedAt', 'authorConsent', 'publisherSignerName', 'publisherApprovedAt', 'verificationCode', 'publisherSignatoryDesignation', 'publisherSignatureDataUrl', 'govtIdType', 'govtIdNumber', 'authorSignatureDataUrl', 'certificateHash']) &&
+        isBoundedString(exec.authorSignerName, 0, 120) &&
+        isBoundedString(exec.authorSignerEmail, 0, 254) &&
+        isBoundedString(exec.authorSignedAt, 0, 40) &&
+        exec.authorConsent is bool &&
+        isBoundedString(exec.publisherSignerName, 1, 120) &&
+        isBoundedString(exec.publisherApprovedAt, 1, 40) &&
+        isBoundedString(exec.verificationCode, 0, 40) &&
+        isOptionalBoundedString(exec, 'publisherSignatoryDesignation', 140) &&
+        isOptionalBoundedString(exec, 'publisherSignatureDataUrl', 120000) &&
+        isOptionalBoundedString(exec, 'govtIdType', 100) &&
+        isOptionalBoundedString(exec, 'govtIdNumber', 60) &&
+        isOptionalBoundedString(exec, 'authorSignatureDataUrl', 120000) &&
+        isOptionalBoundedString(exec, 'certificateHash', 60);
+    }
+
+    function isValidAgreement(data, agreementId) {
+      return data.keys().hasAll(['id', 'projectId', 'authorId', 'bookId', 'snapshot', 'status', 'invitation', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'projectId', 'authorId', 'authorEmail', 'bookId', 'snapshot', 'status', 'invitation', 'execution', 'events', 'termsSections', 'allowAuthorPlanSelection', 'planPrice', 'royaltyRateLabel', 'paymentScheduleNote', 'authorDetails', 'authorSuggestedPoints', 'approvedAddendumPoints', 'adminReviewNotes', 'linkDeactivated', 'linkDeactivatedAt', 'linkReactivatedAt', 'editAudit', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == agreementId &&
+        isValidId(data.id) &&
+        isValidId(data.projectId) &&
+        isValidId(data.authorId) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        isValidId(data.bookId) &&
+        data.snapshot is map &&
+        data.snapshot.keys().hasAll(['title', 'plan', 'scope', 'revision', 'capturedAt']) &&
+        data.snapshot.keys().hasOnly(['title', 'plan', 'scope', 'revision', 'capturedAt', 'terms']) &&
+        isBoundedString(data.snapshot.title, 1, 160) &&
+        isBoundedString(data.snapshot.plan, 1, 40) &&
+        isBoundedString(data.snapshot.scope, 1, 1500) &&
+        data.snapshot.revision is int && data.snapshot.revision >= 1 && data.snapshot.revision <= 1000 &&
+        isBoundedString(data.snapshot.capturedAt, 1, 40) &&
+        (!('terms' in data.snapshot) || isValidAgreementTerms(data.snapshot.terms)) &&
+        data.status in ['draft_link_created', 'submitted_by_author', 'approved_by_admin', 'signed_and_executed', 'cancelled'] &&
+        (data.invitation == null || data.invitation is map) &&
+        (!('execution' in data) || data.execution == null || isValidAgreementExecution(data.execution)) &&
+        (!('termsSections' in data) || isBoundedMapList(data.termsSections, 30)) &&
+        isOptionalBool(data, 'allowAuthorPlanSelection') &&
+        isOptionalBoundedString(data, 'planPrice', 60) &&
+        isOptionalBoundedString(data, 'royaltyRateLabel', 60) &&
+        isOptionalBoundedString(data, 'paymentScheduleNote', 300) &&
+        (!('authorDetails' in data) || data.authorDetails == null || isValidAgreementAuthorDetails(data.authorDetails)) &&
+        isOptionalBoundedString(data, 'authorSuggestedPoints', 1500) &&
+        isOptionalBoundedString(data, 'approvedAddendumPoints', 2000) &&
+        isOptionalBoundedString(data, 'adminReviewNotes', 1000) &&
+        isOptionalBool(data, 'linkDeactivated') &&
+        isOptionalBoundedString(data, 'linkDeactivatedAt', 40) &&
+        isOptionalBoundedString(data, 'linkReactivatedAt', 40) &&
+        (!('editAudit' in data) || data.editAudit == null || isValidAgreementEditAudit(data.editAudit)) &&
+        isBoundedMapList(data.events, 100) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidInvoice(data, invoiceId) {
+      return data.keys().hasAll(['id', 'category', 'authorId', 'projectId', 'bookId', 'title', 'description', 'amount', 'issuedAt', 'dueDate', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'category', 'authorId', 'projectId', 'bookId', 'title', 'description', 'amount', 'issuedAt', 'dueDate', 'sourceQuoteId', 'copyOrder', 'commercial', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == invoiceId &&
+        isValidId(data.id) &&
+        data.category in ['publishing_services', 'author_copies'] &&
+        isValidId(data.authorId) &&
+        isValidId(data.projectId) &&
+        isValidId(data.bookId) &&
+        isBoundedString(data.title, 1, 160) &&
+        isBoundedString(data.description, 1, 160) &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.issuedAt, 1, 40) &&
+        isBoundedString(data.dueDate, 0, 10) &&
+        (!('sourceQuoteId' in data) || isNullableId(data.sourceQuoteId)) &&
+        (!('copyOrder' in data) || data.copyOrder is map) &&
+        (!('commercial' in data) || data.commercial is map) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidLedgerEntry(data, entryId) {
+      return data.keys().hasAll(['id', 'invoiceId', 'kind', 'amount', 'at', 'reference', 'reason', 'sourceEntryId', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'invoiceId', 'kind', 'amount', 'at', 'reference', 'reason', 'sourceEntryId', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == entryId &&
+        isValidId(data.id) &&
+        isValidId(data.invoiceId) &&
+        data.kind in ['invoice_issued', 'receipt', 'receipt_reversal', 'credit_adjustment', 'refund'] &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.at, 1, 40) &&
+        isBoundedString(data.reference, 0, 120) &&
+        isBoundedString(data.reason, 1, 250) &&
+        isNullableId(data.sourceEntryId) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidBillingQuote(data, quoteId) {
+      return data.keys().hasAll(['id', 'projectId', 'authorId', 'bookTitle', 'description', 'amount', 'recordedAt', 'status', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'projectId', 'authorId', 'bookTitle', 'description', 'amount', 'recordedAt', 'status', 'decisionAt', 'commercial', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == quoteId &&
+        isValidId(data.id) &&
+        isValidId(data.projectId) &&
+        isValidId(data.authorId) &&
+        isBoundedString(data.bookTitle, 1, 160) &&
+        isBoundedString(data.description, 1, 160) &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.recordedAt, 1, 40) &&
+        data.status in ['draft', 'accepted', 'declined'] &&
+        isOptionalBoundedString(data, 'decisionAt', 40) &&
+        (!('commercial' in data) || data.commercial is map) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidBillingProforma(data, proformaId) {
+      return data.keys().hasAll(['id', 'quoteId', 'projectId', 'authorId', 'bookTitle', 'description', 'amount', 'recordedAt', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'quoteId', 'projectId', 'authorId', 'bookTitle', 'description', 'amount', 'recordedAt', 'commercial', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == proformaId &&
+        isValidId(data.id) &&
+        isNullableId(data.quoteId) &&
+        isValidId(data.projectId) &&
+        isValidId(data.authorId) &&
+        isBoundedString(data.bookTitle, 1, 160) &&
+        isBoundedString(data.description, 1, 160) &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.recordedAt, 1, 40) &&
+        (!('commercial' in data) || data.commercial is map) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidProductPreset(data, productCode) {
+      return data.keys().hasAll(['code', 'name', 'description', 'offerPaise', 'mrpPaise', 'classification', 'legacyRateBps', 'active', 'source', 'revision', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['code', 'name', 'description', 'offerPaise', 'mrpPaise', 'classification', 'legacyRateBps', 'active', 'source', 'revision', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.code == productCode &&
+        isBoundedString(data.code, 1, 40) &&
+        data.code.matches('^[A-Z0-9_\\-]+$') &&
+        isBoundedString(data.name, 1, 80) &&
+        isBoundedString(data.description, 1, 160) &&
+        data.offerPaise is int && data.offerPaise > 0 && data.offerPaise <= 99999999999 &&
+        data.mrpPaise is int && data.mrpPaise >= data.offerPaise && data.mrpPaise <= 99999999999 &&
+        isBoundedString(data.classification, 4, 8) &&
+        data.classification.matches('^[0-9]{4,8}$') &&
+        data.legacyRateBps is int && data.legacyRateBps >= 0 && data.legacyRateBps <= 10000 &&
+        data.active is bool &&
+        data.source in ['legacy_reference', 'manual_demo'] &&
+        data.revision is int && data.revision >= 1 && data.revision <= 100000 &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidVendor(data, vendorId) {
+      return data.keys().hasAll(['id', 'name', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'name', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == vendorId &&
+        isValidId(data.id) &&
+        isBoundedString(data.name, 1, 100) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidExpense(data, expenseId) {
+      return data.keys().hasAll(['id', 'vendorId', 'projectId', 'category', 'reference', 'description', 'amount', 'date', 'recordedAt', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'vendorId', 'projectId', 'category', 'reference', 'description', 'amount', 'date', 'recordedAt', 'voidedAt', 'voidReason', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == expenseId &&
+        isValidId(data.id) &&
+        isValidId(data.vendorId) &&
+        isNullableId(data.projectId) &&
+        data.category in ['Printing', 'Courier', 'Editing', 'Design', 'Marketing', 'Office', 'Other'] &&
+        isBoundedString(data.reference, 1, 100) &&
+        isBoundedString(data.description, 1, 160) &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.date, 10, 10) &&
+        isBoundedString(data.recordedAt, 1, 40) &&
+        isOptionalBoundedString(data, 'voidedAt', 40) &&
+        isOptionalBoundedString(data, 'voidReason', 250) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidExpensePayment(data, paymentId) {
+      return data.keys().hasAll(['id', 'expenseId', 'amount', 'reference', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'expenseId', 'amount', 'reference', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == paymentId &&
+        isValidId(data.id) &&
+        isValidId(data.expenseId) &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.reference, 1, 100) &&
+        isBoundedString(data.at, 1, 40) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidPrintRun(data, runId) {
+      return data.keys().hasAll(['id', 'projectId', 'editionId', 'quantity', 'state', 'evidence', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'projectId', 'editionId', 'quantity', 'state', 'evidence', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == runId &&
+        isValidId(data.id) &&
+        isValidId(data.projectId) &&
+        isValidId(data.editionId) &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 100000 &&
+        data.state in ['ordered', 'in_production', 'inspection', 'completed'] &&
+        isBoundedString(data.evidence, 1, 200) &&
+        isBoundedString(data.at, 1, 40) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidIncludedEntitlement(data, entitlementId) {
+      return data.keys().hasAll(['id', 'projectId', 'editionId', 'quantity', 'reviewRef', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'projectId', 'editionId', 'quantity', 'reviewRef', 'authorEmail', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == entitlementId &&
+        isValidId(data.id) &&
+        isValidId(data.projectId) &&
+        isValidId(data.editionId) &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 100000 &&
+        isBoundedString(data.reviewRef, 1, 120) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidShipment(data, shipmentId) {
+      return data.keys().hasAll(['id', 'orderId', 'projectId', 'editionId', 'quantity', 'runId', 'tracking', 'courier', 'state', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'orderId', 'projectId', 'editionId', 'quantity', 'runId', 'tracking', 'courier', 'state', 'at', 'authorEmail', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == shipmentId &&
+        isValidId(data.id) &&
+        isValidId(data.orderId) &&
+        isValidId(data.projectId) &&
+        isValidId(data.editionId) &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 100000 &&
+        isValidId(data.runId) &&
+        isBoundedString(data.tracking, 0, 100) &&
+        isBoundedString(data.courier, 0, 80) &&
+        data.state in ['packed', 'shipped', 'in_transit', 'delivered'] &&
+        isBoundedString(data.at, 1, 40) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidCatalogueEntry(data, editionId) {
+      return data.keys().hasAll(['projectId', 'editionId', 'title', 'authorName', 'format', 'language', 'description', 'purchaseUrl', 'evidence', 'state', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['projectId', 'editionId', 'title', 'authorName', 'format', 'language', 'description', 'purchaseUrl', 'evidence', 'state', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.editionId == editionId &&
+        isValidId(data.projectId) &&
+        isValidId(data.editionId) &&
+        isBoundedString(data.title, 1, 160) &&
+        isBoundedString(data.authorName, 1, 100) &&
+        data.format in ['paperback', 'hardcover', 'ebook'] &&
+        isBoundedString(data.language, 1, 60) &&
+        isBoundedString(data.description, 1, 1000) &&
+        isBoundedString(data.purchaseUrl, 0, 500) &&
+        isBoundedString(data.evidence, 1, 200) &&
+        data.state in ['draft', 'published_demo', 'withdrawn'] &&
+        isBoundedString(data.at, 1, 40) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidRoyaltyStatement(data, statementId) {
+      return data.keys().hasAll(['id', 'projectId', 'authorId', 'bookId', 'editionId', 'title', 'format', 'period', 'channel', 'reportRef', 'units', 'netRate', 'amount', 'plan', 'at', 'status', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'projectId', 'authorId', 'authorEmail', 'bookId', 'editionId', 'title', 'format', 'period', 'channel', 'reportRef', 'units', 'netRate', 'amount', 'plan', 'at', 'status', 'paperbackQty', 'paperbackRate', 'ebookQty', 'ebookRate', 'royaltyRateLabel', 'utrReference', 'notes', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == statementId &&
+        isValidId(data.id) &&
+        isValidId(data.projectId) &&
+        isValidId(data.authorId) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        isValidId(data.bookId) &&
+        isValidId(data.editionId) &&
+        isBoundedString(data.title, 1, 160) &&
+        data.format in ['paperback', 'hardcover', 'ebook'] &&
+        isBoundedString(data.period, 7, 7) &&
+        data.period.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+        data.channel in ['Amazon India', 'Flipkart', 'Amazon Kindle', 'Google Play Books', 'Astralink Bookstore', 'Other'] &&
+        isBoundedString(data.reportRef, 1, 120) &&
+        data.units is int && data.units >= 0 && data.units <= 1000000 &&
+        data.netRate is int && data.netRate >= 0 && data.netRate <= 99999999999 &&
+        data.amount is int && data.amount >= 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.plan, 1, 60) &&
+        isBoundedString(data.at, 1, 40) &&
+        data.status in ['Pending', 'Processing', 'Paid'] &&
+        isOptionalBoundedInt(data, 'paperbackQty', 0, 1000000) &&
+        isOptionalBoundedInt(data, 'paperbackRate', 0, 99999999999) &&
+        isOptionalBoundedInt(data, 'ebookQty', 0, 1000000) &&
+        isOptionalBoundedInt(data, 'ebookRate', 0, 99999999999) &&
+        isOptionalBoundedString(data, 'royaltyRateLabel', 60) &&
+        isOptionalBoundedString(data, 'utrReference', 120) &&
+        isOptionalBoundedString(data, 'notes', 500) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidRoyaltySettlement(data, settlementId) {
+      return data.keys().hasAll(['id', 'statementId', 'action', 'amount', 'reference', 'reason', 'previousEventId', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'statementId', 'action', 'amount', 'reference', 'reason', 'previousEventId', 'at', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == settlementId &&
+        isValidId(data.id) &&
+        isValidId(data.statementId) &&
+        data.action in ['settled', 'reversed'] &&
+        data.amount is int && data.amount > 0 && data.amount <= 99999999999 &&
+        isBoundedString(data.reference, 1, 120) &&
+        isBoundedString(data.reason, 1, 500) &&
+        isNullableId(data.previousEventId) &&
+        isBoundedString(data.at, 1, 40) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidSupportTicket(data, ticketId) {
+      return data.keys().hasAll(['id', 'authorId', 'projectId', 'subject', 'category', 'priority', 'state', 'source', 'ticketCreatedAt', 'ticketUpdatedAt', 'revision', 'messages', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['id', 'authorId', 'authorEmail', 'projectId', 'subject', 'category', 'priority', 'state', 'source', 'ticketCreatedAt', 'ticketUpdatedAt', 'revision', 'messages', 'events', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.id == ticketId &&
+        isValidId(data.id) &&
+        isValidId(data.authorId) &&
+        isOptionalBoundedString(data, 'authorEmail', 254) &&
+        isNullableId(data.projectId) &&
+        isBoundedString(data.subject, 1, 180) &&
+        data.category in ['Publishing progress', 'Manuscript or design', 'Agreement', 'Billing and payment', 'ISBN', 'Distribution', 'Dispatch', 'Royalties', 'General assistance'] &&
+        data.priority in ['normal', 'high'] &&
+        data.state in ['open', 'in_progress', 'awaiting_author', 'resolved', 'closed'] &&
+        data.source in ['portal_demo', 'manual_demo'] &&
+        isBoundedString(data.ticketCreatedAt, 1, 40) &&
+        isBoundedString(data.ticketUpdatedAt, 1, 40) &&
+        data.revision is int && data.revision >= 1 && data.revision <= 100000 &&
+        isBoundedMapList(data.messages, 200) &&
+        isBoundedMapList(data.events, 200) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Collection Rules (Evaluation Order: Auth -> Static Validation -> Relational)
+    // =========================================================================
+
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid) && isValidAdminUser(incoming(), uid) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(uid) && isValidAdminUser(incoming(), uid) && hasValidAuditUpdate(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'active', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if isVerified() && isValidId(uid) && request.auth.uid != uid && isAdmin();
+    }
+
+    match /workspace_settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(settingId) && isValidWorkspaceSetting(incoming()) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(settingId) && isValidWorkspaceSetting(incoming()) && hasValidAuditUpdate(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'seededByUid', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /publisher_profiles/{profileId} {
+      allow get: if isVerified() && isValidId(profileId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(profileId) && isValidPublisherProfile(incoming()) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(profileId) && isValidPublisherProfile(incoming()) && hasValidAuditUpdate(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['current', 'history', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /agreement_settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(settingId) && isValidAgreementSettings(incoming()) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(settingId) && isValidAgreementSettings(incoming()) && hasValidAuditUpdate(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /authors/{authorId} {
+      allow get: if isVerified() && isValidId(authorId) && (isAdmin() || isAuthorByPortalEmail(existing()));
+      allow list: if isAdmin() || isAuthorByPortalEmail(existing());
+      allow create: if isVerified() && isValidId(authorId) && isValidAuthor(incoming(), authorId) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(authorId) && isValidAuthor(incoming(), authorId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'status', 'portalEmail', 'penName', 'mobileNumber', 'whatsappNumber', 'plan', 'photo', 'role', 'category', 'location', 'featuredBookTitle', 'bio', 'testimonial', 'showOnOurAuthors', 'displayOrder', 'payoutInfo', 'bankDetails', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /leads/{leadId} {
+      allow get: if isVerified() && isValidId(leadId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(leadId) && isValidLead(incoming(), leadId) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(leadId) && isValidLead(incoming(), leadId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().stage != 'converted' && existing().stage != 'closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'followUp', 'authorId', 'events', 'updatedAt', 'updatedByUid'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'followUp', 'authorId', 'events', 'updatedAt', 'updatedByUid']))
+        ) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(projectId) && isValidProject(incoming(), projectId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        authorExists(incoming().authorId);
+      allow update: if isVerified() && isValidId(projectId) && isValidProject(incoming(), projectId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().bookId == existing().bookId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'stage', 'state', 'publishedDemo', 'target', 'versions', 'finalManuscriptId', 'tasks', 'editions', 'proofs', 'events', 'updatedAt', 'updatedByUid'])
+          ) ||
+          (
+            isAuthorByRecordEmail(existing()) &&
+            existing().state == 'active' &&
+            existing().publishedDemo == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['proofs', 'events', 'updatedAt', 'updatedByUid'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /agreements/{agreementId} {
+      allow get: if isVerified() && isValidId(agreementId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(agreementId) && isValidAgreement(incoming(), agreementId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId) &&
+        authorExists(incoming().authorId);
+      allow update: if isVerified() && isValidId(agreementId) && isValidAgreement(incoming(), agreementId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().authorId == existing().authorId &&
+        incoming().bookId == existing().bookId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'snapshot', 'status', 'invitation', 'execution', 'events', 'termsSections', 'allowAuthorPlanSelection', 'planPrice', 'royaltyRateLabel', 'paymentScheduleNote', 'authorDetails', 'authorSuggestedPoints', 'approvedAddendumPoints', 'adminReviewNotes', 'linkDeactivated', 'linkDeactivatedAt', 'linkReactivatedAt', 'editAudit', 'updatedAt', 'updatedByUid'])
+          ) ||
+          (
+            isAuthorByRecordEmail(existing()) &&
+            incoming().status == 'submitted_by_author' &&
+            (
+              existing().status == 'draft_link_created' ||
+              (
+                existing().status == 'submitted_by_author' &&
+                'editAudit' in incoming() &&
+                incoming().editAudit is map &&
+                incoming().editAudit.unlockedBy == 'Author' &&
+                isBoundedString(incoming().editAudit.reason, 5, 400)
+              )
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'authorDetails', 'authorSuggestedPoints', 'editAudit', 'events', 'updatedAt', 'updatedByUid'])
+          ) ||
+          (
+            isAuthorByRecordEmail(existing()) &&
+            existing().status == 'approved_by_admin' &&
+            incoming().status == 'signed_and_executed' &&
+            incoming().invitation == null &&
+            incoming().execution is map &&
+            incoming().execution.authorConsent == true &&
+            incoming().execution.authorSignerEmail == request.auth.token.email.lower() &&
+            isBoundedString(incoming().execution.authorSignerName, 2, 120) &&
+            isBoundedString(incoming().execution.authorSignedAt, 1, 40) &&
+            isBoundedString(incoming().execution.verificationCode, 6, 40) &&
+            (
+              !('execution' in existing()) ||
+              existing().execution == null ||
+              (
+                incoming().execution.publisherSignerName == existing().execution.publisherSignerName &&
+                incoming().execution.publisherApprovedAt == existing().execution.publisherApprovedAt &&
+                (!('publisherSignatoryDesignation' in existing().execution) || incoming().execution.publisherSignatoryDesignation == existing().execution.publisherSignatoryDesignation) &&
+                (!('publisherSignatureDataUrl' in existing().execution) || incoming().execution.publisherSignatureDataUrl == existing().execution.publisherSignatureDataUrl)
+              )
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'invitation', 'execution', 'events', 'updatedAt', 'updatedByUid'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isVerified() && isValidId(invoiceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(invoiceId) && isValidInvoice(incoming(), invoiceId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId) &&
+        authorExists(incoming().authorId);
+      allow update: if isVerified() && isValidId(invoiceId) && isValidInvoice(incoming(), invoiceId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().authorId == existing().authorId &&
+        incoming().bookId == existing().bookId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['description', 'dueDate', 'commercial', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /ledger_entries/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(entryId) && isValidLedgerEntry(incoming(), entryId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        invoiceExists(incoming().invoiceId);
+      allow update, delete: if false;
+    }
+
+    match /billing_quotes/{quoteId} {
+      allow get: if isVerified() && isValidId(quoteId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(quoteId) && isValidBillingQuote(incoming(), quoteId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId) &&
+        authorExists(incoming().authorId);
+      allow update: if isVerified() && isValidId(quoteId) && isValidBillingQuote(incoming(), quoteId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().status == 'draft' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decisionAt', 'updatedAt', 'updatedByUid'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decisionAt', 'updatedAt', 'updatedByUid']))
+        ) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /billing_proformas/{proformaId} {
+      allow get: if isVerified() && isValidId(proformaId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(proformaId) && isValidBillingProforma(incoming(), proformaId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId) &&
+        authorExists(incoming().authorId);
+      allow update, delete: if false;
+    }
+
+    match /products/{productCode} {
+      allow get: if isVerified() && isValidId(productCode) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(productCode) && isValidProductPreset(incoming(), productCode) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(productCode) && isValidProductPreset(incoming(), productCode) && hasValidAuditUpdate(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'offerPaise', 'mrpPaise', 'classification', 'legacyRateBps', 'active', 'source', 'revision', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /vendors/{vendorId} {
+      allow get: if isVerified() && isValidId(vendorId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(vendorId) && isValidVendor(incoming(), vendorId) && hasValidAuditCreate(incoming()) && isAdmin();
+      allow update: if isVerified() && isValidId(vendorId) && isValidVendor(incoming(), vendorId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isVerified() && isValidId(expenseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(expenseId) && isValidExpense(incoming(), expenseId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        vendorExists(incoming().vendorId) &&
+        (incoming().projectId == null || projectExists(incoming().projectId));
+      allow update: if isVerified() && isValidId(expenseId) && isValidExpense(incoming(), expenseId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().vendorId == existing().vendorId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (!('voidedAt' in existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['voidedAt', 'voidReason', 'updatedAt', 'updatedByUid'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['voidedAt', 'voidReason', 'updatedAt', 'updatedByUid']))
+        ) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /expense_payments/{paymentId} {
+      allow get: if isVerified() && isValidId(paymentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(paymentId) && isValidExpensePayment(incoming(), paymentId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        expenseExists(incoming().expenseId);
+      allow update, delete: if false;
+    }
+
+    match /print_runs/{runId} {
+      allow get: if isVerified() && isValidId(runId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(runId) && isValidPrintRun(incoming(), runId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId);
+      allow update: if isVerified() && isValidId(runId) && isValidPrintRun(incoming(), runId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().editionId == existing().editionId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (existing().state != 'completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['state', 'at', 'updatedAt', 'updatedByUid'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['state', 'at', 'updatedAt', 'updatedByUid']))
+        ) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /included_entitlements/{entitlementId} {
+      allow get: if isVerified() && isValidId(entitlementId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(entitlementId) && isValidIncludedEntitlement(incoming(), entitlementId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId);
+      allow update: if isVerified() && isValidId(entitlementId) && isValidIncludedEntitlement(incoming(), entitlementId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().editionId == existing().editionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /shipments/{shipmentId} {
+      allow get: if isVerified() && isValidId(shipmentId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(shipmentId) && isValidShipment(incoming(), shipmentId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId);
+      allow update: if isVerified() && isValidId(shipmentId) && isValidShipment(incoming(), shipmentId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().orderId == existing().orderId &&
+        incoming().projectId == existing().projectId &&
+        incoming().editionId == existing().editionId &&
+        incoming().runId == existing().runId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'tracking', 'courier', 'state', 'at', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /catalogue_entries/{editionId} {
+      allow get: if isVerified() && isValidId(editionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(editionId) && isValidCatalogueEntry(incoming(), editionId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId);
+      allow update: if isVerified() && isValidId(editionId) && isValidCatalogueEntry(incoming(), editionId) && hasValidAuditUpdate(incoming()) &&
+        incoming().editionId == existing().editionId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'authorName', 'format', 'language', 'description', 'purchaseUrl', 'evidence', 'state', 'at', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /royalty_statements/{statementId} {
+      allow get: if isVerified() && isValidId(statementId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(statementId) && isValidRoyaltyStatement(incoming(), statementId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        projectExists(incoming().projectId) &&
+        authorExists(incoming().authorId);
+      allow update: if isVerified() && isValidId(statementId) && isValidRoyaltyStatement(incoming(), statementId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().projectId == existing().projectId &&
+        incoming().authorId == existing().authorId &&
+        incoming().bookId == existing().bookId &&
+        incoming().editionId == existing().editionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'status', 'utrReference', 'notes', 'updatedAt', 'updatedByUid']) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /royalty_settlements/{settlementId} {
+      allow get: if isVerified() && isValidId(settlementId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(settlementId) && isValidRoyaltySettlement(incoming(), settlementId) && hasValidAuditCreate(incoming()) &&
+        isAdmin() &&
+        statementExists(incoming().statementId);
+      allow update, delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isVerified() && isValidId(ticketId) && (isAdmin() || isAuthorByRecordEmail(existing()));
+      allow list: if isAdmin() || isAuthorByRecordEmail(existing());
+      allow create: if isVerified() && isValidId(ticketId) && isValidSupportTicket(incoming(), ticketId) && hasValidAuditCreate(incoming()) &&
+        (
+          (
+            isAdmin() &&
+            authorExists(incoming().authorId) &&
+            (incoming().projectId == null || projectExists(incoming().projectId))
+          ) ||
+          (
+            isAuthorByRecordEmail(incoming()) &&
+            incoming().state == 'open' &&
+            incoming().source == 'portal_demo' &&
+            authorRecordMatchesVerifiedEmail(incoming().authorId) &&
+            (incoming().projectId == null || projectBelongsToAuthor(incoming().projectId, incoming().authorId))
+          )
+        );
+      allow update: if isVerified() && isValidId(ticketId) && isValidSupportTicket(incoming(), ticketId) && hasValidAuditUpdate(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().projectId == existing().projectId &&
+        incoming().ticketCreatedAt == existing().ticketCreatedAt &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['authorEmail', 'priority', 'state', 'ticketUpdatedAt', 'revision', 'messages', 'events', 'updatedAt', 'updatedByUid'])
+          ) ||
+          (
+            isAuthorByRecordEmail(existing()) &&
+            existing().state in ['open', 'in_progress', 'awaiting_author'] &&
+            incoming().state in ['open', 'in_progress', 'awaiting_author'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['state', 'ticketUpdatedAt', 'revision', 'messages', 'events', 'updatedAt', 'updatedByUid'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Main account and commerce policy. Staff checks use the shared verified, active role.
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'authMethod', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'authMethod',
+          'displayName',
+          'email',
+          'photoURL',
+          'phone',
+          'whatsapp',
+          'penName',
+          'billingAddress',
+          'gstin',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authMethod is string
+        && data.authMethod in ['email', 'mobile', 'google']
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'photoURL', 500)
+        && isOptionalString(data, 'phone', 50)
+        && isOptionalString(data, 'whatsapp', 50)
+        && isOptionalString(data, 'penName', 120)
+        && isOptionalString(data, 'billingAddress', 400)
+        && isOptionalString(data, 'gstin', 20)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'orderType',
+          'invoiceNumber',
+          'userId',
+          'itemId',
+          'itemTitle',
+          'formatLabel',
+          'quantity',
+          'baseAmount',
+          'gstRatePercent',
+          'gstAmount',
+          'totalAmount',
+          'currency',
+          'status',
+          'paymentProvider',
+          'customerName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'orderType',
+          'invoiceNumber',
+          'userId',
+          'itemId',
+          'itemTitle',
+          'itemSubtitle',
+          'formatLabel',
+          'quantity',
+          'baseAmount',
+          'discountAmount',
+          'gstRatePercent',
+          'gstAmount',
+          'totalAmount',
+          'currency',
+          'status',
+          'paymentProvider',
+          'paymentsSessionId',
+          'paymentId',
+          'paymentMethodType',
+          'medusaOrderId',
+          'medusaDisplayId',
+          'zohoBooksInvoiceId',
+          'zohoBooksInvoiceNumber',
+          'zohoBooksInvoiceUrl',
+          'zohoBooksCustomerId',
+          'zohoBooksStatus',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'billingAddress',
+          'gstin',
+          'bookTitle',
+          'paidAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderId is string
+        && data.orderId == orderId
+        && data.orderId.size() >= 6
+        && data.orderId.size() <= 64
+        && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderType is string
+        && data.orderType in ['plan', 'book']
+        && data.invoiceNumber is string
+        && data.invoiceNumber.size() >= 4
+        && data.invoiceNumber.size() <= 64
+        && data.userId is string
+        && data.userId == userId
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.itemId is string
+        && data.itemId.size() >= 1
+        && data.itemId.size() <= 80
+        && data.itemTitle is string
+        && data.itemTitle.size() >= 1
+        && data.itemTitle.size() <= 200
+        && isOptionalString(data, 'itemSubtitle', 200)
+        && data.formatLabel is string
+        && data.formatLabel.size() >= 1
+        && data.formatLabel.size() <= 60
+        && data.quantity is number
+        && data.quantity >= 1
+        && data.quantity <= 50
+        && data.baseAmount is number
+        && data.baseAmount >= 0
+        && data.baseAmount <= 1000000
+        && isOptionalNumber(data, 'discountAmount', 0, 1000000)
+        && data.gstRatePercent is number
+        && data.gstRatePercent >= 0
+        && data.gstRatePercent <= 28
+        && data.gstAmount is number
+        && data.gstAmount >= 0
+        && data.gstAmount <= 1000000
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && data.totalAmount <= 1000000
+        && data.currency is string
+        && data.currency in ['INR', 'USD']
+        && data.status is string
+        && data.status in ['pending', 'paid', 'placed', 'failed', 'refunded']
+        && data.paymentProvider is string
+        && data.paymentProvider in ['zoho_payments', 'medusa_store', 'direct_order']
+        && isOptionalString(data, 'paymentsSessionId', 128)
+        && isOptionalString(data, 'paymentId', 128)
+        && isOptionalString(data, 'paymentMethodType', 40)
+        && isOptionalString(data, 'medusaOrderId', 128)
+        && isOptionalNumber(data, 'medusaDisplayId', 0, 1000000000)
+        && isOptionalString(data, 'zohoBooksInvoiceId', 128)
+        && isOptionalString(data, 'zohoBooksInvoiceNumber', 64)
+        && isOptionalString(data, 'zohoBooksInvoiceUrl', 500)
+        && isOptionalString(data, 'zohoBooksCustomerId', 128)
+        && isOptionalString(data, 'zohoBooksStatus', 40)
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 200
+        && isOptionalString(data, 'customerEmail', 254)
+        && isOptionalString(data, 'customerPhone', 50)
+        && isOptionalString(data, 'billingAddress', 400)
+        && isOptionalString(data, 'gstin', 20)
+        && isOptionalString(data, 'bookTitle', 200)
+        && isOptionalString(data, 'paidAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['type', 'name', 'message', 'status', 'timestamp'])
+        && data.keys().hasOnly([
+          'inquiryId',
+          'applicationId',
+          'type',
+          'name',
+          'email',
+          'phone',
+          'whatsapp',
+          'topic',
+          'preferredReplyMethod',
+          'penName',
+          'bookTitle',
+          'language',
+          'genre',
+          'readiness',
+          'manuscriptStatus',
+          'selectedPlan',
+          'wordCount',
+          'publishTimeline',
+          'message',
+          'status',
+          'source',
+          'userId',
+          'timestamp'
+        ])
+        && isOptionalString(data, 'inquiryId', 64)
+        && isOptionalString(data, 'applicationId', 64)
+        && data.type is string
+        && data.type.size() >= 1
+        && data.type.size() <= 120
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 200
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'phone', 50)
+        && isOptionalString(data, 'whatsapp', 50)
+        && isOptionalString(data, 'topic', 120)
+        && isOptionalString(data, 'preferredReplyMethod', 40)
+        && isOptionalString(data, 'penName', 200)
+        && isOptionalString(data, 'bookTitle', 200)
+        && isOptionalString(data, 'language', 60)
+        && isOptionalString(data, 'genre', 100)
+        && isOptionalString(data, 'readiness', 120)
+        && isOptionalString(data, 'manuscriptStatus', 120)
+        && isOptionalString(data, 'selectedPlan', 140)
+        && isOptionalString(data, 'wordCount', 100)
+        && isOptionalString(data, 'publishTimeline', 100)
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 5000
+        && data.status is string
+        && data.status.size() >= 1
+        && data.status.size() <= 60
+        && isOptionalString(data, 'source', 80)
+        && isOptionalString(data, 'userId', 128)
+        && data.timestamp is string
+        && data.timestamp.size() >= 1
+        && data.timestamp.size() <= 40;
+    }
+
+    // User Account Profiles (strictly private PII — owner or verified admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn()
+        && request.auth.token.email == 'astralinkpublishing@gmail.com'
+        && request.auth.token.email_verified == true;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().authMethod == existing().authMethod
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'email',
+              'phone',
+              'whatsapp',
+              'penName',
+              'billingAddress',
+              'gstin',
+              'photoURL',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Per-user Publishing Plan & Bookstore Orders + Zoho Books GST Invoices
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (
+          request.auth.uid == userId ||
+          (
+            request.auth.token.email == 'astralinkpublishing@gmail.com'
+            && request.auth.token.email_verified == true
+          )
+        );
+
+        // Financial mirrors are read-only for all client SDKs (including admin clients).
+        // Only trusted server services using restricted IAM may write these records.
+        allow create, update, delete: if false;
+      }
+    }
+
+    // Public Contact Enquiries & Publishing Applications
+    match /contact_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isSignedIn()
+        && request.auth.token.email == 'astralinkpublishing@gmail.com'
+        && request.auth.token.email_verified == true;
+      allow create: if isValidId(inquiryId) && isValidContactInquiry(incoming());
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidContactInquiry(incoming());
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Persistent commerce identity claims are service-only.
+    match /commerce_customer_identities/{id} { allow read, write: if false; }
+    match /commerce_customer_email_claims/{id} { allow read, write: if false; }
+    match /commerce_customer_reverse/{id} { allow read, write: if false; }
+
+    // Server-only Payment Ledger (no direct client access)
+    match /purchase_intents/{id} { allow read, write: if false; }
+    match /purchase_intent_carts/{id} { allow read, write: if false; }
+    match /plan_checkout_reservations/{id} { allow read, write: if false; }
+    match /plan_checkout_keys/{id} { allow read, write: if false; }
+    match /plan_payment_sessions/{id} { allow read, write: if false; }
+    match /plan_payment_events/{id} { allow read, write: if false; }
+    match /plan_payment_bindings/{id} { allow read, write: if false; }
+    match /plan_payment_outbox/{id} { allow read, write: if false; }
+    match /plan_settlement_steps/{id} { allow read, write: if false; }
+    match /plan_checkout_grants/{id} { allow read, write: if false; }
+    match /plan_accounting_reconciliation/{id} { allow read, write: if false; }
+    match /catalogue_feed_control/{id} { allow read, write: if false; }
+    match /catalogue_feed_revisions/{id} { allow read, write: if false; }
+    match /catalogue_mutation_lock/{id} { allow read, write: if false; }
+    match /catalogue_books/{id} { allow read, write: if false; }
+    match /catalogue_authors/{id} { allow read, write: if false; }
+    match /catalogue_categories/{id} { allow read, write: if false; }
+    match /catalogue_collections/{id} { allow read, write: if false; }
+    match /catalogue_revisions/{id} { allow read, write: if false; }
+    match /catalogue_publications/{id} { allow read, write: if false; }
+    match /catalogue_audit_logs/{id} { allow read, write: if false; }
+    match /catalogue_medusa_links/{id} { allow read, write: if false; }
+    match /plan_payment_orders/{orderId} {
+      allow read, write: if false;
+    }
+  }
+}

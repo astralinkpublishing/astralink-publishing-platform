@@ -1,0 +1,38 @@
+name: Refined header review
+on:
+  push:
+    branches: [main]
+    paths: ['src/components/SiteHeader.tsx','src/components/WhatsAppButton.tsx','src/lib/contactDetails.ts','tests/unit/contactExperience.test.ts','src/components/MobileBottomNav.tsx','src/App.tsx','src/hooks/useNavigationLayout.ts','src/lib/headerScroll.ts','src/components/plans/plan-comparison.css','tests/unit/headerExperience.test.ts','scripts/check-header-browser.mjs','.github/workflows/header-review.yml']
+  pull_request:
+    paths: ['src/components/SiteHeader.tsx','src/components/WhatsAppButton.tsx','src/lib/contactDetails.ts','tests/unit/contactExperience.test.ts','src/components/MobileBottomNav.tsx','src/App.tsx','src/hooks/useNavigationLayout.ts','src/lib/headerScroll.ts','src/components/plans/plan-comparison.css','tests/unit/headerExperience.test.ts','scripts/check-header-browser.mjs','.github/workflows/header-review.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npx vitest run tests/unit/headerExperience.test.ts tests/unit/contactExperience.test.ts tests/unit/homeColorTheme.test.ts tests/unit/homeEditorialExperience.test.ts tests/unit/processExperience.test.ts tests/unit/splitNavigation.test.ts tests/unit/planComparisonLayout.test.ts tests/unit/planComparisonRendering.test.ts
+      - run: npm run build
+      - run: |
+          if grep -rl --include='*.js' 'prod_preview_' dist/assets; then exit 1; fi
+      - run: npx playwright install --with-deps chromium
+      - name: Responsive header smoke test
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/home-portfolio-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node scripts/check-header-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: header-desktop-mobile-review
+          path: artifacts/header-review/
+          if-no-files-found: ignore

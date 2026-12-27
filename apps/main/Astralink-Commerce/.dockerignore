@@ -1,0 +1,10 @@
+node_modules
+.medusa
+.env*
+.git
+*.log
+**/*credential*.json
+**/*service-account*.json
+**/*.pem
+**/*.key
+**/*.p12

@@ -1,0 +1,261 @@
+/* ============================================================================
+ * Astralink PPMS — Phase 1 Design System Tokens
+ * Apple-inspired quiet hierarchy · Astralink brand colors preserved
+ * Spacing rhythm: 4/8px · Controls: 8–12px · Panels: up to 16px · Motion: 150–250ms
+ * ============================================================================ */
+
+:root {
+  /* Core Surfaces & Typography — Quiet Workspace 4.0 */
+  --ds-canvas: #FAFAF8;
+  --ds-canvas-neutral: #F5F6F8;
+  --ds-sidebar-bg: #F8F8F8;
+  --ds-sidebar-border: #EAEAEA;
+  --ds-sidebar-hover: #ECECEC;
+  --ds-sidebar-active: #E9E9E9;
+  --ds-sidebar-ink: #303030;
+  --ds-sidebar-muted: #737373;
+  --ds-surface: #FFFFFF;
+  --ds-surface-subtle: #F2F4F0;
+  --ds-surface-hover: #F0F2EE;
+  --ds-text: #242A30;
+  --ds-slate: #53647C;
+  --ds-text-muted: #606B75;
+
+  /* Astralink Brand Palette */
+  --ds-navy: #0A2A66;
+  --ds-navy-hover: #173D78;
+  --ds-navy-tint: #EBF1FA;
+  --ds-copper: #CE6C2F;
+  --ds-copper-shadow: #AD5528;
+  --ds-copper-highlight: #E99E65;
+  --ds-copper-tint: #FCF3E8;
+
+  /* Hairline Borders */
+  --ds-border: #E3E6E4;
+  --ds-border-subtle: #ECEEEB;
+  --ds-border-strong: #CBD1CE;
+
+  /* Semantic State Pairs (WCAG AA text contrast, never hue-only) */
+  --ds-success-bg: #EAF6EE;
+  --ds-success-text: #1D5B34;
+  --ds-success-border: #C5E5CF;
+
+  --ds-warning-bg: #FCF3E8;
+  --ds-warning-text: #854D17;
+  --ds-warning-border: #F0D5B6;
+
+  --ds-danger-bg: #FDF0F0;
+  --ds-danger-text: #9E2222;
+  --ds-danger-border: #F2C6C6;
+
+  --ds-info-bg: #EBF1FA;
+  --ds-info-text: #0A2A66;
+  --ds-info-border: #C9D8EE;
+
+  --ds-neutral-bg: #ECEFEA;
+  --ds-neutral-text: #3E4F66;
+  --ds-neutral-border: #DCE0DC;
+
+  /* Typography */
+  --ds-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Noto Sans Devanagari', 'Segoe UI', sans-serif;
+  --ds-font-serif: Georgia, 'Times New Roman', serif;
+  --ds-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 4/8px Spacing Rhythm */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radius Scale (8–12px controls, up to 16px panels) */
+  --radius-control: 8px;
+  --radius-control-lg: 12px;
+  --radius-panel: 16px;
+
+  /* Restrained Elevation */
+  --shadow-xs: 0 1px 2px rgba(29, 29, 31, 0.04);
+  --shadow-sm: 0 2px 8px -2px rgba(10, 42, 102, 0.06), 0 1px 2px rgba(29, 29, 31, 0.04);
+  --shadow-panel: 0 8px 24px -14px rgba(10, 42, 102, 0.12), 0 1px 2px rgba(29, 29, 31, 0.04);
+  --shadow-dialog: 0 24px 48px -16px rgba(10, 42, 102, 0.2), 0 4px 12px rgba(29, 29, 31, 0.06);
+
+  /* Accessible Focus Ring */
+  --focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px #0A2A66;
+  --focus-ring-danger: 0 0 0 2px #FFFFFF, 0 0 0 4px #9E2222;
+
+  /* Motion (150–400ms purposeful compositor-friendly curves) */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-panel: 240ms;
+  --motion-progress: 320ms;
+  --motion-milestone: 400ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Reduced-motion guardrail across Admin and Author Portal */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-panel: 0ms;
+    --motion-progress: 0ms;
+    --motion-milestone: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-motion="reduced"],
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-panel: 0ms;
+  --motion-progress: 0ms;
+  --motion-milestone: 0ms;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Keyframe for quiet skeleton loading shimmer (opacity-only, compositor safe) */
+@keyframes ds-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+.ds-skeleton {
+  background: var(--ds-neutral-bg);
+  border-radius: var(--radius-control);
+  animation: ds-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+/* Subtle checkmark draw for verified task/stage completion (320ms) */
+@keyframes ds-check-draw {
+  0% {
+    stroke-dashoffset: 24;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.ds-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+}
+
+.ds-check-animate .ds-check-path {
+  animation: ds-check-draw var(--motion-progress) var(--ease-standard) forwards;
+}
+
+/* Subtle segment completion fill settle (320ms) */
+@keyframes ds-segment-settle {
+  0% {
+    transform: scaleX(0.45);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.ds-segment-just-completed {
+  transform-origin: left center;
+  animation: ds-segment-settle var(--motion-progress) var(--ease-standard) forwards;
+}
+
+/* Restrained final milestone completion settle (400ms, zero confetti) */
+@keyframes ds-milestone-settle {
+  0% {
+    opacity: 0.4;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ds-milestone-complete {
+  animation: ds-milestone-settle var(--motion-milestone) var(--ease-standard) forwards;
+}
+
+/* Toast and inline feedback entrance (200ms) */
+@keyframes ds-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ds-toast-enter {
+  animation: ds-toast-in var(--motion-base) var(--ease-standard) forwards;
+}
+
+/* Accessible focus utility for primitives */
+.ds-focusable:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Native smooth scroll baseline — never hijacks wheel/trackpad, keeps sticky headers stable */
+html {
+  scroll-padding-top: 76px;
+  overflow-x: clip;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Subtle thin scrollbars that reveal gently on interaction without layout shift */
+.ds-scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.ds-scroll-thin:hover,
+.ds-scroll-thin:focus-within {
+  scrollbar-color: rgba(83, 100, 124, 0.28) transparent;
+}
+
+.ds-scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ds-scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ds-scroll-thin::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+}
+
+.ds-scroll-thin:hover::-webkit-scrollbar-thumb,
+.ds-scroll-thin:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(83, 100, 124, 0.28);
+}
+
+.ds-scroll-thin::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(83, 100, 124, 0.45);
+}
+

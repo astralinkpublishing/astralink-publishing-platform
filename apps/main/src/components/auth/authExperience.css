@@ -1,0 +1,98 @@
+.astral-auth-main {
+  background: #faf9f6;
+  min-height: calc(100svh - 65px);
+  align-items: center;
+  padding-bottom: max(84px, env(safe-area-inset-bottom));
+}
+@media (min-width: 900px) {
+  .astral-auth-main { min-height: calc(100svh - 73px); padding-bottom: clamp(32px, 8vh, 88px); }
+}
+.astral-auth-experience {
+  --ink: #14213d;
+  --paper: #faf9f6;
+  width: min(100%, 360px);
+  margin-inline: auto;
+  color: var(--ink);
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.auth-book { display: flex; justify-content: center; margin-bottom: 16px; }
+.astral-auth-experience :is(h1,h2) {
+  margin: 0;
+  font: 500 clamp(32px, 5vw, 40px)/1.1 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.035em;
+  color: var(--ink);
+  outline: none;
+}
+.astral-auth-experience > p { color: #526076; margin: 10px 0 0; }
+.astral-auth-experience form {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0 0;
+  text-align: left;
+}
+.astral-auth-experience label { font-size: 14px; font-weight: 500; }
+.astral-auth-experience input:not([type=checkbox],[type=hidden]),
+.astral-auth-experience button:is([type=submit],.auth-provider) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 11px 18px;
+  border-radius: 14px;
+  border: 1px solid #ced2d8;
+  background: #fff;
+  color: var(--ink);
+}
+.astral-auth-experience input:not([type=checkbox],[type=hidden]) {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.astral-auth-experience input::placeholder { color: #687386; }
+.astral-auth-experience button { cursor: pointer; min-height: 44px; }
+.astral-auth-experience button:disabled { cursor: default; opacity: .65; }
+.astral-auth-experience :is(input,button,a):focus-visible {
+  outline: 2px solid #315f96;
+  outline-offset: 3px;
+}
+.astral-auth-experience button:is([type=submit],.auth-provider) { font-size: 15px; gap: 10px; font-weight: 500; }
+.astral-auth-experience button[type=submit] { background: var(--ink); border-color: var(--ink); color: white; }
+.astral-auth-experience .auth-provider {
+  position: relative;
+  margin-top: 10px;
+  padding-inline: 40px;
+}
+.auth-provider svg { position: absolute; left: 18px; width: 20px; height: 20px; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #657082;
+  margin: 4px 0 16px;
+  font-size: 13px;
+}
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; border-top: 1px solid #dadcdf; }
+.auth-link { color: var(--ink); font-weight: 600; text-underline-offset: 4px; }
+.auth-footer .auth-link { text-decoration: underline; }
+.auth-back { display: inline-flex; align-items: center; gap: 5px; color: #526076; }
+.astral-auth-experience .auth-password { position: relative; }
+.astral-auth-experience .auth-password input:not([type=checkbox],[type=hidden]) { padding-right: 52px; }
+.auth-password button { position: absolute; bottom: 3px; right: 3px; width: 44px; display: grid; place-items: center; }
+.astral-auth-experience [role=alert] { color: #a02b1c; }
+.astral-auth-experience [role=status] { color: #364c67; }
+@media (hover:hover) {
+  .auth-link:hover { text-decoration: underline; }
+  .astral-auth-experience .auth-provider:hover { background: #f3f5f7; border-color: #a6afbb; }
+  .astral-auth-experience button[type=submit]:hover { background: #243b5f; }
+}
+@media (max-height: 710px), (max-width: 400px) {
+  .auth-book { margin-bottom: 10px; }
+  .auth-book svg { height: 42px; }
+  .astral-auth-experience form { margin-top: 16px; gap: 10px; }
+  .auth-divider { margin: 2px 0 12px; }
+}

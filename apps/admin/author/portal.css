@@ -1,0 +1,16 @@
+@import "../src/styles/workspace.css";
+@import "../../main/src/site-theme.css";
+@source "../../main/src/components/SiteHeader.tsx";
+@source "../../main/src/components/SiteFooter.tsx";
+@source "../../main/src/components/MobileBottomNav.tsx";
+@source "../../main/src/components/icons";
+@source "./main.tsx";
+
+/* Author Portal standalone overrides — core portal styles live in src/styles/workspace.css */
+body{background:#F5F8FC;color:#0D1B33}
+.author-site {padding-top:65px; font-family:"Plus Jakarta Sans Variable",sans-serif}
+.author-site-mobile {padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+@media(min-width:900px){.author-site{padding-top:73px}}
+.author-site .ua-portal-frame > .portal-shell-main > header > div {height:auto;min-height:44px}
+.author-site .ua-portal-frame > .portal-shell-main > main {padding-inline:0}
+.author-site .ua-portal-frame > .portal-shell-main > header {z-index:20}

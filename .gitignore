@@ -1,0 +1,10 @@
+node_modules/
+.turbo/
+dist/
+dist-author/
+dist-author-mounted/
+dist-staging-website/
+.env*
+!.env.example
+!.env.sandbox.example
+/apps/main/server-hosting.mjs

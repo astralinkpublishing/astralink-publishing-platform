@@ -1,0 +1,6 @@
+{
+  "name": "Astralink Publishing — Editorial Book Publishing Platform",
+  "description": "Publish your book in India with Astralink Publishing. Modern minimalist editorial platform featuring eBook plans from ₹999 and Paperback + eBook plans from ₹2,499 with ISBN, custom cover design, formatting, and global distribution on Amazon, Flipkart, Kindle & Google Play Books.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,133 @@
+name: M02 isolated backend foundation
+on:
+  push:
+    branches: [main]
+    paths: ['package.json','package-lock.json','server.ts','server/**','scripts/isolated-run.mjs','tests/unit/**','Astralink-Commerce/**','.github/workflows/m02-foundation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: m02-foundation-main
+  cancel-in-progress: false
+jobs:
+  locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.lock.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+      - id: lock
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for dir in . Astralink-Commerce; do
+            if ! (cd "$dir" && node -e 'const p=require("./package.json"),l=require("./package-lock.json");for(const k of ["dependencies","devDependencies"]) {const a=p[k]||{},b=l.packages[""][k]||{};if(Object.keys(a).length!==Object.keys(b).length||Object.keys(a).some(n=>a[n]!==b[n]))process.exit(1)}' 2>/dev/null); then
+              (cd "$dir" && npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit --no-fund)
+            fi
+            (cd "$dir" && node -e 'const p=require("./package.json"),l=require("./package-lock.json");for(const k of ["dependencies","devDependencies"]){const a=p[k]||{},b=l.packages[""][k]||{};if(Object.keys(a).length!==Object.keys(b).length||Object.keys(a).some(n=>a[n]!==b[n]))throw Error("Lock mismatch: "+k)}')
+          done
+          git add -- package-lock.json Astralink-Commerce/package-lock.json
+          if ! git diff --cached --quiet; then
+            test "$GITHUB_REF" = refs/heads/main
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m '[skip netlify] Pin Main and Medusa dependency lockfiles'
+            # Normal non-force push rejects concurrent edits. Never retry against a changed main.
+            git -c http.extraHeader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin HEAD:refs/heads/main
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m02-dependency-locks
+          path: |
+            package-lock.json
+            Astralink-Commerce/package-lock.json
+          retention-days: 14
+  main:
+    needs: locks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.locks.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - run: npm run test:isolated
+      - run: npm run build:isolated
+      - run: |
+          npm run start:isolated > /tmp/m02-main.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/api/payments/zoho/config > /tmp/m02-config.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/m02-config.json
+          node -e 'const a=require("/tmp/m02-config.json");if(a.configured!==false)throw Error("Unexpected configured payment service")'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/api/not-present)" = 404
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m02-main-smoke
+          path: /tmp/m02-main.log
+          if-no-files-found: ignore
+  commerce:
+    needs: locks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.locks.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: Astralink-Commerce/package-lock.json
+      - run: npm ci --legacy-peer-deps --no-audit --no-fund
+        working-directory: Astralink-Commerce
+      - run: node scripts/isolated-run.mjs commerce test
+      - run: node scripts/isolated-run.mjs commerce typecheck
+      - run: node scripts/isolated-run.mjs commerce build
+      - run: docker build --tag astralink-commerce:m02-local .
+        working-directory: Astralink-Commerce
+      - run: docker compose -f docker-compose.sandbox.yml up -d --wait
+        working-directory: Astralink-Commerce
+      - run: node scripts/isolated-run.mjs commerce migrate
+      - run: node scripts/isolated-run.mjs commerce seed
+      - run: |
+          node scripts/isolated-run.mjs commerce start > /tmp/m02-commerce.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9001/health; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/m02-commerce.log
+          exit 1
+      - run: docker compose -f docker-compose.sandbox.yml down -v
+        if: always()
+        working-directory: Astralink-Commerce
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m02-commerce-smoke
+          path: /tmp/m02-commerce.log
+          if-no-files-found: ignore

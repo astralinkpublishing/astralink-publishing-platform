@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateCommercial,saveCommercialDocument} from '../src/features/billing/commercialInvoice.ts';
+import {createDemoBilling} from '../src/features/billing/ledgerModel.ts';
+import {createDocumentState,decideQuote,createProforma} from '../src/features/billing/documentModel.ts';
+import {createDemoProjects} from '../src/features/projects/projectModel.ts';
+const at='2026-11-30T09:00:00Z',p=createDemoProjects()[2],line={code:'AL-EDIT-DESIGN',description:'Editing',classification:'998386',quantity:2,unitPaise:100000,discountPaise:10000,rateBps:1800};
+test('per-line mixed rates and discount in integer paise',()=>{const s=calculateCommercial([line,{...line,quantity:1,discountPaise:0,rateBps:0}],'Elite','exclusive','inter');assert.equal(s.gross,300000);assert.equal(s.discount,10000);assert.equal(s.igst,34200);assert.equal(s.total,324200);assert.throws(()=>calculateCommercial([{...line,discountPaise:200000}],'Elite','exclusive','inter'))});
+test('quote conversion preserves snapshot and never posts ledger',()=>{const b=createDemoBilling(),d=createDocumentState();const r=saveCommercialDocument(b,d,p,'quotation',[line],'inclusive','intra',true,at);assert.equal(r.billing,b);const accepted=decideQuote(r.documents,r.id,'accepted',at);const pf=createProforma(accepted,r.id,at);assert.deepEqual(pf.proformas[0].commercial,accepted.quotes[0].commercial);assert.equal(pf.proformas[0].amount,190000)});
+test('invoice posts once and snapshot agrees with gross ledger amount',()=>{const b=createDemoBilling(),d=createDocumentState();const r=saveCommercialDocument(b,d,p,'invoice',[line],'exclusive','intra',true,at);assert.equal(r.billing.invoices.at(-1)?.amount,224200);assert.equal(r.billing.invoices.at(-1)?.commercial?.total,224200);assert.throws(()=>saveCommercialDocument(r.billing,d,p,'invoice',[line],'exclusive','intra',true,at));assert.throws(()=>saveCommercialDocument(b,d,p,'invoice',[{...line,code:'AL-COPIES'}],'exclusive','intra',true,at))});

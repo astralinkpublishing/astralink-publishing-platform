@@ -1,0 +1,31 @@
+# Isolated Sandbox Testing Stack — Separate Postgres DB, Redis instance, and ports
+# Guarantees sandbox tests never touch development or production commerce data.
+services:
+  postgres-sandbox:
+    image: postgres:16-alpine
+    container_name: astralink-commerce-postgres-sandbox
+    environment:
+      POSTGRES_USER: astralink_sandbox
+      POSTGRES_PASSWORD: sandbox_only_local
+      POSTGRES_DB: astralink_medusa_sandbox
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U astralink_sandbox -d astralink_medusa_sandbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis-sandbox:
+    image: redis:7-alpine
+    container_name: astralink-commerce-redis-sandbox
+    command: redis-server --maxmemory 128mb --maxmemory-policy noeviction
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

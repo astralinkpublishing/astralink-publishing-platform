@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "target": "admin",
+    "public": "dist",
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  }
+}

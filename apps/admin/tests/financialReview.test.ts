@@ -1,0 +1,71 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createTransactionalFirestoreAdapter} from '../server/foundation/transactions.mjs';
+import {createFinanceService} from '../server/commercial/finance.mjs';
+import {createFinancialReviewService,projectPaymentRecord} from '../server/commercial/financial-review.mjs';
+const clock=()=>new Date('2026-12-09T10:00:00Z');
+const actor={uid:'finance',role:'finance',emailVerified:true,tokenExpiresAtMs:Date.now()+3600000};
+const contract={id:'AGR1',revision:'a'.repeat(64),projectId:'P1',bookId:'B1',authorId:'A1',currency:'INR',executed:true,executedAt:'2026-12-09T09:00:00Z',amountMinor:118000,paymentSource:'authorized_offline',zohoAccountId:'ZA',zohoBooksOrganizationId:'ORG1'};
+const input={expectedRevision:2,taxableInputPaise:100000,rateBps:1800,mode:'exclusive',supply:'intra',classification:'9989'};
+function setup(){
+ const db=createTransactionalFirestoreAdapter({'projects/P1':{id:'P1',authorId:'A1',bookId:'B1',state:'active'},'ppms_trusted_completion_evidence/P1':{contract}});
+ const finance=createFinanceService({db,clock,financialProviders:{zohoPayments:{configured:true,getPayment:async()=>({id:'PAY1',provider:'zoho_payments',accountId:'ZA',projectId:'P1',authorId:'A1',currency:'INR',status:'captured',disputed:false,refundedMinor:0,capturedMinor:50000}),getRefund:async()=>({id:'REF1',provider:'zoho_payments',accountId:'ZA',projectId:'P1',authorId:'A1',paymentId:'PAY1',currency:'INR',status:'succeeded',amountMinor:50000})}}});
+ return {db,finance,reviews:createFinancialReviewService({db,clock})};
+}
+test('review is immutable, idempotent, staff-only and never issues a document',async()=>{
+ const {db,finance,reviews}=setup();await finance.schedule(actor,'P1',{mode:'full',installments:[{label:'Publishing',dueDate:'2026-12-09',amountPaise:118000}]},'schedule');
+ await finance.record(actor,'P1',{method:'upi',reference:'OFF1',expectedRevision:1,amountPaise:50000},'payment',false);
+ const payload={calculation:input,confirmed:true,reviewReference:'Accountant review fixture'};
+ await assert.rejects(()=>reviews.saveInvoiceReview({...actor,role:'customer'},'P1',payload,'denied'));
+ await assert.rejects(()=>reviews.saveInvoiceReview(actor,'P1',{...payload,confirmed:false},'no-confirm'));
+ const before=(await db.getDoc('project_payment_plans/P1')).data();
+ const first=await reviews.saveInvoiceReview(actor,'P1',payload,'review');
+ assert.equal(first.canIssue,false);assert.equal(first.status,'review_recorded_not_issued');
+ assert.deepEqual(await reviews.saveInvoiceReview(actor,'P1',payload,'review'),first);
+ assert.deepEqual(await reviews.saveInvoiceReview(actor,'P1',payload,'review-again'),first);
+ assert.equal((await db.listCollection('commercial_invoice_reviews')).length,1);
+ assert.deepEqual((await db.getDoc('project_payment_plans/P1')).data(),before);
+});
+test('partial payment acknowledgment rechecks ownership, signed revision and verified refund; credit review cannot create a credit',async()=>{
+ const {db,finance,reviews}=setup();await finance.schedule(actor,'P1',{mode:'full',installments:[{label:'Publishing',dueDate:'2026-12-09',amountPaise:118000}]},'schedule');
+ await finance.record(actor,'P1',{reference:'PAY1',expectedRevision:1},'payment',true);
+ const [original]=await db.listCollection('payment_records');
+ let plan=(await db.getDoc('project_payment_plans/P1')).data();
+ const ack=await projectPaymentRecord(db.getDoc,contract,plan,original.id);
+ assert.equal(ack.amountPaise,50000);assert.equal(ack.isTaxDocument,false);assert.equal(ack.status,'verified');
+ await assert.rejects(()=>projectPaymentRecord(db.getDoc,{...contract,authorId:'OTHER'},plan,original.id));
+ await assert.rejects(()=>projectPaymentRecord(db.getDoc,contract,{...plan,paymentEnvironment:'sandbox'},original.id));
+ const review=await reviews.saveInvoiceReview(actor,'P1',{calculation:input,confirmed:true,reviewReference:'Fixture'},'review');
+ await finance.reversePayment(actor,'P1',{receiptId:original.id,reference:'REF1',expectedRevision:2},'refund',true);
+ plan=(await db.getDoc('project_payment_plans/P1')).data();
+ const updated=await projectPaymentRecord(db.getDoc,contract,plan,original.id);
+ assert.equal(updated.status,'refunded');assert.equal(updated.correction.amountPaise,50000);
+ const payload={refundId:updated.correction.id,invoiceReviewId:review.id,expectedRevision:3,reason:'Review refund',reviewReference:'Fixture',confirmed:true};
+ const result=await reviews.saveCreditReview(actor,'P1',payload,'credit');
+ assert.equal(result.status,'requires_accountant_decision');assert.equal(result.canIssue,false);
+ assert.deepEqual(await reviews.saveCreditReview(actor,'P1',payload,'credit-again'),result);
+ await assert.rejects(()=>reviews.saveCreditReview(actor,'P1',{...payload,reason:'Changed'},'another'));
+ assert.equal((await db.listCollection('commercial_credit_reviews')).length,1);
+ assert.deepEqual((await db.getDoc('project_payment_plans/P1')).data(),plan);
+});
+
+test('staff can reopen only matching reviews and read-only Books matching requires approved binding and live evidence',async()=>{
+ const {db,finance,reviews}=setup();await finance.schedule(actor,'P1',{mode:'full',installments:[{label:'Publishing',dueDate:'2026-12-09',amountPaise:118000}]},'schedule');
+ await finance.record(actor,'P1',{method:'upi',reference:'OFF1',expectedRevision:1,amountPaise:50000},'payment',false);
+ const first=await reviews.saveInvoiceReview(actor,'P1',{calculation:input,confirmed:true,reviewReference:'Fixture'},'review');
+ const page={limit:25,after:null};
+ await assert.rejects(()=>reviews.listReviews({...actor,role:'customer'},'P1','invoice',page));
+ const listed=await reviews.listReviews(actor,'P1','invoice',page);assert.equal(listed.items.length,1);assert.equal(listed.items[0].id,first.id);assert.equal(listed.items[0].current,true);
+ const query={reviewId:first.id,expectedRevision:2};
+ await assert.rejects(()=>reviews.checkBooksReview(actor,'P1',query),{code:'COMMERCIAL_CONFLICT'});
+ await db.runTransaction(async tx=>{tx.set('commercial_books_invoice_bindings/P1',{status:'approved',environment:'live',projectId:'P1',authorId:'A1',agreementId:'AGR1',agreementRevision:contract.revision,reviewId:first.id,organizationId:'ORG1',customerId:'C1',invoiceId:'INV1',reference:'ASM1',approvedByUid:'owner',approvedAt:clock().toISOString()});});
+ await assert.rejects(()=>reviews.checkBooksReview(actor,'P1',query),{code:'PROVIDER_UNAVAILABLE'});
+ let environment='live',balance=680;
+ const connected=createFinancialReviewService({db,clock,financialProviders:{zohoBooks:{configured:true,getInvoiceEvidence:async()=>({provider:'zoho_books',environment,organizationId:'ORG1',projectId:'P1',authorId:'A1',invoice:{invoice_id:'INV1',customer_id:'C1',reference_number:'ASM1',currency_code:'INR',status:'partially_paid',is_inclusive_tax:false,total:1180,tax_total:180,balance,payment_made:500,credits_applied:0,tax_amount_withheld:0,write_off_amount:0}})}}});
+ const before=db.snapshotAll();
+ const matched=await connected.checkBooksReview(actor,'P1',query);assert.equal(matched.status,'matched');assert.equal(matched.outstandingPaise,68000);assert.equal(matched.canIssue,false);assert.equal(matched.readOnly,true);
+ assert.deepEqual(db.snapshotAll(),before);
+ environment='sandbox';await assert.rejects(()=>connected.checkBooksReview(actor,'P1',query));environment='live';balance=679;await assert.rejects(()=>connected.checkBooksReview(actor,'P1',query));
+ await assert.rejects(()=>connected.checkBooksReview(actor,'P1',{...query,expectedRevision:1}));
+ assert.deepEqual(db.snapshotAll(),before);
+});

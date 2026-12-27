@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createDemoBilling,recordCredit} from '../src/features/billing/ledgerModel.ts';
+import {createExpenseState,addVendor,addExpense,payExpense} from '../src/features/billing/expenseModel.ts';
+import {createDemoRoyalties,settleRoyalty,reverseRoyalty} from '../src/features/royalties/royaltyModel.ts';
+import {createDemoProjects} from '../src/features/projects/projectModel.ts';
+import {profitability} from '../src/features/billing/profitabilityModel.ts';
+const at='2026-11-30T09:00:00Z',projects=createDemoProjects(),authors=[{id:'DEMO-A01',name:'Sample author A'},{id:'DEMO-A02',name:'Sample author B'}];
+test('billing, royalty obligations and cash are kept distinct',()=>{const b=recordCredit(createDemoBilling(),'DEMO-INV-001',100000,'Sample',at);const p=profitability(b,createExpenseState(),createDemoRoyalties(),projects,authors);assert.equal(p.issues,0);assert.equal(p.totals.netBilled,1900000);assert.equal(p.totals.received,1300000);assert.equal(p.totals.receivable,600000);assert.equal(p.totals.royaltyDue,150000);assert.equal(p.profitReady,false);assert.equal(p.authorRows.reduce((n,x)=>n+x.metrics.netBilled,0),p.totals.netBilled)});
+test('direct cost, overhead and paid royalty are distinct from vendor payments',()=>{let e=addVendor(createExpenseState(),'Sample vendor');const bill={vendorId:'DEMO-V-001',projectId:projects[0].id,category:'Printing' as const,reference:'B1',description:'Sample',amount:200000,date:'2026-11-30'};e=addExpense(e,projects,bill,at);e=addExpense(e,projects,{...bill,projectId:null,reference:'B2',amount:50000},at);e=payExpense(e,e.expenses[0].id,{amount:100000,reference:'P1',confirmed:true},at);let r=settleRoyalty(createDemoRoyalties(),'DEMO-R01','R1',true,at);let p=profitability(createDemoBilling(),e,r,projects,authors);assert.equal(p.totals.directCosts,200000);assert.equal(p.overhead.cost,50000);assert.equal(p.billingCostGap,1750000);assert.equal(p.trackedCashGap,1050000);r=reverseRoyalty(r,'DEMO-R01','Sample correction',at);p=profitability(createDemoBilling(),e,r,projects,authors);assert.equal(p.trackedCashGap,1200000)});
+test('broken project references block trustworthy display',()=>{const p=profitability(createDemoBilling(),createExpenseState(),createDemoRoyalties(),[],authors);assert.equal(p.issues,3)});

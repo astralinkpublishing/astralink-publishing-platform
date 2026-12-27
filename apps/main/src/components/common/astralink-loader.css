@@ -1,0 +1,6 @@
+/* One original animated identity, with only its display size adapted. */
+.astralink-loader { display:flex; align-items:center; justify-content:center; min-width:0; padding:12px; }
+.astralink-loader__media { width:220px; max-width:100%; aspect-ratio:5 / 4; }
+.astralink-loader--compact .astralink-loader__media { width:180px; }
+.astralink-loader__animation { display:block; width:100%; height:100%; border:0; background:transparent; pointer-events:none; }
+.astralink-busy-icon { display:inline-flex; flex:none; width:44px; height:35px; align-items:center; justify-content:center; vertical-align:middle; }

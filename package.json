@@ -1,0 +1,35 @@
+{
+  "name": "astralink-experimental",
+  "version": "0.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "packageManager": "npm@11.21.3",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "node --watch --watch-preserve-output tools/preview.mjs",
+    "dev:launcher": "node scripts/dev-launcher.mjs",
+    "lint": "npm run typecheck",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "apphosting:build": "npm run apphosting:build --workspace react-example",
+    "build": "turbo run build build:author",
+    "build:main": "turbo run build --filter=./apps/main",
+    "build:admin": "turbo run build --filter=./apps/admin",
+    "build:author": "turbo run build:author --filter=./apps/admin",
+    "build:author:mounted": "turbo run build:author:mounted --filter=./apps/admin",
+    "test": "turbo run test",
+    "test:main": "turbo run test --filter=./apps/main",
+    "test:admin": "turbo run test --filter=./apps/admin",
+    "dev:check": "node --test tools/preview.test.mjs"
+  },
+  "dependencies": {},
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.13.6"
+    }
+  },
+  "devDependencies": {
+    "turbo": "2.8.12"
+  }
+}

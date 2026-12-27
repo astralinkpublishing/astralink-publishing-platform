@@ -1,0 +1,17 @@
+{
+  "environment": "staging",
+  "stagingProjectId": "",
+  "productionProjectId": "",
+  "firebase": {
+    "projectId": "",
+    "apiKey": "",
+    "appId": "",
+    "authDomain": "",
+    "firestoreDatabaseId": "(default)",
+    "storageBucket": "",
+    "messagingSenderId": ""
+  },
+  "apiUrl": "",
+  "adminUrl": "",
+  "authorPortalUrl": ""
+}

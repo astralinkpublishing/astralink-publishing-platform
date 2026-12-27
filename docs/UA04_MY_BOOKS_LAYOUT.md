@@ -1,0 +1,3 @@
+# UA04 My Books layout
+
+Approved directory: compact original cover, title, actual current stage, six persisted stage segments and pending action, accessible whole-row open, and additional book CTA. Workspace: compact identity, six icon tabs, one authoritative action-required prompt and simpler timeline. Existing connected proof, submission, agreement, commercial copies and listing components remain in place. No new backend calls or schema changes. Main's existing nine-tab project details remain available until the functional consolidation can be tested; no feature removal. Full builds and authenticated browser validation remain pending.

@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "target": "author",
+    "public": "dist-author",
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  }
+}

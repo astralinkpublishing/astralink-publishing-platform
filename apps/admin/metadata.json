@@ -1,0 +1,5 @@
+{
+  "name": "Astralink Admin Workspace",
+  "description": "Publishing operations workspace for Astralink Publishing connected to Firebase Authentication and Cloud Firestore.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,383 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email == 'astralinkpublishing@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'authMethod', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'authMethod',
+          'displayName',
+          'email',
+          'photoURL',
+          'phone',
+          'whatsapp',
+          'penName',
+          'billingAddress',
+          'gstin',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.authMethod is string
+        && data.authMethod in ['email', 'mobile', 'google', 'apple']
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'photoURL', 500)
+        && isOptionalString(data, 'phone', 50)
+        && isOptionalString(data, 'whatsapp', 50)
+        && isOptionalString(data, 'penName', 120)
+        && isOptionalString(data, 'billingAddress', 400)
+        && isOptionalString(data, 'gstin', 20)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserOrder(data, userId, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'orderType',
+          'invoiceNumber',
+          'userId',
+          'itemId',
+          'itemTitle',
+          'formatLabel',
+          'quantity',
+          'baseAmount',
+          'gstRatePercent',
+          'gstAmount',
+          'totalAmount',
+          'currency',
+          'status',
+          'paymentProvider',
+          'customerName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'orderType',
+          'invoiceNumber',
+          'userId',
+          'itemId',
+          'itemTitle',
+          'itemSubtitle',
+          'formatLabel',
+          'quantity',
+          'baseAmount',
+          'discountAmount',
+          'gstRatePercent',
+          'gstAmount',
+          'totalAmount',
+          'currency',
+          'status',
+          'paymentProvider',
+          'paymentsSessionId',
+          'paymentId',
+          'paymentMethodType',
+          'medusaOrderId',
+          'medusaDisplayId',
+          'zohoBooksInvoiceId',
+          'zohoBooksInvoiceNumber',
+          'zohoBooksInvoiceUrl',
+          'zohoBooksCustomerId',
+          'zohoBooksStatus',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'billingAddress',
+          'gstin',
+          'bookTitle',
+          'paidAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderId is string
+        && data.orderId == orderId
+        && data.orderId.size() >= 6
+        && data.orderId.size() <= 64
+        && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderType is string
+        && data.orderType in ['plan', 'book']
+        && data.invoiceNumber is string
+        && data.invoiceNumber.size() >= 4
+        && data.invoiceNumber.size() <= 64
+        && data.userId is string
+        && data.userId == userId
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.itemId is string
+        && data.itemId.size() >= 1
+        && data.itemId.size() <= 80
+        && data.itemTitle is string
+        && data.itemTitle.size() >= 1
+        && data.itemTitle.size() <= 200
+        && isOptionalString(data, 'itemSubtitle', 200)
+        && data.formatLabel is string
+        && data.formatLabel.size() >= 1
+        && data.formatLabel.size() <= 60
+        && data.quantity is number
+        && data.quantity >= 1
+        && data.quantity <= 50
+        && data.baseAmount is number
+        && data.baseAmount >= 0
+        && data.baseAmount <= 1000000
+        && isOptionalNumber(data, 'discountAmount', 0, 1000000)
+        && data.gstRatePercent is number
+        && data.gstRatePercent >= 0
+        && data.gstRatePercent <= 28
+        && data.gstAmount is number
+        && data.gstAmount >= 0
+        && data.gstAmount <= 1000000
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && data.totalAmount <= 1000000
+        && data.currency is string
+        && data.currency in ['INR', 'USD']
+        && data.status is string
+        && data.status in ['pending', 'paid', 'placed', 'failed', 'refunded']
+        && data.paymentProvider is string
+        && data.paymentProvider in ['zoho_payments', 'medusa_store', 'direct_order']
+        && isOptionalString(data, 'paymentsSessionId', 128)
+        && isOptionalString(data, 'paymentId', 128)
+        && isOptionalString(data, 'paymentMethodType', 40)
+        && isOptionalString(data, 'medusaOrderId', 128)
+        && isOptionalNumber(data, 'medusaDisplayId', 0, 1000000000)
+        && isOptionalString(data, 'zohoBooksInvoiceId', 128)
+        && isOptionalString(data, 'zohoBooksInvoiceNumber', 64)
+        && isOptionalString(data, 'zohoBooksInvoiceUrl', 500)
+        && isOptionalString(data, 'zohoBooksCustomerId', 128)
+        && isOptionalString(data, 'zohoBooksStatus', 40)
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 200
+        && isOptionalString(data, 'customerEmail', 254)
+        && isOptionalString(data, 'customerPhone', 50)
+        && isOptionalString(data, 'billingAddress', 400)
+        && isOptionalString(data, 'gstin', 20)
+        && isOptionalString(data, 'bookTitle', 200)
+        && isOptionalString(data, 'paidAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['type', 'name', 'message', 'status', 'timestamp'])
+        && data.keys().hasOnly([
+          'inquiryId',
+          'applicationId',
+          'type',
+          'name',
+          'email',
+          'phone',
+          'whatsapp',
+          'topic',
+          'preferredReplyMethod',
+          'penName',
+          'bookTitle',
+          'language',
+          'genre',
+          'readiness',
+          'manuscriptStatus',
+          'selectedPlan',
+          'wordCount',
+          'publishTimeline',
+          'message',
+          'status',
+          'source',
+          'userId',
+          'timestamp'
+        ])
+        && isOptionalString(data, 'inquiryId', 64)
+        && isOptionalString(data, 'applicationId', 64)
+        && data.type is string
+        && data.type.size() >= 1
+        && data.type.size() <= 120
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 200
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'phone', 50)
+        && isOptionalString(data, 'whatsapp', 50)
+        && isOptionalString(data, 'topic', 120)
+        && isOptionalString(data, 'preferredReplyMethod', 40)
+        && isOptionalString(data, 'penName', 200)
+        && isOptionalString(data, 'bookTitle', 200)
+        && isOptionalString(data, 'language', 60)
+        && isOptionalString(data, 'genre', 100)
+        && isOptionalString(data, 'readiness', 120)
+        && isOptionalString(data, 'manuscriptStatus', 120)
+        && isOptionalString(data, 'selectedPlan', 140)
+        && isOptionalString(data, 'wordCount', 100)
+        && isOptionalString(data, 'publishTimeline', 100)
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 5000
+        && data.status is string
+        && data.status.size() >= 1
+        && data.status.size() <= 60
+        && isOptionalString(data, 'source', 80)
+        && isOptionalString(data, 'userId', 128)
+        && data.timestamp is string
+        && data.timestamp.size() >= 1
+        && data.timestamp.size() <= 40;
+    }
+
+    // User Account Profiles (strictly private PII — owner or verified admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn()
+        && request.auth.token.email == 'astralinkpublishing@gmail.com'
+        && request.auth.token.email_verified == true;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().authMethod == existing().authMethod
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'email',
+              'phone',
+              'whatsapp',
+              'penName',
+              'billingAddress',
+              'gstin',
+              'photoURL',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Per-user Publishing Plan & Bookstore Orders + Zoho Books GST Invoices
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (
+          request.auth.uid == userId ||
+          (
+            request.auth.token.email == 'astralinkpublishing@gmail.com'
+            && request.auth.token.email_verified == true
+          )
+        );
+
+        // Financial mirrors are read-only for all client SDKs (including admin clients).
+        // Only trusted server services using restricted IAM may write these records.
+        allow create, update, delete: if false;
+      }
+    }
+
+    // Public Contact Enquiries & Publishing Applications
+    match /contact_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isSignedIn()
+        && request.auth.token.email == 'astralinkpublishing@gmail.com'
+        && request.auth.token.email_verified == true;
+      allow create: if isValidId(inquiryId) && isValidContactInquiry(incoming());
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidContactInquiry(incoming());
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Trusted Admin Registry (no client writes)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Persistent commerce identity claims are service-only.
+    match /commerce_customer_identities/{id} { allow read, write: if false; }
+    match /commerce_customer_email_claims/{id} { allow read, write: if false; }
+    match /commerce_customer_reverse/{id} { allow read, write: if false; }
+
+    // Server-only Payment Ledger (no direct client access)
+    match /purchase_intents/{id} { allow read, write: if false; }
+    match /purchase_intent_carts/{id} { allow read, write: if false; }
+    match /plan_checkout_reservations/{id} { allow read, write: if false; }
+    match /plan_checkout_keys/{id} { allow read, write: if false; }
+    match /plan_payment_sessions/{id} { allow read, write: if false; }
+    match /plan_payment_events/{id} { allow read, write: if false; }
+    match /plan_payment_bindings/{id} { allow read, write: if false; }
+    match /plan_payment_outbox/{id} { allow read, write: if false; }
+    match /plan_settlement_steps/{id} { allow read, write: if false; }
+    match /plan_checkout_grants/{id} { allow read, write: if false; }
+    match /plan_accounting_reconciliation/{id} { allow read, write: if false; }
+    match /catalogue_feed_control/{id} { allow read, write: if false; }
+    match /catalogue_feed_revisions/{id} { allow read, write: if false; }
+    match /catalogue_mutation_lock/{id} { allow read, write: if false; }
+    match /catalogue_books/{id} { allow read, write: if false; }
+    match /catalogue_authors/{id} { allow read, write: if false; }
+    match /catalogue_categories/{id} { allow read, write: if false; }
+    match /catalogue_collections/{id} { allow read, write: if false; }
+    match /catalogue_revisions/{id} { allow read, write: if false; }
+    match /catalogue_publications/{id} { allow read, write: if false; }
+    match /catalogue_audit_logs/{id} { allow read, write: if false; }
+    match /catalogue_medusa_links/{id} { allow read, write: if false; }
+    match /plan_payment_orders/{orderId} {
+      allow read, write: if false;
+    }
+  }
+}

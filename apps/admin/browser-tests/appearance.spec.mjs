@@ -1,0 +1,31 @@
+import {enterAdminPreview} from './preview-session.mjs';
+import {test,expect} from '@playwright/test';
+test('appearance switches immediately and persists across routes and reload',async({page})=>{
+ await enterAdminPreview(page,'#/settings');
+ const shell=page.locator('.admin-shell');
+ await expect(shell).toHaveAttribute('data-theme','classic');
+ await page.getByRole('radio',{name:/Astralink Website/}).check();
+ await expect(shell).toHaveAttribute('data-theme','website');
+ await expect(shell).toHaveCSS('background-color','rgb(245, 248, 252)');
+ await page.getByRole('radio',{name:'Reduced motion'}).check();
+ await expect(shell).toHaveAttribute('data-motion','reduced');
+ await page.reload();
+ await page.getByRole('button',{name:'Admin offline preview',exact:true}).click();
+ await expect(page.getByRole('radio',{name:/Astralink Website/})).toBeChecked();
+ await expect(page.getByRole('radio',{name:'Reduced motion'})).toBeChecked();
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Today',exact:true}).click();
+ await expect(shell).toHaveAttribute('data-theme','website');
+ await page.goto('http://127.0.0.1:4173/#/settings');
+ await page.getByRole('radio',{name:/Classic Admin/}).check();
+ await expect(shell).toHaveAttribute('data-theme','classic');
+});
+test('mobile navigation remains accessible with website appearance',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await enterAdminPreview(page,'#/settings');
+ await page.getByRole('radio',{name:/Astralink Website/}).check();
+ await page.getByRole('button',{name:'Open navigation'}).click();
+ await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button',{name:'Open navigation'})).toBeFocused();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+});

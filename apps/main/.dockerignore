@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!package.json
+!bun.lock
+!firebase-applet-config.json
+!server/
+!server/**
+!src/
+!src/**
+**/.env*
+**/node_modules/
+**/*credential*.json
+**/*service-account*.json
+**/*.pem
+**/*.key
+**/*.p12

@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest'
+import {assertIsolatedCommerce} from '../../src/lib/isolated-guard'
+const env={ASTRALINK_ISOLATED_SANDBOX:'true',DATABASE_URL:'postgresql://astralink_sandbox:sandbox_only_local@127.0.0.1:5433/astralink_medusa_sandbox',REDIS_URL:'redis://127.0.0.1:6380/1',FIREBASE_PROJECT_ID:'demo-astralink-m02',FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099',FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080',ZOHO_PAYMENTS_ENV:'sandbox',ZOHO_PAYMENTS_DOMAIN:'IN',ALLOW_LIVE_PAYMENTS:'false'}
+describe('isolated commerce target',()=>{it('rejects remote targets and external credentials',()=>{expect(()=>assertIsolatedCommerce(env)).not.toThrow();for(const unsafe of [{DATABASE_URL:'postgres://remote/db'},{REDIS_URL:'redis://remote:6379'},{FIREBASE_PROJECT_ID:'real-project'},{ALLOW_LIVE_PAYMENTS:'true'},{ZOHO_PAYMENTS_ACCESS_TOKEN:'unsafe'},{ZOHO_BOOKS_ORG_ID:'unsafe'}])expect(()=>assertIsolatedCommerce({...env,...unsafe})).toThrow()})})

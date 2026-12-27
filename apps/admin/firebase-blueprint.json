@@ -1,0 +1,1878 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Astralink publishing administrator record for role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "WorkspaceSetting": {
+      "title": "WorkspaceSetting",
+      "description": "Sentinel and metadata settings for Astralink Admin workspace initialization.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "seededByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["seeded", "seededByUid", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "PublisherProfile": {
+      "title": "PublisherProfile",
+      "description": "Publisher profile settings and revision history for invoices and tax previews.",
+      "type": "object",
+      "properties": {
+        "current": {
+          "type": "object",
+          "description": "Current publisher snapshot containing revision, name, state, address, displayBank, displaySignature."
+        },
+        "history": {
+          "type": "array",
+          "description": "Bounded revision history (max 100 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["current", "history", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "AgreementSettings": {
+      "title": "AgreementSettings",
+      "description": "Publisher default digital signature, signatory metadata, and 14 Jaipur legal clauses for publishing agreements.",
+      "type": "object",
+      "properties": {
+        "publisherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "publisherTagline": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "signatoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "signatoryDesignation": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "adminSignatureDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "defaultTermsVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Master terms revision. Missing on legacy templates, which start at version 1."
+        },
+        "defaultTermsSections": {
+          "type": "array",
+          "description": "Bounded list of legal agreement clause sections (max 30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["publisherName", "publisherTagline", "signatoryName", "signatoryDesignation", "adminSignatureDataUrl", "defaultTermsSections", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Author": {
+      "title": "Author",
+      "description": "Publishing author CRM profile.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Demo author"]
+        },
+        "sourceLeadId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "portalEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Verified lowercase Google email bound to this author for Author Portal RBAC."
+        },
+        "penName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "mobileNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "plan": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "photo": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Compressed author portrait data URL or HTTPS image URL."
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "featuredBookTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "testimonial": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "showOnOurAuthors": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "integer"
+        },
+        "payoutInfo": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "bankDetails": {
+          "type": "object",
+          "description": "Nullable author bank account and verified UPI payout details."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "name", "title", "status", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Prospective author manuscript enquiry in CRM.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["new", "contacted", "consultation", "proposal", "follow_up", "negotiation", "converted", "closed"]
+        },
+        "followUp": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "events": {
+          "type": "array",
+          "description": "Bounded enquiry activity log (max 100 events)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "name", "title", "stage", "followUp", "authorId", "events", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Book publishing project from manuscript through editions, proofs, and tasks.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author for scoped Author Portal queries."
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "plan": {
+          "type": "object",
+          "description": "Publishing plan snapshot."
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["initiated", "manuscript_received", "revision_required", "editorial_review", "design_in_progress", "author_review", "quality_control"]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["active", "on_hold", "archived"]
+        },
+        "publishedDemo": {
+          "type": "boolean"
+        },
+        "versions": {
+          "type": "array",
+          "description": "Bounded list of file versions (max 100)."
+        },
+        "finalManuscriptId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "tasks": {
+          "type": "array",
+          "description": "Bounded list of production tasks (max 100)."
+        },
+        "editions": {
+          "type": "array",
+          "description": "Bounded list of book editions (max 50)."
+        },
+        "proofs": {
+          "type": "array",
+          "description": "Bounded list of edition proofs (max 100)."
+        },
+        "events": {
+          "type": "array",
+          "description": "Bounded list of project events (max 200)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "authorId", "bookId", "title", "plan", "target", "stage", "state", "publishedDemo", "versions", "finalManuscriptId", "tasks", "editions", "proofs", "events", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Agreement": {
+      "title": "Agreement",
+      "description": "Author publishing agreement draft and execution lifecycle.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author for scoped Author Portal access and signing."
+        },
+        "snapshot": {
+          "type": "object",
+          "description": "Immutable title/plan and revisable scope plus structured publishing terms (royalties, rights, territory, termYears, deliverables, specialClauses)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft_link_created", "submitted_by_author", "approved_by_admin", "signed_and_executed", "cancelled"]
+        },
+        "invitation": {
+          "type": "object",
+          "description": "Nullable invitation window metadata."
+        },
+        "execution": {
+          "type": "object",
+          "description": "Nullable digital execution and publisher approval metadata (authorSignerName, authorSignerEmail, authorSignedAt, authorConsent, publisherSignerName, publisherApprovedAt, verificationCode, publisherSignatoryDesignation, publisherSignatureDataUrl, govtIdType, govtIdNumber, authorSignatureDataUrl, certificateHash)."
+        },
+        "termsSections": {
+          "type": "array",
+          "description": "Bounded legal agreement clause sections snapshot (max 30)."
+        },
+        "allowAuthorPlanSelection": {
+          "type": "boolean"
+        },
+        "planPrice": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "royaltyRateLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "paymentScheduleNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "authorDetails": {
+          "type": "object",
+          "description": "Nullable Step 2 author details map (fullName, penName, phone, address, language, genre, selectedPlan)."
+        },
+        "authorSuggestedPoints": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "approvedAddendumPoints": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "adminReviewNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "linkDeactivated": {
+          "type": "boolean"
+        },
+        "linkDeactivatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "linkReactivatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "editAudit": {
+          "type": "object",
+          "description": "Nullable anti-tamper unlock audit map (reason, unlockedAt, unlockedBy)."
+        },
+        "events": {
+          "type": "array",
+          "description": "Bounded agreement audit events (max 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "projectId", "authorId", "bookId", "snapshot", "status", "invitation", "events", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Operational publishing services or author copy invoice.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["publishing_services", "author_copies"]
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "issuedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "sourceQuoteId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "copyOrder": {
+          "type": "object"
+        },
+        "commercial": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "category", "authorId", "projectId", "bookId", "title", "description", "amount", "issuedAt", "dueDate", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Append-only operational billing ledger entry linked to an invoice.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["invoice_issued", "receipt", "receipt_reversal", "credit_adjustment", "refund"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "sourceEntryId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "invoiceId", "kind", "amount", "at", "reference", "reason", "sourceEntryId", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "BillingQuote": {
+      "title": "BillingQuote",
+      "description": "Commercial quotation linked to a publishing project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "recordedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "accepted", "declined"]
+        },
+        "decisionAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "commercial": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "projectId", "authorId", "bookTitle", "description", "amount", "recordedAt", "status", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "BillingProforma": {
+      "title": "BillingProforma",
+      "description": "Proforma invoice generated directly or from an accepted quotation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quoteId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "recordedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "commercial": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "quoteId", "projectId", "authorId", "bookTitle", "description", "amount", "recordedAt", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "ProductPreset": {
+      "title": "ProductPreset",
+      "description": "Billing product/service preset with HSN/SAC classification and pricing.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "offerPaise": {
+          "type": "integer"
+        },
+        "mrpPaise": {
+          "type": "integer"
+        },
+        "classification": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{4,8}$"
+        },
+        "legacyRateBps": {
+          "type": "integer"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["legacy_reference", "manual_demo"]
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["code", "name", "description", "offerPaise", "mrpPaise", "classification", "legacyRateBps", "active", "source", "revision", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Supplier or vendor for publishing expenses.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "name", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Vendor bill or operational expense record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Printing", "Courier", "Editing", "Design", "Marketing", "Office", "Other"]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "recordedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "voidedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "voidReason": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "vendorId", "projectId", "category", "reference", "description", "amount", "date", "recordedAt", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "ExpensePayment": {
+      "title": "ExpensePayment",
+      "description": "Recorded settlement payment against a vendor expense.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expenseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "expenseId", "amount", "reference", "at", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "PrintRun": {
+      "title": "PrintRun",
+      "description": "Book print production run for a print edition.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["ordered", "in_production", "inspection", "completed"]
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "projectId", "editionId", "quantity", "state", "evidence", "at", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "IncludedEntitlement": {
+      "title": "IncludedEntitlement",
+      "description": "Author copy entitlement included in a publishing plan.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "reviewRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "projectId", "editionId", "quantity", "reviewRef", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "Shipment": {
+      "title": "Shipment",
+      "description": "Copy dispatch shipment allocated from a completed print run.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tracking": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "courier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "enum": ["packed", "shipped", "in_transit", "delivered"]
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "orderId", "projectId", "editionId", "quantity", "runId", "tracking", "courier", "state", "at", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueEntry": {
+      "title": "CatalogueEntry",
+      "description": "Bookstore catalogue projection record per edition.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "format": {
+          "type": "string",
+          "enum": ["paperback", "hardcover", "ebook"]
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "purchaseUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "state": {
+          "type": "string",
+          "enum": ["draft", "published_demo", "withdrawn"]
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["projectId", "editionId", "title", "authorName", "format", "language", "description", "purchaseUrl", "evidence", "state", "at", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "RoyaltyStatement": {
+      "title": "RoyaltyStatement",
+      "description": "Monthly net sales and royalty statement for a published edition.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "format": {
+          "type": "string",
+          "enum": ["paperback", "hardcover", "ebook"]
+        },
+        "period": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["Amazon India", "Flipkart", "Amazon Kindle", "Google Play Books", "Astralink Bookstore", "Other"]
+        },
+        "reportRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "units": {
+          "type": "integer"
+        },
+        "netRate": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "plan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Processing", "Paid"]
+        },
+        "paperbackQty": {
+          "type": "integer"
+        },
+        "paperbackRate": {
+          "type": "integer"
+        },
+        "ebookQty": {
+          "type": "integer"
+        },
+        "ebookRate": {
+          "type": "integer"
+        },
+        "royaltyRateLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "utrReference": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "projectId", "authorId", "bookId", "editionId", "title", "format", "period", "channel", "reportRef", "units", "netRate", "amount", "plan", "at", "status", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "RoyaltySettlement": {
+      "title": "RoyaltySettlement",
+      "description": "Append-only settlement or reversal event linked to a royalty statement.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "statementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["settled", "reversed"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "previousEventId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "statementId", "action", "amount", "reference", "reason", "previousEventId", "at", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Author support ticket thread with bounded messages and revision history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Denormalized lowercase Google email of the bound author."
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Publishing progress", "Manuscript or design", "Agreement", "Billing and payment", "ISBN", "Distribution", "Dispatch", "Royalties", "General assistance"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "high"]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "in_progress", "awaiting_author", "resolved", "closed"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["portal_demo", "manual_demo"]
+        },
+        "ticketCreatedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ticketUpdatedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "messages": {
+          "type": "array",
+          "description": "Bounded message thread (max 200 messages)."
+        },
+        "events": {
+          "type": "array",
+          "description": "Bounded audit event list (max 200 events)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "authorId", "projectId", "subject", "category", "priority", "state", "source", "ticketCreatedAt", "ticketUpdatedAt", "revision", "messages", "events", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueBook": {
+      "title": "CatalogueBook",
+      "description": "M03.2 Central Catalogue editorial book record linked to a publishing project (server-only authority).",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "synopsis": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "pageCount": { "type": "integer" },
+        "publicationDate": { "type": "string", "maxLength": 10 },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "authorIds": { "type": "array" },
+        "categorySlugs": { "type": "array" },
+        "collectionSlugs": { "type": "array" },
+        "editions": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "displayOrder": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "review", "approved", "published", "archived"] },
+        "currentRevision": { "type": "integer" },
+        "publishedRevision": { "type": "integer" },
+        "revisionDigest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["bookId", "projectId", "slug", "title", "synopsis", "language", "authorIds", "editions", "status", "currentRevision", "revisionDigest", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueAuthor": {
+      "title": "CatalogueAuthor",
+      "description": "M03.2 public-curated author catalogue profile linked to canonical authors/{authorId} without private PII (server-only authority).",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "penName": { "type": "string", "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 100 },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "testimonial": { "type": "string", "maxLength": 1000 },
+        "featuredBookId": { "type": "string", "maxLength": 64 },
+        "featuredBookTitle": { "type": "string", "maxLength": 160 },
+        "showOnOurAuthors": { "type": "boolean" },
+        "displayOrder": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "review", "approved", "published", "archived"] },
+        "currentRevision": { "type": "integer" },
+        "publishedRevision": { "type": "integer" },
+        "revisionDigest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["authorId", "slug", "displayName", "showOnOurAuthors", "displayOrder", "status", "currentRevision", "revisionDigest", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueCategory": {
+      "title": "CatalogueCategory",
+      "description": "M03.2 bookstore category taxonomy record (server-only authority).",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "parentCategoryId": { "type": "string", "maxLength": 64 },
+        "displayOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["categoryId", "slug", "name", "displayOrder", "active", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueCollection": {
+      "title": "CatalogueCollection",
+      "description": "M03.2 curated bookstore collection record (server-only authority).",
+      "type": "object",
+      "properties": {
+        "collectionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "bookIds": { "type": "array" },
+        "displayOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["collectionId", "slug", "name", "bookIds", "displayOrder", "active", "createdAt", "updatedAt", "updatedByUid"]
+    },
+    "CatalogueRevision": {
+      "title": "CatalogueRevision",
+      "description": "M03.2 immutable revision snapshot for book and author lifecycle transitions (server-only authority).",
+      "type": "object",
+      "properties": {
+        "revisionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["book", "author"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revisionNumber": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "review", "approved", "published", "archived"] },
+        "snapshotDigest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "snapshot": { "type": "object" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["revisionId", "entityType", "entityId", "revisionNumber", "status", "snapshotDigest", "snapshot", "actorUid", "createdAt"]
+    },
+    "CataloguePublication": {
+      "title": "CataloguePublication",
+      "description": "M03.2 server-materialized approved public book projection served via /api/bookstore/v1/catalogue (server-only authority).",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "active": { "type": "boolean" },
+        "withdrawnAt": { "type": "string", "maxLength": 40 },
+        "publishedRevision": { "type": "integer" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "book": { "type": "object" },
+        "projectionDigest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "slug", "active", "projectionDigest", "updatedAt"]
+    },
+    "CatalogueAuditLog": {
+      "title": "CatalogueAuditLog",
+      "description": "M03.2 append-only publication and catalogue mutation audit event (server-only authority).",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["book", "author", "category", "collection", "medusa_link"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fromStatus": { "type": "string", "maxLength": 32 },
+        "toStatus": { "type": "string", "maxLength": 32 },
+        "revisionNumber": { "type": "integer" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "entityType", "entityId", "action", "actorUid", "requestId", "at"]
+    },
+    "CatalogueMedusaLink": {
+      "title": "CatalogueMedusaLink",
+      "description": "M03.3 authoritative Medusa product/variant, SKU, ISBN-13, INR pricing and inventory binding per edition (server-only authority).",
+      "type": "object",
+      "properties": {
+        "editionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "format": { "type": "string", "enum": ["paperback", "hardcover", "ebook"] },
+        "isbn13": { "type": "string", "minLength": 13, "maxLength": 13, "pattern": "^(978|979)[0-9]{10}$" },
+        "sku": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[A-Z0-9][A-Z0-9._-]{2,63}$" },
+        "medusaProductId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medusaVariantId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productClass": { "type": "string", "enum": ["bookstore_edition"] },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "priceMinor": { "type": "integer" },
+        "mrpMinor": { "type": "integer" },
+        "manageInventory": { "type": "boolean" },
+        "allowBackorder": { "type": "boolean" },
+        "inventoryQuantity": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "commerceDigest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "syncedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["editionId", "bookId", "projectId", "format", "isbn13", "sku", "medusaProductId", "medusaVariantId", "productClass", "currency", "priceMinor", "mrpMinor", "active", "commerceDigest", "syncedAt", "createdAt", "updatedAt", "updatedByUid"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized Astralink workspace administrators."
+    },
+    "/workspace_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSetting" },
+      "description": "Workspace initialization sentinel records."
+    },
+    "/publisher_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/PublisherProfile" },
+      "description": "Publisher profile configuration and history."
+    },
+    "/agreement_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AgreementSettings" },
+      "description": "Publisher default digital signature and 14 legal clauses for agreements."
+    },
+    "/authors/{authorId}": {
+      "schema": { "$ref": "#/entities/Author" },
+      "description": "Author CRM profiles."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Author manuscript enquiries and CRM pipeline."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Publishing projects, editions, versions, tasks, and proofs."
+    },
+    "/agreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/Agreement" },
+      "description": "Author publishing agreements."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Publishing services and author copy invoices."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Append-only billing ledger transactions."
+    },
+    "/billing_quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/BillingQuote" },
+      "description": "Commercial quotations."
+    },
+    "/billing_proformas/{proformaId}": {
+      "schema": { "$ref": "#/entities/BillingProforma" },
+      "description": "Proforma billing documents."
+    },
+    "/products/{productCode}": {
+      "schema": { "$ref": "#/entities/ProductPreset" },
+      "description": "Commercial product master presets."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Expense vendors."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operational vendor bills and expenses."
+    },
+    "/expense_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/ExpensePayment" },
+      "description": "Append-only vendor expense payment records."
+    },
+    "/print_runs/{runId}": {
+      "schema": { "$ref": "#/entities/PrintRun" },
+      "description": "Print production runs."
+    },
+    "/included_entitlements/{entitlementId}": {
+      "schema": { "$ref": "#/entities/IncludedEntitlement" },
+      "description": "Included author copy entitlements."
+    },
+    "/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/Shipment" },
+      "description": "Book copy shipments and tracking."
+    },
+    "/catalogue_entries/{editionId}": {
+      "schema": { "$ref": "#/entities/CatalogueEntry" },
+      "description": "Bookstore catalogue projection entries."
+    },
+    "/royalty_statements/{statementId}": {
+      "schema": { "$ref": "#/entities/RoyaltyStatement" },
+      "description": "Monthly edition sales and royalty statements."
+    },
+    "/royalty_settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/RoyaltySettlement" },
+      "description": "Append-only royalty settlement and reversal events."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Author support ticket records."
+    },
+    "/catalogue_books/{bookId}": {
+      "schema": { "$ref": "#/entities/CatalogueBook" },
+      "description": "M03.2 Central Catalogue editorial book records (server-only authority)."
+    },
+    "/catalogue_authors/{authorId}": {
+      "schema": { "$ref": "#/entities/CatalogueAuthor" },
+      "description": "M03.2 Central Catalogue public-curated author profiles (server-only authority)."
+    },
+    "/catalogue_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CatalogueCategory" },
+      "description": "M03.2 Central Catalogue bookstore categories (server-only authority)."
+    },
+    "/catalogue_collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/CatalogueCollection" },
+      "description": "M03.2 Central Catalogue curated collections (server-only authority)."
+    },
+    "/catalogue_revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/CatalogueRevision" },
+      "description": "M03.2 Central Catalogue immutable revision snapshots (server-only authority)."
+    },
+    "/catalogue_publications/{bookId}": {
+      "schema": { "$ref": "#/entities/CataloguePublication" },
+      "description": "M03.2 Central Catalogue approved public book projections (server-only authority)."
+    },
+    "/catalogue_audit_logs/{eventId}": {
+      "schema": { "$ref": "#/entities/CatalogueAuditLog" },
+      "description": "M03.2 Central Catalogue append-only publication audit trail (server-only authority)."
+    },
+    "/catalogue_medusa_links/{editionId}": {
+      "schema": { "$ref": "#/entities/CatalogueMedusaLink" },
+      "description": "M03.3 Medusa commerce product/variant and INR pricing links (server-only authority)."
+    }
+  }
+}

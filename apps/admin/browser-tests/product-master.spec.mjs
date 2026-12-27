@@ -1,0 +1,6 @@
+import {billingNav} from './billing-nav.mjs';
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+test('catalogue update applies to new editor and exports selectable PDF',async({page})=>{
+ await page.goto('http://127.0.0.1:4175/#/billing');await billingNav(page,'Product & service master');await page.getByRole('button',{name:'Edit AL-STARLITE',exact:true}).click();await page.getByLabel('Product master offer (₹)',{exact:true}).fill('800');await page.getByRole('button',{name:'Save demo product',exact:true}).click();await expect(page.getByRole('status')).toContainText('Demo product saved');await billingNav(page,'Professional invoice editor');await page.getByRole('button',{name:'Add Starlite preset',exact:true}).click();await expect(page.getByTestId('editor-total')).toContainText('800');const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download draft PDF',exact:true}).click()]);const bytes=await readFile(await download.path());expect(bytes.subarray(0,5).toString()).toBe('%PDF-');expect(bytes.toString('latin1')).toContain('/BaseFont /Helvetica');expect(bytes.toString('latin1')).toContain('/Subtype /Image');
+});

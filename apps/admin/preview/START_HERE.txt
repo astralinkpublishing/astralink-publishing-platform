@@ -1,0 +1,15 @@
+ASTRALINK ADMIN + AUTHOR PORTAL — LOCAL REVIEW ONLY
+
+1. Extract the entire ZIP to one folder.
+2. Install Node.js 22 or later if not already installed.
+3. Open a terminal in the extracted folder.
+4. Run: node preview/serve.mjs
+5. Open these addresses in your browser:
+   Admin: http://127.0.0.1:4173/
+   Author: http://127.0.0.1:4174/
+6. Ctrl+C stops the preview.
+
+No npm install, Firebase login, internet connection or API keys needed for the compiled ZIP.
+Keep both dist folders and the preview folder together. Do not open index.html directly.
+Demo records only. Changes reset on reload, and the independent author demo does not sync
+with the admin session. Never enter real client data. Not production-ready.

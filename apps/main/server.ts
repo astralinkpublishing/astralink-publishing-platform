@@ -9,6 +9,7 @@ import { authorFiles } from './server/author-files';
 import { authorApi } from './server/author-api';
 import { createAccountRouter } from './server/account/router';
 import { createEmailOtpRouter } from './server/auth/emailOtpRouter';
+import { createPublicConsultationsRouter } from './server/public/consultationsRouter';
 import { DurableIntentStore } from './server/purchase-intents/durable';
 import {assertIsolatedMain} from './server/isolatedGuard';
 import express from 'express';
@@ -88,6 +89,7 @@ async function startServer() {
   }
   app.use('/api/account', apiSecurityHeaders, createAccountRouter(auth, db));
   app.use('/api/auth/email-otp', apiSecurityHeaders, createEmailOtpRouter(auth, db));
+  app.use('/api/public/consultations', apiSecurityHeaders, createPublicConsultationsRouter(db));
   // Only the original publishing database has the legacy public roster.
   const feed = createReviewCatalogueFeed({ db, auth, allowPublicProfiles:
     target === production && process.env.ASTRALINK_ISOLATED_SANDBOX !== 'true' });

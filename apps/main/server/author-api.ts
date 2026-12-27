@@ -51,10 +51,12 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^(agreement-plans|publishing-requests(\/[\w-]+(\/audit|\/production-scope)?)?)$/.test(path))return 'agreement';
   }
   if(method==='PATCH'){
+    if(/^crm\/leads\/[\w-]+$/.test(path))return 'crm';
     if(/^publishing-requests\/[\w-]+(\/(review|agreement|legal-draft))?$/.test(path))return 'agreement';
     if(/^authors\/[\w-]+\/(profile|public-visibility|bio)$/.test(path))return 'identity';
   }
   if(method==='POST'){
+    if(/^crm\/leads(\/[\w-]+\/(consultations|link-request|convert))?$/.test(path))return 'crm';
     if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
     if(/^authors\/[\w-]+\/(bank-verification|activate-profile-from-agreement)$/.test(path))return 'identity';
     if(/^author-accounts\/[\w-]+\/invitations$/.test(path))return 'identity';

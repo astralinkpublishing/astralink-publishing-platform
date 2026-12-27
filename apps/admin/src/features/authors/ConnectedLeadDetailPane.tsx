@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Button, Input, Section, Select, Status } from '@/design-system';
 import { stages } from './crmModel';
 import type { Author } from './crmModel';
+import { publishingApiUrl } from '../../backend/publishingOperations';
 import type {
   AddCrmLeadConsultationInputV1,
   ConsultationChannelV1,
@@ -14,6 +15,12 @@ import type {
   LinkLeadPublishingRequestInputV1,
   UpdateCrmLeadInputV1,
 } from '../../backend/contracts';
+
+interface AgreementPlanOption {
+  planId: string;
+  planName: string;
+  basePricePaise: number;
+}
 
 interface Props {
   lead: CrmLeadDocumentV1;
@@ -34,6 +41,7 @@ interface Props {
     leadId: string,
     input: ConvertLeadToAuthorInputV1,
   ) => Promise<ConvertLeadToAuthorResultV1>;
+  getBearerToken?: () => Promise<string | null>;
   onOpenAuthor: (authorId: string) => void;
 }
 
@@ -55,6 +63,7 @@ export default function ConnectedLeadDetailPane({
   onAddConsultation,
   onLinkPublishingRequest,
   onConvertLead,
+  getBearerToken,
   onOpenAuthor,
 }: Props) {
   const isOpen = lead.stage !== 'converted' && lead.stage !== 'closed';
@@ -71,6 +80,16 @@ export default function ConnectedLeadDetailPane({
   const [consultFollowUp, setConsultFollowUp] = useState(lead.followUpDate ?? '');
 
   const [requestIdInput, setRequestIdInput] = useState(lead.publishingRequestId ?? '');
+  const [createReqOpen, setCreateReqOpen] = useState(false);
+  const [planOptions, setPlanOptions] = useState<AgreementPlanOption[]>([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [createReqBusy, setCreateReqBusy] = useState(false);
+  const [reqPlanId, setReqPlanId] = useState('');
+  const [reqEmail, setReqEmail] = useState(lead.email ?? '');
+  const [reqBookTitle, setReqBookTitle] = useState(
+    lead.bookTitle.toLowerCase().startsWith('consultation') ? '' : lead.bookTitle,
+  );
+
   const [existingAuthorId, setExistingAuthorId] = useState('');
   const [convertEmail, setConvertEmail] = useState(lead.email ?? '');
   const [convertRequestId, setConvertRequestId] = useState(lead.publishingRequestId ?? '');
@@ -142,6 +161,104 @@ export default function ConnectedLeadDetailPane({
       setNotice('Publishing request linked.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to link publishing request.');
+    }
+  }
+
+  async function openCreateRequest() {
+    if (!getBearerToken) return;
+    setCreateReqOpen((prev) => !prev);
+    if (planOptions.length > 0 || plansLoading) return;
+    setPlansLoading(true);
+    setError('');
+    try {
+      const apiBaseUrl = publishingApiUrl();
+      if (!apiBaseUrl) throw new Error('Publishing API is not configured.');
+      const token = await getBearerToken();
+      if (!token) throw new Error('Sign in again to load publishing plans.');
+      const res = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/v1/agreement-plans`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = (await res.json().catch(() => null)) as {
+        plans?: AgreementPlanOption[];
+        error?: string;
+      } | null;
+      if (!res.ok || !Array.isArray(body?.plans)) {
+        throw new Error(body?.error || 'Could not load publishing plans.');
+      }
+      setPlanOptions(body.plans);
+      if (body.plans[0]?.planId) setReqPlanId(body.plans[0].planId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load publishing plans.');
+    } finally {
+      setPlansLoading(false);
+    }
+  }
+
+  async function handleCreateRequestFromLead(e: FormEvent) {
+    e.preventDefault();
+    if (!getBearerToken) return;
+    const cleanEmail = reqEmail.trim().toLowerCase();
+    const cleanTitle = reqBookTitle.trim();
+    if (!reqPlanId) {
+      setError('Select a publishing plan first.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setError('Enter a valid author email address to create a publishing request.');
+      return;
+    }
+    if (!cleanTitle) {
+      setError('Enter a working book title to create a publishing request.');
+      return;
+    }
+    setCreateReqBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const apiBaseUrl = publishingApiUrl();
+      if (!apiBaseUrl) throw new Error('Publishing API is not configured.');
+      const token = await getBearerToken();
+      if (!token) throw new Error('Sign in again to create a publishing request.');
+      const res = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/v1/publishing-requests`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `lead-req-${lead.id}-${reqPlanId}`,
+        },
+        body: JSON.stringify({
+          source: 'offline',
+          planId: reqPlanId,
+          authorName: lead.name,
+          authorEmail: cleanEmail,
+          authorPhone: lead.phone ?? '',
+          bookTitle: cleanTitle,
+          coordinatorName: coordinator.trim() || defaultActor,
+          customRequirements: lead.internalNotes ?? '',
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        request?: { id?: string };
+        error?: string;
+      } | null;
+      const createdId = body?.request?.id;
+      if (!res.ok || !createdId) {
+        throw new Error(body?.error || 'Could not create publishing request.');
+      }
+      await onLinkPublishingRequest(lead.id, {
+        expectedRevision: lead.revision,
+        publishingRequestId: createdId,
+        actorName: defaultActor,
+      });
+      setRequestIdInput(createdId);
+      setConvertRequestId(createdId);
+      setConvertEmail(cleanEmail);
+      setCreateReqOpen(false);
+      setNotice(`Publishing request ${createdId} created and linked.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create publishing request.');
+    } finally {
+      setCreateReqBusy(false);
     }
   }
 
@@ -314,13 +431,75 @@ export default function ConnectedLeadDetailPane({
                   label="Request ID"
                   value={requestIdInput}
                   onChange={(e) => setRequestIdInput(e.target.value)}
-                  placeholder="PREQ-..."
+                  placeholder="PUBREQ-..."
                   wrapperClassName="flex-1"
                 />
-                <Button type="submit" variant="secondary" disabled={saving}>
+                <Button type="submit" variant="secondary" disabled={saving || createReqBusy}>
                   Link
                 </Button>
               </form>
+
+              {!lead.publishingRequestId && isOpen && getBearerToken && (
+                <div className="mt-3 border-t border-[var(--ds-border-subtle)] pt-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={createReqOpen ? 'ghost' : 'secondary'}
+                    disabled={saving || createReqBusy}
+                    onClick={() => void openCreateRequest()}
+                  >
+                    {createReqOpen
+                      ? 'Cancel new request'
+                      : 'Create publishing request from enquiry'}
+                  </Button>
+
+                  {createReqOpen && (
+                    <form
+                      onSubmit={(e) => void handleCreateRequestFromLead(e)}
+                      className="mt-3 space-y-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3"
+                    >
+                      <Select
+                        label="Publishing plan"
+                        value={reqPlanId}
+                        onValueChange={(v) => setReqPlanId(v)}
+                        disabled={plansLoading || createReqBusy}
+                        options={
+                          planOptions.length > 0
+                            ? planOptions.map((p) => ({
+                                value: p.planId,
+                                label: `${p.planName} · ₹${Math.round(p.basePricePaise / 100).toLocaleString('en-IN')}`,
+                              }))
+                            : [{ value: '', label: plansLoading ? 'Loading plans…' : 'No plans available' }]
+                        }
+                      />
+                      <Input
+                        label="Author email"
+                        type="email"
+                        required
+                        value={reqEmail}
+                        disabled={createReqBusy}
+                        onChange={(e) => setReqEmail(e.target.value)}
+                        placeholder="author@example.com"
+                      />
+                      <Input
+                        label="Working book title"
+                        required
+                        value={reqBookTitle}
+                        disabled={createReqBusy}
+                        onChange={(e) => setReqBookTitle(e.target.value)}
+                        placeholder="e.g. Echoes of Dawn"
+                      />
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={createReqBusy || plansLoading || !reqPlanId}
+                      >
+                        {createReqBusy ? 'Creating request…' : 'Create & link request'}
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              )}
             </Section>
           </div>
 

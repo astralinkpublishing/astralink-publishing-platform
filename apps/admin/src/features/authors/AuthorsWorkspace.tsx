@@ -558,6 +558,7 @@ export default function AuthorsWorkspace({
           onAddConsultation={crmBackend.addConsultation}
           onLinkPublishingRequest={crmBackend.linkPublishingRequest}
           onConvertLead={crmBackend.convertLead}
+          getBearerToken={getBearerToken}
           onOpenAuthor={(authorId) => navigate(authorId)}
         />
       </div>

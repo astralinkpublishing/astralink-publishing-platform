@@ -2,7 +2,6 @@ import {readVerifiedAgreementArchive} from '../../features/account/accountDocume
 import {downloadSignedAgreementPdf} from '../../features/account/authorProjectWorkspaceClient';
 import {AuthorInvitation} from '../account/AuthorInvitation';
 import {AuthorReceipts} from './AuthorReceipts';
-import { AuthCard } from '../auth/AuthModal';
 import { agreementInbox, publishingSectionHref, ACCOUNT_PUBLISHING_PATH } from '../../lib/unifiedAccountRoutes';
 import React,{useEffect,useRef,useState} from 'react';
 import {sendEmailVerification,type User} from 'firebase/auth';
@@ -151,7 +150,21 @@ export function CanonicalPublishingRequestFlow({target,initialPlanId}:{target:Ca
  if(target===hostedIntake && !user) return <>
   <Progress step={0}/>
   <div className="mb-6 space-y-2"><TermsPreview/></div>
-  <AuthCard publishing embedded reason="Use Google or email to save your book details. Payment comes after agreement approval."/>
+  <section className="rounded-2xl border border-[#E4DFD6] bg-white p-6 sm:p-8 space-y-5 shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]">
+   <div className="space-y-2">
+    <h2 className="font-serif text-2xl font-medium text-[#141824]">Sign in to save your book details</h2>
+    <p className="text-sm leading-relaxed text-[#5B6472]">Your publishing request and agreement stay linked safely to your author account. No payment is requested until your agreement is approved.</p>
+   </div>
+   <div className="flex flex-wrap gap-2 text-xs font-medium text-[#334155]">
+    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">1. Author account</span>
+    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">2. Book details</span>
+    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">3. Review &amp; sign agreement</span>
+   </div>
+   <div className="flex flex-wrap items-center gap-3 pt-1">
+    <button type="button" className={primary} onClick={()=>openAuthModal({initialMode:'login',reason:'Sign in or create your author account to continue with your selected publishing plan.'})}>Continue with Author Account</button>
+    <button type="button" className={secondary} onClick={()=>openAuthModal({initialMode:'register',reason:'Create your author account to start your publishing request.'})}>Create new account</button>
+   </div>
+  </section>
  </>;
  if(target===hostedIntake && (!user?.email||isSyntheticMobileEmail(user.email)))return <section className="space-y-4">
   <p>This plan needs a verified email. Use your Google or email account to continue.</p>

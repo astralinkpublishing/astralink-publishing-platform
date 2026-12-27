@@ -93,8 +93,16 @@
   color: #64748B;
 }
 
+.ua-mobile-brand-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.ua-mobile-divider,
 .ua-mobile-title,
-.ua-mobile-site-link {
+.ua-mobile-actions {
   display: none;
 }
 
@@ -228,45 +236,88 @@
 .ua-main {
   min-width: 0;
   width: 100%;
-  padding: 20px 32px 48px;
+  padding: 0;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .ua-portal-frame .portal-shell-main {
   min-width: 0;
   min-height: 100dvh;
-  padding: 0 12px 36px;
+  padding: 0 0 36px;
 }
 
 .ua-portal-frame .portal-shell-main > header {
-  min-height: 52px;
+  min-height: 56px;
 }
 
-.ua-account-bar {
+.ua-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 56px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  padding: 0 32px;
+  background: rgba(248, 249, 251, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(229, 233, 240, 0.85);
+}
+
+.ua-topbar-inner {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
-  max-width: 960px;
-  margin: 0 auto 8px;
+}
+
+.ua-content {
+  flex: 1;
+  width: 100%;
+  padding: 24px 32px 56px;
+  box-sizing: border-box;
 }
 
 .ua-overview {
-  max-width: 960px;
+  max-width: 980px;
   margin: 0 auto;
 }
 
-.ua-greeting {
-  padding: 20px 4px 24px;
-  text-align: left;
+.ua-greeting-row {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  color: #0F172A;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0 24px;
 }
 
-.ua-greeting svg {
+.ua-greeting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  color: #0F172A;
+  min-width: 0;
+}
+
+.ua-greeting-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748B;
+  letter-spacing: 0.01em;
+}
+
+.ua-greeting-eyebrow svg {
   display: block;
   flex-shrink: 0;
   color: #CE6C2F;
@@ -274,24 +325,25 @@
 
 .ua-greeting h1 {
   margin: 0;
-  font-size: clamp(22px, 2.4vw, 28px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-size: clamp(24px, 2.6vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
   color: #0F172A;
   overflow-wrap: anywhere;
 }
 
 .ua-book-placeholder {
-  width: 72px;
-  min-height: 104px;
+  width: 64px;
+  height: 92px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: #EEF2F7;
-  color: #53647C;
-  border-radius: 6px;
-  border: 1px solid #E2E6EC;
+  background: linear-gradient(145deg, #F1F5F9 0%, #E2E8F0 100%);
+  color: #475569;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
 /* Hide mobile-only bars on desktop */
@@ -319,10 +371,10 @@
     width: 100%;
     padding: max(8px, env(safe-area-inset-top)) 14px 8px;
     border-right: 0;
-    border-bottom: 1px solid #E5E9F0;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(229, 233, 240, 0.85);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     overflow: visible;
     z-index: 35;
   }
@@ -331,59 +383,105 @@
     padding: 0;
     margin: 0;
     border-bottom: 0;
-    min-height: 40px;
+    min-height: 36px;
+    gap: 8px;
+  }
+
+  .ua-mobile-brand-group {
+    gap: 8px;
+  }
+
+  .ua-brand-link {
+    flex-shrink: 0;
   }
 
   .ua-brand-link img {
-    width: 112px;
+    width: auto;
+    height: 22px;
   }
 
   .ua-brand-caption {
     display: none;
   }
 
-  .ua-mobile-title {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    flex: 1;
-    justify-content: center;
-    padding: 0 8px;
+  .ua-mobile-divider {
+    display: block;
+    width: 1px;
+    height: 16px;
+    background: #E2E8F0;
+    flex-shrink: 0;
   }
 
-  .ua-mobile-title span {
+  .ua-mobile-title {
+    display: block;
     font-size: 13px;
     font-weight: 600;
     color: #0F172A;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
   }
 
-  .ua-mobile-site-link {
+  .ua-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .ua-mobile-new-btn {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    min-height: 34px;
-    padding: 4px 9px;
-    border-radius: 8px;
-    border: 1px solid #E5E9F0;
-    background: #F8FAFC;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: #0A2A66;
+    color: #FFFFFF;
     font-size: 12px;
     font-weight: 600;
-    color: #0A2A66;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 140ms ease;
+  }
+
+  .ua-mobile-new-btn:hover {
+    background: #14377A;
+  }
+
+  .ua-mobile-site-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #E5E9F0;
+    background: #F8FAFC;
+    color: #475569;
     text-decoration: none;
     flex-shrink: 0;
   }
 
+  .ua-mobile-site-icon:hover {
+    border-color: #CBD5E1;
+    color: #0A2A66;
+  }
+
   /* Hide desktop sidebar list & footer on mobile — replaced by native bottom bar */
   .ua-menu,
-  .ua-sidebar-footer {
+  .ua-sidebar-footer,
+  .ua-topbar {
     display: none;
   }
 
   .ua-main {
-    padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+    padding: 0;
+  }
+
+  .ua-content {
+    padding: 16px max(14px, env(safe-area-inset-right)) 28px max(14px, env(safe-area-inset-left));
   }
 
   .ua-portal-frame .portal-shell-main {
@@ -392,22 +490,13 @@
     padding: 0 0 24px;
   }
 
-  .ua-account-bar {
-    display: none;
-  }
-
-  .ua-greeting {
-    padding: 8px 2px 16px;
-    gap: 10px;
-  }
-
-  .ua-greeting svg {
-    width: 26px;
-    height: 26px;
+  .ua-greeting-row {
+    padding: 2px 0 18px;
+    gap: 12px;
   }
 
   .ua-greeting h1 {
-    font-size: 21px;
+    font-size: 22px;
   }
 
   /* Native 5-Tab Bottom Bar */

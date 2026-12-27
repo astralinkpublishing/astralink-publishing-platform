@@ -23,8 +23,13 @@ describe('approved grouped account navigation', () => {
    expect(nav).not.toMatch(/Shopping|Wishlist|Orders/);
    expect(nav.indexOf('My Books')).toBeLessThan(nav.indexOf('Payments'));
    expect(nav.indexOf('Payments')).toBeLessThan(nav.indexOf('Royalties'));
-   expect(html).toContain('aria-label="Open account menu: My Books"');
+   expect(html).toContain('aria-label="More sections"');
    expect(html).toContain('aria-expanded="false"');
    expect(html).not.toContain('Publishing Plans');
+ });
+ it('renders mobile new book CTA when newBookHref is provided', () => {
+   const html = renderToStaticMarkup(<UnifiedAccountSidebar active="home" items={[...base, { id: 'plans', href: '/plans' }]} newBookHref="/plans" />);
+   expect(html).toContain('aria-label="Publish a new book"');
+   expect(html).toContain('href="/plans"');
  });
 });

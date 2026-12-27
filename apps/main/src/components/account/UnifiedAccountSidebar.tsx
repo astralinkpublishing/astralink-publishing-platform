@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookOpen,
   ChartNoAxesColumn,
   FileSignature,
@@ -8,6 +9,7 @@ import {
   Headphones,
   House,
   LayoutGrid,
+  Plus,
   Sparkles,
   UserRound,
   Wallet,
@@ -57,10 +59,16 @@ export default function UnifiedAccountSidebar({
   items,
   active,
   logoSrc = '/assets/identity/astralink-horizontal.svg',
+  newBookHref,
+  onNewBook,
+  mobileTrailing,
 }: {
   items: readonly AccountMenuItem[];
   active: AccountMenuId;
   logoSrc?: string;
+  newBookHref?: string;
+  onNewBook?: () => void;
+  mobileTrailing?: ReactNode;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const sheetId = useId();
@@ -119,22 +127,51 @@ export default function UnifiedAccountSidebar({
     setMoreOpen(false);
   }
 
+  function handleNewBookClick(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (
+      onNewBook &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.button === 0
+    ) {
+      event.preventDefault();
+      onNewBook();
+    }
+    setMoreOpen(false);
+  }
+
   return (
     <>
-      {/* Desktop Full-Height Sidebar + Compact Mobile Top Header */}
+      {/* Desktop Full-Height Sidebar + Compact Mobile Top Bar */}
       <aside className="ua-sidebar" aria-label="Author Studio navigation">
         <div className="ua-sidebar-brand">
-          <a href="/" className="ua-brand-link" aria-label="Astralink Publishing website">
-            <img src={logoSrc} alt="Astralink Publishing" />
-            <span className="ua-brand-caption">Author Studio</span>
-          </a>
-          <div className="ua-mobile-title" aria-hidden="true">
-            <span>{selected.label}</span>
+          <div className="ua-mobile-brand-group">
+            <a href="/" className="ua-brand-link" aria-label="Astralink Publishing website">
+              <img src={logoSrc} alt="Astralink Publishing" />
+              <span className="ua-brand-caption">Author Studio</span>
+            </a>
+            <span className="ua-mobile-divider" aria-hidden="true" />
+            <span className="ua-mobile-title">{selected.label}</span>
           </div>
-          <a href="/" className="ua-mobile-site-link">
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Website</span>
-          </a>
+          <div className="ua-mobile-actions">
+            {newBookHref && (
+              <a
+                href={newBookHref}
+                className="ua-mobile-new-btn"
+                aria-label="Publish a new book"
+                onClick={handleNewBookClick}
+              >
+                <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+                <span>New</span>
+              </a>
+            )}
+            {mobileTrailing}
+            <a href="/" className="ua-mobile-site-icon" aria-label="Back to Astralink Website">
+              <ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
+            </a>
+          </div>
         </div>
 
         <nav className="ua-menu" aria-label="Author Studio sections">
@@ -157,7 +194,7 @@ export default function UnifiedAccountSidebar({
                       className={'ua-menu-item' + (isActive ? ' ua-menu-active' : '')}
                       onClick={(event) => handleNavigate(event, item)}
                     >
-                      <Icon size={17} strokeWidth={isActive ? 2 : 1.75} aria-hidden="true" />
+                      <Icon size={16.5} strokeWidth={isActive ? 2 : 1.7} aria-hidden="true" />
                       <span>{label}</span>
                       {!!item.badge && (
                         <span className="ua-menu-count" aria-label={`${item.badge} pending`}>

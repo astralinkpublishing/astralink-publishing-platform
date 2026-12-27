@@ -1107,9 +1107,48 @@ export default function AuthorPortal({
     </main>;
   }
 
+  const PORTAL_SECTION_TITLES: Record<PortalNavId, string> = {
+    home: 'Dashboard',
+    books: 'My Books',
+    agreement: 'Agreements',
+    plans: 'Publishing Plans',
+    payments: 'Payments',
+    royalties: 'Royalties',
+    documents: 'Documents',
+    profile: 'My Profile',
+    support: 'Support',
+  };
+  const handleStartNewBook = () =>
+    unifiedShell ? window.location.assign('/plans') : navigatePortal('plans');
+
+  const mobileAccountTrigger = (
+    <button
+      type="button"
+      aria-label="Account menu"
+      onClick={() => setAccountSheetOpen(true)}
+      className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[#E5E9F0] bg-white text-[11px] font-semibold text-[#0A2A66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]"
+    >
+      {effectiveAuthor.photo ? (
+        <img
+          src={effectiveAuthor.photo}
+          alt={effectiveAuthor.name}
+          className="size-full rounded-full object-cover"
+        />
+      ) : (
+        <span>{initials}</span>
+      )}
+      {profilePendingCount > 0 && (
+        <span
+          aria-label="Profile incomplete"
+          className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-[var(--astral-copper)] ring-2 ring-white"
+        />
+      )}
+    </button>
+  );
+
   return (
     <div
-      className="portal-shell min-h-screen overflow-x-clip bg-[var(--astral-ice-tint)] font-['Plus_Jakarta_Sans_Variable','Plus_Jakarta_Sans','Noto_Sans_Devanagari',var(--ds-font-sans)] text-[15px] leading-[1.6] text-[var(--astral-midnight)]"
+      className="portal-shell min-h-screen overflow-x-clip bg-[#F8F9FB] font-['Plus_Jakarta_Sans_Variable','Plus_Jakarta_Sans','Noto_Sans_Devanagari',var(--ds-font-sans)] text-[15px] leading-[1.6] text-[#0F172A]"
       data-portal-account-state={eligibility.state}
     >
       <a
@@ -1128,23 +1167,38 @@ export default function AuthorPortal({
         {!unifiedShell && <div className="portal-sidebar-dock-spacer" aria-hidden="true" />}
 
         {/* Desktop Adaptive Sidebar (Admin-30 interaction system, >= 768px) */}
-        {unifiedShell ? <UnifiedAccountSidebar items={accountItems} active={nav} logoSrc={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'} /> : <PortalAdaptiveSidebar
-          items={desktopNav}
-          activeNav={nav}
-          shellPref={portalShellPref}
-          profilePendingCount={profilePendingCount}
-          accountShoppingLinks={import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode}
-          onChangePref={setPortalShellPref}
-          onNavigate={(nextId) => navigatePortal(nextId)}
-        />}
+        {unifiedShell ? (
+          <UnifiedAccountSidebar
+            items={accountItems}
+            active={nav}
+            logoSrc={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'}
+            newBookHref="/plans"
+            mobileTrailing={mobileAccountTrigger}
+          />
+        ) : (
+          <PortalAdaptiveSidebar
+            items={desktopNav}
+            activeNav={nav}
+            shellPref={portalShellPref}
+            profilePendingCount={profilePendingCount}
+            accountShoppingLinks={import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode}
+            onChangePref={setPortalShellPref}
+            onNavigate={(nextId) => navigatePortal(nextId)}
+          />
+        )}
 
         <div className="portal-shell-main">
-          {/* Transparent Quiet Portal Header — Brand Logo (Mobile) + Notifications & Profile */}
-          <header className="relative z-30 bg-transparent">
+          {/* Sticky Frosted-Glass Studio Header (hidden on mobile when unifiedShell renders single glass bar) */}
+          <header
+            className={cn(
+              'sticky top-0 z-30 border-b border-[#E5E9F0]/85 bg-[#F8F9FB]/86 backdrop-blur-md',
+              unifiedShell && 'hidden md:block',
+            )}
+          >
             <div
               className={cn(
-                'mx-auto flex h-16 items-center justify-between gap-3 px-4 sm:h-[68px] sm:px-6',
-                nav === 'home' ? 'max-w-[1048px]' : 'max-w-[1200px]',
+                'mx-auto flex h-14 items-center justify-between gap-3 px-4 sm:px-8',
+                nav === 'home' ? 'max-w-[1044px]' : 'max-w-[1200px]',
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
@@ -1155,31 +1209,47 @@ export default function AuthorPortal({
                     aria-label="Show sidebar"
                     title="Show sidebar"
                     onClick={() => setPortalShellPref((prev) => toggleFocusModePref(prev))}
-                    className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--astral-ice)] bg-white/95 text-[var(--astral-navy)] shadow-[0_1px_3px_rgba(10,42,102,0.04)] transition-colors hover:border-[#C5D6EC] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--astral-navy)] md:inline-flex"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5E9F0] bg-white text-[#0A2A66] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] md:inline-flex"
                   >
-                    <PanelLeftOpen size={17} aria-hidden="true" />
+                    <PanelLeftOpen size={16} aria-hidden="true" />
                   </button>
                 )}
 
                 {/* Mobile Brand Mark (< 768px) */}
-                <a
-                  href="#/portal"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigatePortal('home');
-                  }}
-                  className={cn("flex min-h-[44px] shrink-0 items-center rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--astral-navy)] md:hidden", unifiedShell && "hidden")}
-                >
-                  <img
-                    src={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'}
-                    alt="Astralink Publishing"
-                    className="h-[26px] w-auto"
-                  />
-                </a>
+                {!unifiedShell && (
+                  <a
+                    href="#/portal"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigatePortal('home');
+                    }}
+                    className="flex min-h-[44px] shrink-0 items-center rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--astral-navy)] md:hidden"
+                  >
+                    <img
+                      src={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'}
+                      alt="Astralink Publishing"
+                      className="h-[24px] w-auto"
+                    />
+                  </a>
+                )}
+
+                {/* Desktop Section Title */}
+                <span className="hidden truncate text-[14px] font-semibold tracking-[-0.01em] text-[#0F172A] md:inline">
+                  {openBookProject ? openBookProject.title : PORTAL_SECTION_TITLES[nav]}
+                </span>
               </div>
 
-              {/* Header Right Controls — Notifications & Profile Trigger */}
+              {/* Header Right Controls — New Book, Notifications & Profile Trigger */}
               <div className="portal-header-actions flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartNewBook}
+                  className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 sm:inline-flex cursor-pointer"
+                >
+                  <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                  <span>New book</span>
+                </button>
+
                 {eligibility.state === 'activated_author' && (
                   <NotificationBell
                     notifications={activeNotifications}
@@ -1197,26 +1267,26 @@ export default function AuthorPortal({
                   type="button"
                   aria-label="Account menu"
                   onClick={() => setAccountSheetOpen(true)}
-                  className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-full border border-[var(--astral-ice)] bg-white/95 p-1.5 text-[13px] font-medium text-[var(--astral-navy)] shadow-[0_1px_3px_rgba(10,42,102,0.04)] transition-colors hover:border-[#C5D6EC] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--astral-navy)] sm:h-10 sm:min-h-[40px] sm:min-w-[40px] sm:pr-3.5 sm:pl-1.5"
+                  className="relative inline-flex h-9 min-w-[36px] items-center justify-center gap-2 rounded-full border border-[#E5E9F0] bg-white p-1 text-[13px] font-medium text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] sm:pr-3 sm:pl-1 cursor-pointer"
                 >
                   {effectiveAuthor.photo ? (
                     <img
                       src={effectiveAuthor.photo}
                       alt={effectiveAuthor.name}
-                      className="size-7 rounded-full object-cover ring-1 ring-[var(--astral-ice)]"
+                      className="size-7 rounded-full object-cover ring-1 ring-[#E5E9F0]"
                     />
                   ) : (
-                    <span className="flex size-7 items-center justify-center rounded-full bg-[var(--astral-navy)] text-[11.5px] font-semibold tracking-tight text-white">
+                    <span className="flex size-7 items-center justify-center rounded-full bg-[#0A2A66] text-[11px] font-semibold tracking-tight text-white">
                       {initials}
                     </span>
                   )}
-                  <span className="hidden max-w-[120px] truncate text-[13px] font-medium text-[var(--astral-midnight)] sm:inline">
+                  <span className="hidden max-w-[120px] truncate text-[13px] font-medium text-[#0F172A] sm:inline">
                     {effectiveAuthor.name.split(/\s+/)[0]}
                   </span>
                   {profilePendingCount > 0 && (
                     <span
                       aria-label="Profile incomplete"
-                      className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[var(--astral-copper)] ring-2 ring-white"
+                      className="absolute top-0.5 right-0.5 size-2 rounded-full bg-[var(--astral-copper)] ring-2 ring-white"
                     />
                   )}
                 </button>
@@ -1324,6 +1394,7 @@ export default function AuthorPortal({
                 documentsList={documentsList}
                 onNavigate={navigatePortal}
                 onOpenBookWorkspace={handleOpenBookWorkspace}
+                onStartNewBook={handleStartNewBook}
               />
             )}
 
@@ -1494,17 +1565,34 @@ export default function AuthorPortal({
                 />
               ) : (
                 <div className="space-y-6" data-testid="portal-books-directory">
-                  <h1 className="text-[28px] font-semibold tracking-tight text-[var(--astral-navy)]">My Books</h1>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-baseline gap-2.5">
+                      <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-[#0F172A] sm:text-[28px]">My Books</h1>
+                      {directory.length > 0 && (
+                        <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
+                          {directory.length} {directory.length === 1 ? 'book' : 'books'}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleStartNewBook}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
+                    >
+                      <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
+                      <span>Publish another book</span>
+                    </button>
+                  </div>
 
                   {/* Book Directory Categories: All / In Progress / Published */}
                   {directory.length > 1 && <input type="search" aria-label="Search my books" placeholder="Search by title"
-                    className="min-h-11 w-full max-w-md rounded-xl border border-[var(--ds-border)] bg-white px-4 text-sm"
+                    className="min-h-11 w-full max-w-md rounded-xl border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
                     value={bookSearch} onChange={event => setBookSearch(event.target.value)} />}
                   {directory.length > 0 && (
                     <div
                       role="tablist"
                       aria-label="Book categories"
-                      className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[var(--astral-ice)] bg-white p-1"
+                      className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E5E9F0] bg-white p-1"
                     >
                       {(
                         [
@@ -1523,10 +1611,10 @@ export default function AuthorPortal({
                             aria-selected={selected}
                             onClick={() => setBookCategory(cat.id)}
                             className={cn(
-                              'inline-flex min-h-[44px] items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--astral-navy)]',
+                              'inline-flex min-h-[40px] items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]',
                               selected
-                                ? 'bg-[#E8EDF5] font-semibold text-[var(--astral-navy)]'
-                                : 'text-[var(--astral-slate)] hover:bg-[var(--astral-ice-tint)] hover:text-[var(--astral-navy)]',
+                                ? 'bg-[#EEF3FB] font-semibold text-[#0A2A66]'
+                                : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]',
                             )}
                           >
                             <span>{cat.label}</span>
@@ -1534,8 +1622,8 @@ export default function AuthorPortal({
                               className={cn(
                                 'rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums',
                                 selected
-                                  ? 'text-[var(--astral-navy)]'
-                                  : 'text-[var(--astral-slate)]',
+                                  ? 'text-[#0A2A66]'
+                                  : 'text-[#64748B]',
                               )}
                             >
                               {cat.count}
@@ -1554,7 +1642,7 @@ export default function AuthorPortal({
                         <Button
                           variant="primary"
                           className="min-h-[46px]"
-                          onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}
+                          onClick={handleStartNewBook}
                         >
                           View publishing plans
                         </Button>
@@ -1583,23 +1671,45 @@ export default function AuthorPortal({
                       }
                     />
                   ) : (
-                    <div className="grid grid-cols-1 gap-3">
-                      {filteredDirectory.map((card) => (
-                        <article key={card.projectId} className="relative flex min-w-0 items-center gap-3 rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-3 transition-colors hover:bg-[var(--ds-surface-hover)] focus-within:ring-2 focus-within:ring-[var(--ds-navy)] sm:gap-5 sm:p-5">
-                            <PortalBookCover title={card.title} authorName={card.authorName} coverUrl={card.coverUrl} size="md" className="!w-[70px] sm:!w-[86px]" />
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              <h2 className="break-words text-[17px] font-semibold tracking-tight text-[var(--astral-navy)] sm:text-[20px]"><button type="button" onClick={() => handleOpenBookWorkspace(card.projectId, bookCategory === 'attention' ? card.pendingActionSection ?? 'progress' : 'progress')} className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']" aria-label={`Open ${card.title}`}>{card.title}</button></h2>
-                              {card.planName && <span className="block text-[13px] text-[var(--astral-slate)]">{card.planName} Plan</span>}
-                              <span className={cn('block text-[13px] font-medium', card.published ? 'text-[var(--ds-success-text)]' : 'text-[var(--ds-copper-shadow)]')}>{card.published ? 'Published' : card.currentStageLabel}</span>
-                              {card.totalStages>0&&<span className="flex gap-1 pt-1" role="img" aria-label={`${card.completedStages} of ${card.totalStages} publishing stages complete`}>
-                                {card.stages.map(stage => <span key={stage.id} title={stage.label} className={cn('h-1.5 min-w-0 flex-1 rounded-full', stage.state === 'done' ? 'bg-[var(--ds-navy)]' : stage.state === 'current' || stage.state === 'attention' ? 'bg-[var(--ds-copper)]' : 'bg-[var(--ds-border)]')} />)}
-                              </span>}
-                              {card.pendingActionLabel && <span className="block break-words text-xs font-medium text-[var(--ds-copper-shadow)]">{card.pendingActionLabel}</span>}
-                              {card.totalStages>0&&!card.pendingActionLabel && <span className="block text-xs text-[var(--astral-slate)]">{card.completedStages} of {card.totalStages} stages complete</span>}
-                            </div>
-                            <ArrowRight size={17} className="shrink-0 text-[var(--astral-slate)]" aria-hidden="true" />
-                        </article>
-                      ))}
+                    <div className="grid grid-cols-1 gap-3.5">
+                      {filteredDirectory.map((card) => {
+                        const finance = authorFinanceRecords.find((f) => f.projectId === card.projectId);
+                        const completionPct =
+                          card.totalStages > 0 ? Math.round((card.completedStages / card.totalStages) * 100) : 0;
+                        return (
+                          <article key={card.projectId} className="relative flex min-w-0 items-center gap-3.5 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-within:ring-2 focus-within:ring-[#0A2A66] sm:gap-5 sm:p-5">
+                              <PortalBookCover title={card.title} authorName={card.authorName} coverUrl={card.coverUrl} size="md" className="!w-[68px] sm:!w-[80px]" />
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
+                                  {card.planName && <span className="text-[#64748B]">{card.planName} Plan</span>}
+                                  {card.planName && <span className="text-[#CBD5E1]" aria-hidden="true">·</span>}
+                                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold', card.published ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-[#EEF3FB] text-[#0A2A66]')}>
+                                    {card.published ? 'Published' : card.currentStageLabel}
+                                  </span>
+                                  {finance && (
+                                    <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums', finance.outstandingPaise > 0 ? 'bg-[#FFF4EC] text-[#AD5528]' : 'bg-[#ECFDF5] text-[#15803D]')}>
+                                      {finance.outstandingPaise > 0 ? `${formatInrPaise(finance.outstandingPaise)} due` : 'Settled'}
+                                    </span>
+                                  )}
+                                </div>
+                                <h2 className="break-words text-[17px] font-semibold tracking-[-0.02em] text-[#0F172A] sm:text-[19px]">
+                                  <button type="button" onClick={() => handleOpenBookWorkspace(card.projectId, bookCategory === 'attention' ? card.pendingActionSection ?? 'progress' : 'progress')} className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']" aria-label={`Open ${card.title}`}>{card.title}</button>
+                                </h2>
+                                {card.totalStages > 0 && (
+                                  <div className="flex items-center gap-2.5 pt-0.5">
+                                    <span className="flex flex-1 gap-1" role="img" aria-label={`${card.completedStages} of ${card.totalStages} publishing stages complete`}>
+                                      {card.stages.map(stage => <span key={stage.id} title={stage.label} className={cn('h-1.5 min-w-0 flex-1 rounded-full', stage.state === 'done' ? 'bg-[#0A2A66]' : stage.state === 'current' || stage.state === 'attention' ? 'bg-[#CE6C2F]' : 'bg-[#E5E9F0]')} />)}
+                                    </span>
+                                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#0F172A]">{completionPct}%</span>
+                                  </div>
+                                )}
+                                {card.pendingActionLabel && <span className="block break-words text-xs font-medium text-[#AD5528]">{card.pendingActionLabel}</span>}
+                                {card.totalStages > 0 && !card.pendingActionLabel && <span className="block text-xs text-[#64748B] tabular-nums">{card.completedStages} of {card.totalStages} stages complete</span>}
+                              </div>
+                              <ArrowRight size={17} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
 

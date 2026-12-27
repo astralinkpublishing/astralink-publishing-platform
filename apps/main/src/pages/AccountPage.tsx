@@ -7,10 +7,12 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  BookPlus,
   ChevronDown,
   CheckCircle2,
   ChevronRight,
   LogOut,
+  Plus,
   Save,
   ShieldCheck,
   User as UserIcon,
@@ -291,35 +293,92 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
     { id: 'support', href: publishingSectionHref(authorPortalHref, 'support') },
   ];
   const accountActive: AccountMenuId = activeTab === 'agreements' ? 'agreement' : activeTab === 'overview' ? 'home' : activeTab === 'publishing' ? 'books' : activeTab;
+  const activeTabTitle: Record<AccountTab, string> = {
+    overview: 'Dashboard',
+    publishing: 'Publishing Records',
+    agreements: 'Agreements',
+    documents: 'Documents',
+    profile: 'My Profile',
+  };
   const GreetingIcon = greetingHour < 5 || greetingHour >= 21 ? Moon : greetingHour < 12 ? Sunrise : greetingHour < 17 ? Sun : Sunset;
   const greeting = greetingHour >= 5 && greetingHour < 12 ? 'Good morning' : greetingHour >= 12 && greetingHour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayLabel = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date());
   return (
     <section className="ua-shell">
       <div className="ua-layout">
-        <UnifiedAccountSidebar items={accountItems} active={accountActive} />
+        <UnifiedAccountSidebar
+          items={accountItems}
+          active={accountActive}
+          newBookHref="/plans"
+          onNewBook={() => navigate('plans')}
+        />
         <div className="ua-main">
-          <div className="ua-account-bar">
-            <button type="button" onClick={() => selectAccountTab('profile')} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-[#53647C] hover:bg-white" aria-label="My Profile">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#E8EDF5] text-xs font-semibold text-[#0A2A66]">{initials || <UserIcon size={16} />}</span>
-              <span className="max-w-[160px] truncate">{firstName || 'Author account'}</span>
-            </button>
-          </div>
+          <header className="ua-topbar">
+            <div className="ua-topbar-inner">
+              <span className="text-[14px] font-semibold tracking-[-0.01em] text-[#0F172A]">
+                {activeTabTitle[activeTab]}
+              </span>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigate('plans')}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+                >
+                  <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span>New book</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectAccountTab('profile')}
+                  className="flex h-9 items-center gap-2 rounded-full border border-[#E5E9F0] bg-white pl-1 pr-3 text-[13px] font-medium text-[#0F172A] transition-colors hover:border-[#CBD5E1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+                  aria-label="My Profile"
+                >
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#0A2A66] text-[11px] font-semibold text-white">
+                    {initials || <UserIcon size={14} />}
+                  </span>
+                  <span className="max-w-[140px] truncate">{firstName || 'Author account'}</span>
+                </button>
+              </div>
+            </div>
+          </header>
+          <div className="ua-content">
           <div className="ua-overview">
-            {activeTab === 'overview' && <header className="ua-greeting">
-              <GreetingIcon size={36} strokeWidth={1.5} aria-hidden="true" />
-              <h1>{greeting}{firstName ? ', ' + firstName : ''}.</h1>
-            </header>}
+            {activeTab === 'overview' && (
+              <header className="ua-greeting-row">
+                <div className="ua-greeting">
+                  <span className="ua-greeting-eyebrow">
+                    <GreetingIcon size={13} strokeWidth={1.85} aria-hidden="true" />
+                    <span>{todayLabel}</span>
+                  </span>
+                  <h1>{greeting}{firstName ? `, ${firstName}` : ''}</h1>
+                </div>
+                {hasPublishing && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('plans')}
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 text-[13px] font-medium text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+                  >
+                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Publish another book</span>
+                  </button>
+                )}
+              </header>
+            )}
 
         {activeTab==='overview' && legacy.rows && <ExistingRoyalties rows={legacy.rows} onPlans={()=>navigate('plans')} refresh={legacy.refresh}/>}
         {activeTab==='overview' && legacy.failed && <button className={textAction} onClick={legacy.refresh}>Could not check royalty access. Retry</button>}
-        <div hidden={(activeTab !== 'overview' && activeTab !== 'publishing') || Boolean(activeTab==='overview' && legacy.rows && !hasPublishing && !authorStatus.isActivatedAuthor && !selectedPlanId)} className="space-y-8">
+        <div hidden={(activeTab !== 'overview' && activeTab !== 'publishing') || Boolean(activeTab==='overview' && legacy.rows && !hasPublishing && !authorStatus.isActivatedAuthor && !selectedPlanId)} className="space-y-6">
           <section aria-labelledby="account-publishing-heading" className="space-y-4">
             {activeTab==='publishing'&&(recordsTarget?<a className={textAction} href={publishingSectionHref(authorPortalHref,'projects',recordsTarget.projectId)}>Back to My Books</a>:<button type="button" className={textAction} onClick={()=>selectAccountTab('overview')}>Back to account home</button>)}
             {activeTab === 'overview' && authorStatus.setup && (
-              <aside aria-label="Author setup" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E6EC] bg-white p-4">
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-[#0A2A66]">Finish your author profile</h3>
-                  <p className="text-sm text-[#53647C]">{authorStatus.setup === 'personal'
+              <aside aria-label="Author setup" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="space-y-0.5">
+                  <h3 className="text-[14.5px] font-semibold text-[#0F172A]">Finish your author profile</h3>
+                  <p className="text-[13px] text-[#64748B]">{authorStatus.setup === 'personal'
                     ? 'Check your publishing name, contact details and address.'
                     : 'Add your payout details so our team can verify them for royalties.'}</p>
                 </div>
@@ -329,11 +388,23 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                 }}>{authorStatus.setup === 'personal' ? 'Review personal details' : 'Add payout details'} <ChevronRight size={16}/></button>
               </aside>
             )}
-            <h2 id="account-publishing-heading" className="text-lg font-semibold tracking-tight text-[#0A2A66]">
-              {activeTab==='publishing' ? 'Publishing records' : authorStatus.isActivatedAuthor ? 'Your books' : hasPublishing ? 'Your publishing request' : 'Your publishing journey'}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <h2 id="account-publishing-heading" className="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A]">
+                {activeTab==='publishing' ? 'Publishing records' : authorStatus.isActivatedAuthor ? 'Your books' : hasPublishing ? 'Your publishing requests' : 'Your publishing journey'}
+              </h2>
+              {activeTab === 'overview' && hasPublishing && (
+                <button
+                  type="button"
+                  onClick={() => selectAccountTab('publishing')}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-[#0A2A66] transition-colors hover:bg-[#0A2A66]/[0.06] focus-visible:outline-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+                >
+                  <span>Publishing records</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
             {!user.emailVerified && user.email && isPublicAuthEmail(user.email) && (
-              <aside className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E6EC] bg-white p-4">
+              <aside className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4">
                 <p role="status" className="text-sm text-[#53647C]">
                   {verification === 'sent' ? 'Open the link in your email, then refresh this page.'
                     : verification === 'failed' ? 'Could not send the verification email. Try again in a moment.'
@@ -360,7 +431,32 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               showDetailedWorkspace={activeTab==='publishing'}
               recordsTarget={activeTab==='publishing'?recordsTarget:null}
             />
-            {activeTab==='overview' && authorStatus.isActivatedAuthor && <button type="button" className={textAction} onClick={()=>selectAccountTab('publishing')}>View publishing records <ChevronRight size={16} aria-hidden="true"/></button>}
+
+            {activeTab === 'overview' && hasPublishing && (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-white/80 p-4 transition-colors hover:border-[#0A2A66]/40 hover:bg-white sm:p-5">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span className="grid size-[38px] shrink-0 place-items-center rounded-[11px] bg-[#EEF3FB] text-[#0A2A66]">
+                    <BookPlus size={18} strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
+                      Start your next book
+                    </h3>
+                    <p className="text-[13px] text-[#64748B]">
+                      Choose a publishing plan to begin a new book project.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('plans')}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+                >
+                  <span>Publish another book</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             {!hasPublishing && agreementReadState === 'loading' && (
               <p role="status" className="text-sm text-[#53647C]">Checking your publishing requests…</p>
@@ -369,12 +465,12 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               <button type="button" className={textAction} onClick={() => setAgreementRetry(n => n + 1)}>Check publishing status again</button>
             )}
             {!hasPublishing && agreementReadState !== 'loading' && (
-              <div className="rounded-2xl border border-[#E2E6EC] bg-white p-5 sm:p-7">
-                <h3 className="font-serif text-2xl text-[#0A2A66]">Find the right plan for your book</h3>
+              <div className="rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-7">
+                <h3 className="text-[20px] font-semibold tracking-[-0.02em] text-[#0F172A]">Find the right plan for your book</h3>
                 <p className="mt-2 max-w-xl text-sm leading-6 text-[#53647C]">
                   Compare prices and services. You can request changes to your agreement before signing.
                 </p>
-                <ol className="my-5 grid gap-4 border-y border-[#E2E6EC] py-5 sm:grid-cols-2 lg:grid-cols-4">
+                <ol className="my-5 grid gap-4 border-y border-[#E5E9F0] py-5 sm:grid-cols-2 lg:grid-cols-4">
                   {[
                     ['Choose a plan', 'Check the full cost and what’s included.'],
                     ['Review your agreement', 'Check the terms and request changes.'],
@@ -382,9 +478,9 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                     ['Submit your manuscript', 'Upload your file once your book workspace opens.'],
                   ].map(([title, detail], index) => (
                     <li key={title} className="flex gap-3">
-                      <span className="font-serif text-lg text-[#AD5528]" aria-hidden="true">0{index+1}</span>
-                      <div><strong className="text-sm text-[#0A2A66]">{title}</strong>
-                        <p className="mt-1 text-sm leading-5 text-[#53647C]">{detail}</p>
+                      <span className="text-sm font-semibold tabular-nums text-[#AD5528]" aria-hidden="true">0{index+1}</span>
+                      <div><strong className="text-sm text-[#0F172A]">{title}</strong>
+                        <p className="mt-1 text-sm leading-5 text-[#64748B]">{detail}</p>
                       </div>
                     </li>
                   ))}
@@ -667,6 +763,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
             </section>
           </div>
         )}
+          </div>
           </div>
         </div>
       </div>

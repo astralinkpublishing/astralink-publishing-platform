@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, MouseEvent as ReactMouseEvent, TouchEvent as ReactTouchEvent } from 'react';
+import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Eraser, PenTool, Upload, CheckCircle2 } from 'lucide-react';
 
 export const MAX_SIGNATURE_UPLOAD_BYTES = 50 * 1024; // Strict 50 KB limit
@@ -127,27 +127,23 @@ export default function SignaturePadCanvas({
     }
   }
 
-  function onMouseDown(e: ReactMouseEvent<HTMLCanvasElement>) {
+  function onPointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (disabled) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getPoint(e.clientX, e.clientY);
     startDraw(pt.x, pt.y);
   }
-  function onMouseMove(e: ReactMouseEvent<HTMLCanvasElement>) {
+  function onPointerMove(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!drawingRef.current) return;
     const pt = getPoint(e.clientX, e.clientY);
     moveDraw(pt.x, pt.y);
   }
-  function onTouchStart(e: ReactTouchEvent<HTMLCanvasElement>) {
-    if (e.touches.length === 0) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    const pt = getPoint(t.clientX, t.clientY);
-    startDraw(pt.x, pt.y);
-  }
-  function onTouchMove(e: ReactTouchEvent<HTMLCanvasElement>) {
-    if (e.touches.length === 0) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    const pt = getPoint(t.clientX, t.clientY);
-    moveDraw(pt.x, pt.y);
+  function onPointerUp(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    endDraw();
   }
 
   function clearSignature() {
@@ -263,15 +259,19 @@ export default function SignaturePadCanvas({
             ref={canvasRef}
             className="sig-canvas"
             aria-label={label}
-            onMouseDown={onMouseDown}
-            onMouseMove={onMouseMove}
-            onMouseUp={endDraw}
-            onMouseLeave={endDraw}
-            onTouchStart={onTouchStart}
-            onTouchMove={onTouchMove}
-            onTouchEnd={endDraw}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
           />
-          <p className="sig-hint">Draw your signature inside the box above using mouse, stylus, or finger.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="sig-hint">Draw your signature inside the box above using mouse, stylus, or finger.</p>
+            {value && (
+              <span className="verified-tag">
+                <CheckCircle2 size={13} /> Signature ready
+              </span>
+            )}
+          </div>
         </div>
       ) : (
         <div className="sig-upload-wrap">

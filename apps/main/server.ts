@@ -78,6 +78,12 @@ async function startServer() {
     if(privateStorage)app.use(authorFiles(db,auth,target.projectId,privateStorage,staffWorkspace));
     app.use(receiptRouter({db:createPublishingDbAdapter(db),auth,projectId:target.projectId}));
     app.patch(['/api/v1/author-portal/profile', '/api/v1/authors/:authorId/profile'], express.json({limit:'2.5mb'}));
+    app.patch('/api/v1/publishing-requests/:id/legal-draft', express.json({limit:'256kb'}));
+    app.post([
+      '/api/v1/publishing-requests/:id/approve',
+      '/api/v1/publishing-requests/:id/publisher-signature',
+      '/api/v1/publishing-requests/:id/author-signature',
+    ], express.json({limit:'256kb'}));
     app.use('/api/v1', express.json({limit:'64kb'}));
     const acceptance=process.env.ASTRALINK_AUTHOR_ACCEPTANCE==='true'&&Boolean(privateStorage);
     const {ASTRALINK_PDF_LATIN_FONT:latinFontPath,ASTRALINK_PDF_DEVANAGARI_FONT:devanagariFontPath}=process.env;

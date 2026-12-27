@@ -321,6 +321,7 @@ export default function ConnectedPublishingRequestsView({
   const [publisherVisual,setPublisherVisual]=useState(false);
   const [publisherMark,setPublisherMark]=useState('');
   const [signingBusy,setSigningBusy]=useState(false);
+  const [signError,setSignError]=useState('');
 
   // Inline forms
   const [newChangeSummary, setNewChangeSummary] = useState('');
@@ -387,7 +388,7 @@ export default function ConnectedPublishingRequestsView({
     setDraftVersion(active.legalDraft?.version??0);setDraftStatus('saved');setDraftError('');
     setPlanChoice('');setPlanReason('');setPlanConfirm(false);setPlanError('');
     setExecutionMode(active.approvedExecutionMode ?? 'first_party');
-    setPublisherName('');setPublisherConsent(false);setPublisherVisual(false);setPublisherMark('');
+    setPublisherName(publisher.signatoryName?.trim() || '');setPublisherConsent(false);setPublisherVisual(false);setPublisherMark('');setSignError('');
     setRevisionNote('');
   }
 
@@ -685,15 +686,95 @@ export default function ConnectedPublishingRequestsView({
     finally{setDeliveryBusy(false);}
   }
 
+  const savedRasterSignature = /^data:image\/(?:png|jpeg|jpg);base64,/i.test(
+    publisher.adminSignatureDataUrl?.trim() ?? '',
+  )
+    ? publisher.adminSignatureDataUrl.trim()
+    : '';
+
+  function openSignDialog(){
+    setSignError('');
+    backend.setError('');
+    setProfileConflict(false);
+    setPublisherName(publisher.signatoryName?.trim() || defaultActor || '');
+    setPublisherConsent(false);
+    setPublisherVisual(false);
+    setPublisherMark('');
+    setSignOpen(true);
+  }
+
+  async function linkAuthorFromSignDialog(syncNameToExistingProfile = false){
+    if(!active || backend.saving || signingBusy) return;
+    setSigningBusy(true);
+    setSignError('');
+    backend.setError('');
+    try{
+      let current = active;
+      if(current.stage==='request_received'||current.stage==='under_review'){
+        current = await backend.updateReview(current.id,{expectedRevision:current.revision,stage:'consultation'});
+      }
+      current = await backend.prepareStudioAuthor(
+        current.id,
+        current.revision,
+        syncNameToExistingProfile ? {syncNameToExistingProfile:true} : undefined,
+      );
+      setProfileConflict(false);
+      setNotice(
+        syncNameToExistingProfile
+          ? `Author profile synced (${current.authorName}). You can now sign.`
+          : 'Author CRM profile linked. You can now sign.',
+      );
+    }catch(err){
+      const msg = err instanceof Error ? err.message : 'Unable to link author CRM profile.';
+      setSignError(msg);
+      if(msg.includes('Existing author name or email differs')) setProfileConflict(true);
+    }finally{
+      setSigningBusy(false);
+    }
+  }
+
   async function handleSignAndShare(){
-    if(/\[REVIEW:/i.test(legalText)||!active||signingBusy||backend.saving||draftStatus!=='saved'||!publisherConsent||publisherName.trim().length<2||!active.authorId||(publisherVisual&&!publisherMark))return;
-    setSigningBusy(true);backend.setError('');setNotice('');
+    if(!active || signingBusy || backend.saving) return;
+    if(!active.authorId){
+      setSignError('Link this request to the author CRM profile before signing.');
+      return;
+    }
+    if(editableDraft && draftStatus!=='saved'){
+      setSignError('Save the legal draft before signing.');
+      return;
+    }
+    const effectiveLegalText = legalText.trim() || active.approvedLegalText?.trim() || '';
+    if(effectiveLegalText.length < 40){
+      setSignError('Add the full agreement document before signing.');
+      return;
+    }
+    if(/\[REVIEW:/i.test(effectiveLegalText)){
+      setSignError('Replace all [REVIEW: ...] placeholders in the agreement document before signing.');
+      return;
+    }
+    if(publisherName.trim().length < 2){
+      setSignError('Enter the authorized publisher signatory name (at least 2 characters).');
+      return;
+    }
+    if(!publisherConsent){
+      setSignError('Confirm the publisher authorization checkbox before signing.');
+      return;
+    }
+    if(publisherVisual && !publisherMark){
+      setSignError('Draw or upload a signature image, or uncheck the optional signature box.');
+      return;
+    }
+    setSigningBusy(true);setSignError('');backend.setError('');setNotice('');
     try{
       const appearance=publisherVisual?await normalizeSignatureAppearance(publisherMark):null;
-      await backend.approveAgreement(active.id,{expectedRevision:active.revision,sendForSignature:true,executionMode:'first_party',legalText:legalText.trim(),expectedDraftVersion:draftVersion,actorName:defaultActor,
+      await backend.approveAgreement(active.id,{expectedRevision:active.revision,sendForSignature:true,executionMode:'first_party',legalText:effectiveLegalText,expectedDraftVersion:draftVersion,actorName:defaultActor,
         publisherSignature:{typedName:publisherName.trim(),consent:true,consentVersion:'1.0.0',appearance}});
-      setSignOpen(false);setEditing(false);setNotice('Signed and ready for the linked author. Email has not been sent automatically.');
-    }catch{/* backend error displayed */}finally{setSigningBusy(false);}
+      setSignOpen(false);setEditing(false);setSignError('');setNotice('Signed and ready for the linked author. Email has not been sent automatically.');
+    }catch(err){
+      const msg=err instanceof Error?err.message:'Unable to sign agreement.';
+      setSignError(msg);
+      backend.setError(msg);
+    }finally{setSigningBusy(false);}
   }
 
   async function handleApprove(sendForSignature: boolean) {
@@ -736,8 +817,20 @@ export default function ConnectedPublishingRequestsView({
   }
 
   async function handleCountersign(){
-    if(!active||signingBusy||!publisherConsent||publisherName.trim().length<2||(publisherVisual&&!publisherMark))return;
-    setSigningBusy(true);backend.setError('');setNotice('');
+    if(!active||signingBusy)return;
+    if(publisherName.trim().length<2){
+      setSignError('Enter the authorized signatory full name (at least 2 characters).');
+      return;
+    }
+    if(!publisherConsent){
+      setSignError('Confirm the publisher countersignature checkbox before signing.');
+      return;
+    }
+    if(publisherVisual&&!publisherMark){
+      setSignError('Draw or upload a signature image, or uncheck the optional signature box.');
+      return;
+    }
+    setSigningBusy(true);setSignError('');backend.setError('');setNotice('');
     try{
       const appearance=publisherVisual?await normalizeSignatureAppearance(publisherMark):null;
       await fetchConnectedJson(apiBaseUrl?.trim().replace(/\/+$/,'')||null,getBearerToken??(async()=>null),'Agreement signing',
@@ -746,8 +839,12 @@ export default function ConnectedPublishingRequestsView({
             approvedCanonicalSha256:active.approvedCanonicalSha256,typedName:publisherName.trim(),consent:publisherConsent,consentVersion:'1.0.0',appearance}),
         });
       setNotice('Both electronic signatures and the private PDF archive are recorded.');backend.refresh();
-      setPublisherConsent(false);setPublisherName('');setPublisherVisual(false);setPublisherMark('');
-    }catch(err){backend.setError(err instanceof Error?err.message:'Unable to countersign.');}
+      setPublisherConsent(false);setPublisherName(publisher.signatoryName?.trim() || '');setPublisherVisual(false);setPublisherMark('');setSignError('');
+    }catch(err){
+      const msg=err instanceof Error?err.message:'Unable to countersign.';
+      setSignError(msg);
+      backend.setError(msg);
+    }
     finally{setSigningBusy(false);}
   }
 
@@ -996,6 +1093,30 @@ export default function ConnectedPublishingRequestsView({
       !active.agreementExecuted &&
       (profileConflict || backend.error.includes('Existing author name or email differs')),
   );
+  const hasReviewMarker = /\[REVIEW:/i.test(legalText);
+  const hasLicencePlaceholder = /\[REVIEW:\s*Confirm licence scope\]/i.test(legalText);
+  const signBlockReason = !active || !editableDraft
+    ? ''
+    : draftStatus === 'saving'
+      ? 'Saving draft…'
+      : draftStatus === 'unsaved'
+        ? 'Save your draft changes before signing.'
+        : draftStatus === 'error'
+          ? 'Draft failed to save. Click Retry save before signing.'
+          : hasReviewMarker
+            ? 'Replace the [REVIEW: ...] placeholder in the agreement document above before signing.'
+            : (Boolean(fixedTerms) && !particulars.trim()) || legalText.trim().length < 100
+              ? 'Add the agreement particulars (at least 100 characters) before signing.'
+              : !allowedTransitions.includes('awaiting_signature')
+                ? 'Complete consultation or agreement revision before sending for signature.'
+                : '';
+  const signModalDisabledReason = !publisherName.trim() || publisherName.trim().length < 2
+    ? 'Enter the authorized signatory name.'
+    : !publisherConsent
+      ? 'Confirm the authorization checkbox above.'
+      : publisherVisual && !publisherMark
+        ? 'Draw or upload your signature, or uncheck the optional signature box.'
+        : '';
   const termsForPreview=active?.agreementTerms;
   const originalPlan=active?.selectedPlanSnapshot;
   const previewChanges=termsForPreview && originalPlan ? [
@@ -1440,20 +1561,51 @@ export default function ConnectedPublishingRequestsView({
                               draftStatus !== 'saved' ||
                               (Boolean(fixedTerms) && !particulars.trim()) ||
                               legalText.trim().length < 100 ||
-                              /\[REVIEW:/i.test(legalText) ||
+                              hasReviewMarker ||
                               !allowedTransitions.includes('awaiting_signature')
                             }
-                            onClick={() => {
-                              setPublisherName('');
-                              setPublisherConsent(false);
-                              setPublisherVisual(false);
-                              setPublisherMark('');
-                              setSignOpen(true);
-                            }}
+                            onClick={openSignDialog}
                           >
                             Sign &amp; Send
                           </Button>
                         </div>
+                        {signBlockReason && !backend.saving && (
+                          <div
+                            role="status"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6C5AE] bg-[#FDF5EF] px-3 py-2 text-xs text-[#7C3A16]"
+                          >
+                            <span>{signBlockReason}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {draftStatus === 'unsaved' && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => void saveDraft()}
+                                >
+                                  Save draft now
+                                </Button>
+                              )}
+                              {hasLicencePlaceholder && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setLegalText((prev) =>
+                                      prev.replace(
+                                        /\[REVIEW:\s*Confirm licence scope\]/i,
+                                        'Non-exclusive, worldwide print and digital (eBook) rights as per Annexure A & Annexure B; Author retains 100% copyright.',
+                                      ),
+                                    );
+                                    setDraftStatus('unsaved');
+                                    setDraftError('');
+                                  }}
+                                >
+                                  Apply standard licence scope
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1484,11 +1636,7 @@ export default function ConnectedPublishingRequestsView({
                       <Button
                         size="sm"
                         variant="primary"
-                        onClick={() => {
-                          setPublisherName('');
-                          setPublisherConsent(false);
-                          setSignOpen(true);
-                        }}
+                        onClick={openSignDialog}
                       >
                         Sign &amp; Send
                       </Button>
@@ -1596,12 +1744,30 @@ export default function ConnectedPublishingRequestsView({
                                 Add optional drawn or uploaded signature appearance
                               </label>
                               {publisherVisual && (
-                                <SignaturePadCanvas
-                                  value={publisherMark}
-                                  onChange={setPublisherMark}
-                                  disabled={signingBusy}
-                                  label="Publisher signature appearance"
-                                />
+                                <div className="space-y-2">
+                                  <SignaturePadCanvas
+                                    value={publisherMark}
+                                    onChange={(v) => {
+                                      setPublisherMark(v);
+                                      setSignError('');
+                                    }}
+                                    disabled={signingBusy}
+                                    label="Publisher signature appearance"
+                                  />
+                                  {savedRasterSignature && publisherMark !== savedRasterSignature && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={signingBusy}
+                                      onClick={() => {
+                                        setPublisherMark(savedRasterSignature);
+                                        setSignError('');
+                                      }}
+                                    >
+                                      Use saved publisher signature
+                                    </Button>
+                                  )}
+                                </div>
                               )}
                               <label className="flex gap-2 text-sm items-start">
                                 <input
@@ -1614,9 +1780,18 @@ export default function ConnectedPublishingRequestsView({
                                 this exact approved agreement electronically using my authenticated account
                                 and typed name.
                               </label>
+                              {signError && (
+                                <p
+                                  role="alert"
+                                  className="rounded-md border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3 py-2 text-xs text-[var(--ds-danger-text)] break-words"
+                                >
+                                  {signError}
+                                </p>
+                              )}
                               <Button
                                 size="sm"
                                 variant="primary"
+                                loading={signingBusy}
                                 disabled={
                                   signingBusy ||
                                   backend.saving ||
@@ -2529,17 +2704,51 @@ export default function ConnectedPublishingRequestsView({
         </Section>
       )}
 
-      {active&&<Dialog open={signOpen} onOpenChange={open=>{if(!signingBusy)setSignOpen(open);}} title="Sign agreement" maxWidth="sm">
+      {active&&<Dialog open={signOpen} onOpenChange={open=>{if(!signingBusy){setSignOpen(open);if(!open)setSignError('');}}} title="Sign agreement" maxWidth="sm">
         <div className="space-y-3 min-w-0">
           <p className="text-sm break-words">{active.authorName} · {active.bookTitle}</p>
-          {!active.authorId?<p role="alert" className="text-sm">Link this request to the author's CRM profile before signing. Your draft is saved.</p>:<>
+          {!active.authorId?<div className="space-y-3">
+            <p role="alert" className="text-sm">Link this request to the author&apos;s CRM profile before signing. Your draft is saved.</p>
+            {(signError || backend.error) && (
+              <p role="alert" className="rounded-md border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3 py-2 text-xs text-[var(--ds-danger-text)] break-words">
+                {signError || backend.error}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="sm" loading={signingBusy || backend.saving} onClick={()=>void linkAuthorFromSignDialog(false)}>
+                Link author CRM profile
+              </Button>
+              {hasProfileConflict && (
+                <Button variant="secondary" size="sm" disabled={signingBusy || backend.saving} onClick={()=>void linkAuthorFromSignDialog(true)}>
+                  Sync to existing CRM profile &amp; link
+                </Button>
+              )}
+            </div>
+          </div>:<>
             <p className="text-sm">Sign the saved document and commercial terms. The linked author can then review and sign it.</p>
-            <Input label="Publisher signatory name" value={publisherName} onChange={e=>setPublisherName(e.target.value)} maxLength={120} disabled={signingBusy}/>
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={publisherConsent} onChange={e=>setPublisherConsent(e.target.checked)} disabled={signingBusy}/>I am authorized to sign for Astralink Publishing and electronically sign this exact agreement for the author to review and accept.</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={publisherVisual} onChange={e=>{setPublisherVisual(e.target.checked);setPublisherMark('');}} disabled={signingBusy}/>Add drawn or uploaded signature (optional)</label>
-            {publisherVisual&&<SignaturePadCanvas value={publisherMark} onChange={setPublisherMark} disabled={signingBusy} label="Publisher signature appearance"/>}
+            <Input label="Publisher signatory name" value={publisherName} onChange={e=>{setPublisherName(e.target.value);setSignError('');}} maxLength={120} disabled={signingBusy}/>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={publisherConsent} onChange={e=>{setPublisherConsent(e.target.checked);setSignError('');}} disabled={signingBusy}/>I am authorized to sign for Astralink Publishing and electronically sign this exact agreement for the author to review and accept.</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={publisherVisual} onChange={e=>{setPublisherVisual(e.target.checked);setPublisherMark('');setSignError('');}} disabled={signingBusy}/>Add drawn or uploaded signature (optional)</label>
+            {publisherVisual&&<div className="space-y-2">
+              <SignaturePadCanvas value={publisherMark} onChange={v=>{setPublisherMark(v);setSignError('');}} disabled={signingBusy} label="Publisher signature appearance"/>
+              {savedRasterSignature && publisherMark !== savedRasterSignature && (
+                <Button variant="secondary" size="sm" disabled={signingBusy} onClick={()=>{setPublisherMark(savedRasterSignature);setSignError('');}}>
+                  Use saved publisher signature
+                </Button>
+              )}
+            </div>}
             <p className="text-xs text-[var(--ds-text-muted)]">Authenticated electronic acceptance, not a certified digital signature. Email is not automatically sent.</p>
-            <Button variant="primary" loading={signingBusy} disabled={!publisherConsent||publisherName.trim().length<2||(publisherVisual&&!publisherMark)} onClick={()=>void handleSignAndShare()}>Sign &amp; make available</Button>
+            {(signError || backend.error) && (
+              <p role="alert" className="rounded-md border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3 py-2 text-xs text-[var(--ds-danger-text)] break-words">
+                {signError || backend.error}
+              </p>
+            )}
+            <div className="space-y-1.5">
+              <Button variant="primary" loading={signingBusy} disabled={signingBusy || backend.saving || Boolean(signModalDisabledReason)} onClick={()=>void handleSignAndShare()}>Sign &amp; make available</Button>
+              {signModalDisabledReason && (
+                <p className="text-xs text-[var(--ds-text-muted)]">{signModalDisabledReason}</p>
+              )}
+            </div>
           </>}
         </div>
       </Dialog>}

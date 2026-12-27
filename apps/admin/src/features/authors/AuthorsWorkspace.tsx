@@ -36,7 +36,6 @@ import type {
 } from './authorProfileModel';
 import { AuthorProfileDialog, NewEnquiryDialog } from './AuthorDialogs';
 import AuthorAccessSearch from './AuthorAccessSearch';
-import AuthorAccountActivationPanel from '../commercial/components/AuthorAccountActivationPanel';
 import AuthorSingleProfile from './AuthorSingleProfile';
 import {
   Button,
@@ -578,16 +577,35 @@ export default function AuthorsWorkspace({
     );
   }
 
-  // A new offline registration may exist in the canonical CRM before a
-  // legacy workspace snapshot is refreshed. Resolve it through the staff API.
-  if (notFound && selected && crmBackend.isConnected && commercial && onCommercialChange) {
+  // A newly registered or online-only author may exist in crm_authors before the legacy workspace
+  // snapshot refreshes. Open the full AuthorSingleProfile so it hydrates live from /api/v1/authors/:id/profile.
+  if (notFound && selected && crmBackend.isConnected) {
+    const stubAuthor: Author = {
+      id: selected,
+      name: selected,
+      title: '',
+      status: 'Demo author',
+    };
     return (
-      <div className="space-y-4">
-        <Button variant="secondary" onClick={() => navigate('')}>All authors</Button>
-        <AuthorAccountActivationPanel key={selected} authorId={selected} authorEmail=""
-          commercial={commercial} onCommercialChange={onCommercialChange}
-          getBearerToken={getBearerToken} previewMode={false} />
-      </div>
+      <AuthorSingleProfile
+        key={selected}
+        author={stubAuthor}
+        allAuthors={sortedAuthors}
+        state={state}
+        agreements={agreements}
+        royalties={royalties}
+        publishedBooksCount={publishedCountByAuthor.get(selected) ?? 0}
+        previewMode={false}
+        commercial={commercial}
+        onCommercialChange={onCommercialChange}
+        onChange={onChange}
+        onBindAuthorPortalEmail={onBindAuthorPortalEmail}
+        onOpenRoyalties={onOpenRoyalties}
+        getBearerToken={getBearerToken}
+        defaultActor={defaultActor}
+        onBack={() => navigate('')}
+        onSwitchAuthor={(id) => navigate(id)}
+      />
     );
   }
 

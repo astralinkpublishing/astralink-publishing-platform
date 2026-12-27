@@ -76,8 +76,6 @@ export default function AuthorAccountActivationPanel({
   getBearerToken,
 }: AuthorAccountActivationPanelProps) {
   const [firebaseUidInput, setFirebaseUidInput] = useState('');
-  const [customerIdInput, setCustomerIdInput] = useState('');
-  const [projectIdInput, setProjectIdInput] = useState('');
   const [paymentRefInput, setPaymentRefInput] = useState('');
   const [inviteEmailInput, setInviteEmailInput] = useState<string | null>(null);
   const [inviteExpiryHours, setInviteExpiryHours] = useState('72');
@@ -127,7 +125,7 @@ export default function AuthorAccountActivationPanel({
     const handleRevokeInvite = async () => {
       if (!latestInvite || latestInvite.status !== 'pending') return;
       if (actionReason.trim().length < 3) {
-        setError('Enter a reason (at least 3 characters) to revoke the invitation.');
+        setError('Enter a reason (at least 3 characters) to cancel the invitation.');
         return;
       }
       setError('');
@@ -135,27 +133,13 @@ export default function AuthorAccountActivationPanel({
       setActionReason('');
     };
 
-    const handleLinkCustomer = async () => {
-      if (!customerIdInput.trim()) {
-        setError('Enter a customer account ID to verify.');
-        return;
-      }
-      setError('');
-      await backend.linkVerifiedCustomer({
-        customerAccountId: customerIdInput.trim(),
-        expectedRevision: account ? currentRevision : undefined,
-      });
-      setCustomerIdInput('');
-    };
-
     const handleActivate = async () => {
       setError('');
       await backend.activateWorkspace({
         expectedRevision: currentRevision,
-        authorizedProjectId: projectIdInput.trim() || undefined,
         paymentReference: paymentRefInput.trim() || undefined,
         paymentArrangementNote: actionReason.trim() || undefined,
-        reason: actionReason.trim() || 'Authorized workspace activation',
+        reason: actionReason.trim() || 'Authorized portal access activation',
       });
       setActionReason('');
     };
@@ -194,302 +178,300 @@ export default function AuthorAccountActivationPanel({
       setError('');
       await backend.reactivateWorkspace({
         expectedRevision: currentRevision,
-        authorizedProjectId: projectIdInput.trim() || undefined,
         paymentReference: paymentRefInput.trim() || undefined,
         reason: actionReason.trim(),
       });
       setActionReason('');
     };
 
+    const formatPaymentStatus = (raw?: string | null): string => {
+      switch (raw) {
+        case 'verified':
+        case 'settled':
+        case 'paid':
+          return 'Settled';
+        case 'zero_due_test_settled':
+          return 'Test settlement verified';
+        case 'partially_paid':
+          return 'Partially paid';
+        case 'offline_approved':
+          return 'Offline arrangement approved';
+        case 'pending':
+        case undefined:
+        case null:
+          return 'Pending';
+        default:
+          return raw.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+      }
+    };
+
+    const formatAuditAction = (action: string): string => {
+      const map: Record<string, string> = {
+        'author_invitation.issued': 'Portal invitation sent',
+        'author_invitation.accepted': 'Portal invitation accepted by author',
+        'author_invitation.revoked': 'Portal invitation cancelled',
+        'author_account.activated': 'Author Portal access activated',
+        'author_account.suspended': 'Author Portal access paused',
+        'author_account.revoked': 'Author Portal access revoked',
+        'author_account.reactivated': 'Author Portal access restored',
+        'author_profile.unlocked_on_agreement_execution': 'Profile unlocked after agreement execution',
+        'author_profile.updated_by_author': 'Profile updated by author',
+        'author_profile.updated_by_admin': 'Profile updated by Admin',
+        'author_profile.bank_verified': 'Bank details verified by Admin',
+        'author_profile.bank_verification_invalidated': 'Bank verification cleared',
+        'author_profile.our_authors_enabled': 'Published to Main Website · Our Authors',
+        'author_profile.our_authors_disabled': 'Hidden from Main Website · Our Authors',
+      };
+      return (
+        map[action] ??
+        action
+          .replace(/^[^.]+\./, '')
+          .replace(/_/g, ' ')
+          .replace(/^\w/, (c) => c.toUpperCase())
+      );
+    };
+
     return (
       <div className="space-y-4">
-        <Section
-          title="Author account & access"
-          action={
-            <div className="flex items-center gap-2">
-              <Status tone={statusTone(state)} label={backendStatusLabel(state)} />
-              <Button
-                size="sm"
-                variant="ghost"
-                leadingIcon={<RefreshCw className="size-3.5" />}
-                onClick={() => void backend.refresh()}
-                disabled={backend.loading || backend.submitting}
-              >
-                Refresh
-              </Button>
-            </div>
-          }
-        >
-          {displayError && (
-            <p className="mb-3 rounded-[var(--radius-control)] border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3 py-2 text-[12px] text-[var(--ds-danger-text)]">
-              {displayError}
-            </p>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] font-semibold text-[var(--ds-text)]">
+              Portal Sign-in &amp; Access Status
+            </span>
+            <Status tone={statusTone(state)} label={backendStatusLabel(state)} />
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            leadingIcon={<RefreshCw className="size-3.5" />}
+            onClick={() => void backend.refresh()}
+            disabled={backend.loading || backend.submitting}
+          >
+            Refresh
+          </Button>
+        </div>
 
-          {!overview || overview.authorId !== authorId ? (
-            <p className="text-[13px] text-[var(--ds-text-muted)]">{backend.loading ? 'Loading account…' : 'Account details unavailable. Refresh to try again.'}</p>
-          ) : (
-            <div className="space-y-4">
-              <p className="break-words text-sm">{overview.authorName} · {overview.authorEmail} · {overview.authorId}</p>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ds-text-muted)]">
-                    Verified UID
-                  </p>
-                  <p className="mt-1 truncate font-mono text-[12px] font-medium text-[var(--ds-text)]">
-                    {account?.firebaseUid ?? 'Unlinked'}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
-                    {hasVerifiedProof
-                      ? `Proof: ${account?.identityProofMethod.replace('_', ' ')}`
-                      : 'Holder proof required'}
-                  </p>
-                </div>
+        {displayError && (
+          <p className="rounded-[var(--radius-control)] border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3 py-2 text-[12px] text-[var(--ds-danger-text)]">
+            {displayError}
+          </p>
+        )}
 
-                <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ds-text-muted)]">
-                    Bookstore customer
-                  </p>
-                  <p className="mt-1 text-[13px] font-medium text-[var(--ds-text)]">
-                    {account?.bookstoreCustomerEligible ||
-                    overview?.identityMapping?.bookstoreCustomerEligible
-                      ? 'Verified & independent'
-                      : 'Not linked'}
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--ds-text-muted)]">
-                    {account?.medusaCustomerId ?? overview?.identityMapping?.customerAccountId ?? '—'}
-                  </p>
-                </div>
-
-                <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ds-text-muted)]">
-                    Payment prerequisite
-                  </p>
-                  <p className="mt-1 text-[13px] font-medium text-[var(--ds-text)]">
-                    {account?.paymentPrerequisiteMode === 'online_verified_required'
-                      ? 'Payment verification required'
-                      : account ? 'Flexible installments' : 'Awaiting account link'}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
-                    Status: {account?.paymentStatus ?? 'pending'}
-                  </p>
-                </div>
-
-                <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ds-text-muted)]">
-                    Profile consistency
-                  </p>
-                  <p className="mt-1 text-[13px] font-medium text-[var(--ds-text)]">
-                    {overview?.consistency.consistent ? 'Details match' : 'Needs review'}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
-                    {[
-                      overview?.consistency.hasCrmAuthor ? 'CRM' : null,
-                      overview?.consistency.hasLegacyAuthor ? 'Legacy' : null,
-                      overview?.consistency.hasApprovedProjection ? 'Portal' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || 'No records'}
-                  </p>
-                </div>
+        {!overview || overview.authorId !== authorId ? (
+          <p className="text-[13px] text-[var(--ds-text-muted)]">
+            {backend.loading
+              ? 'Loading portal access details…'
+              : 'No separate portal sign-in link found for this author yet.'}
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
+                <p className="text-[11px] font-medium text-[var(--ds-text-muted)]">
+                  Portal Sign-in
+                </p>
+                <p className="mt-1 text-[13px] font-semibold text-[var(--ds-text)]">
+                  {hasVerifiedProof ? 'Connected' : 'Not linked yet'}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-[var(--ds-text-muted)]">
+                  {overview.authorEmail || 'Email not linked'}
+                </p>
               </div>
 
-              {/* Secure Invitation Issuance (No manual staff UID entry!) */}
-              {!hasVerifiedProof && (
-                <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px] font-semibold text-[var(--ds-text)]">
-                      Secure author invitation
-                    </p>
-                    {latestInvite && (
-                      <Status
-                        tone={latestInvite.status === 'pending' ? 'info' : 'neutral'}
-                        label={latestInvite.status}
-                      />
-                    )}
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <Input
-                        label="Invited email"
-                        value={invitationEmail}
-                        onChange={(e) => setInviteEmailInput(e.target.value)}
-                        placeholder="author@example.com"
-                      />
-                    </div>
+              <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
+                <p className="text-[11px] font-medium text-[var(--ds-text-muted)]">
+                  Payment Status
+                </p>
+                <p className="mt-1 text-[13px] font-semibold text-[var(--ds-text)]">
+                  {formatPaymentStatus(account?.paymentStatus)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
+                  {account?.paymentPrerequisiteMode === 'online_verified_required'
+                    ? 'Online verification'
+                    : account
+                      ? 'Flexible schedule'
+                      : 'Awaiting account link'}
+                </p>
+              </div>
+
+              <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3">
+                <p className="text-[11px] font-medium text-[var(--ds-text-muted)]">
+                  Record Sync
+                </p>
+                <p className="mt-1 text-[13px] font-semibold text-[var(--ds-text)]">
+                  {overview?.consistency.consistent ? 'Synced' : 'Needs review'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
+                  Admin &amp; Author Portal
+                </p>
+              </div>
+            </div>
+
+            {!hasVerifiedProof && (
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-semibold text-[var(--ds-text)]">
+                    Send Author Portal Invitation
+                  </p>
+                  {latestInvite && (
+                    <Status
+                      tone={latestInvite.status === 'pending' ? 'info' : 'neutral'}
+                      label={latestInvite.status === 'pending' ? 'Invite sent' : latestInvite.status}
+                    />
+                  )}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
                     <Input
-                      label="Expires (hours)"
-                      type="number"
-                      min={1}
-                      max={336}
-                      value={inviteExpiryHours}
-                      onChange={(e) => setInviteExpiryHours(e.target.value)}
+                      label="Author email"
+                      value={invitationEmail}
+                      onChange={(e) => setInviteEmailInput(e.target.value)}
+                      placeholder="author@example.com"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      leadingIcon={<KeyRound className="size-3.5" />}
-                      onClick={() => void handleIssueInvite()}
-                      disabled={backend.submitting || backend.loading}
-                    >
-                      Issue invitation
-                    </Button>
-                    {latestInvite?.status === 'pending' && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void handleRevokeInvite()}
-                        disabled={backend.submitting || backend.loading}
-                      >
-                        Revoke invitation
-                      </Button>
-                    )}
-                  </div>
-
-                  {backend.lastIssuedInvite && latestInvite?.status === 'pending' && latestInvite.id === backend.lastIssuedInvite.invitationId && (
-                    <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3 text-[12px]">
-                      <p className="font-medium text-[var(--ds-text)]">
-                        Share these details privately. The author enters them in My Account → Link an author invitation.
-                      </p>
-                      <p className="mt-1 font-mono text-[11px] text-[var(--ds-text-muted)]">
-                        ID: {backend.lastIssuedInvite.invitationId}
-                      </p>
-                      <p className="mt-0.5 break-all font-mono text-[11px] text-[var(--ds-text)]">
-                        Code: {backend.lastIssuedInvite.token}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
-                        Expires: {backend.lastIssuedInvite.expiresAt}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Verified Customer Account Linking (Independent capability) */}
-              <div className="grid gap-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 sm:grid-cols-3">
-                <div className="sm:col-span-2">
                   <Input
-                    label="Link verified customer account"
-                    value={customerIdInput}
-                    onChange={(e) => setCustomerIdInput(e.target.value)}
-                    placeholder="cus_01..."
+                    label="Valid for (hours)"
+                    type="number"
+                    min={1}
+                    max={336}
+                    value={inviteExpiryHours}
+                    onChange={(e) => setInviteExpiryHours(e.target.value)}
                   />
                 </div>
-                <div className="flex items-end">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    variant="secondary"
-                    leadingIcon={<Link2 className="size-3.5" />}
-                    onClick={() => void handleLinkCustomer()}
+                    variant="primary"
+                    leadingIcon={<KeyRound className="size-3.5" />}
+                    onClick={() => void handleIssueInvite()}
                     disabled={backend.submitting || backend.loading}
-                    className="w-full"
                   >
-                    Verify & link
+                    Generate invite code
                   </Button>
-                </div>
-              </div>
-
-              {/* Workspace Activation & Lifecycle Controls */}
-              <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
-                <p className="text-[13px] font-semibold text-[var(--ds-text)]">
-                  Workspace lifecycle
-                </p>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Input
-                    label="Authorized project ID"
-                    value={projectIdInput}
-                    onChange={(e) => setProjectIdInput(e.target.value)}
-                    placeholder="Leave blank to use the linked book project"
-                  />
-                  <Input
-                    label="Payment reference"
-                    value={paymentRefInput}
-                    onChange={(e) => setPaymentRefInput(e.target.value)}
-                    placeholder="Gateway ref (online)"
-                  />
-                  <Input
-                    label="Action reason"
-                    value={actionReason}
-                    onChange={(e) => setActionReason(e.target.value)}
-                    placeholder="For offline activation, describe the approved payment arrangement"
-                  />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {hasVerifiedProof && state === 'account_linked' && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      leadingIcon={<ShieldCheck className="size-3.5" />}
-                      onClick={() => void handleActivate()}
-                      disabled={backend.submitting || backend.loading}
-                    >
-                      Activate Author
-                    </Button>
-                  )}
-                  {state === 'author_workspace_active' && (
+                  {latestInvite?.status === 'pending' && (
                     <Button
                       size="sm"
                       variant="secondary"
-                      leadingIcon={<ShieldAlert className="size-3.5" />}
-                      onClick={() => void handleSuspend()}
+                      onClick={() => void handleRevokeInvite()}
                       disabled={backend.submitting || backend.loading}
                     >
-                      Suspend workspace
-                    </Button>
-                  )}
-                  {(state === 'author_workspace_active' ||
-                    state === 'suspended' ||
-                    state === 'account_linked') && (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      leadingIcon={<UserX className="size-3.5" />}
-                      onClick={() => void handleRevoke()}
-                      disabled={backend.submitting || backend.loading}
-                    >
-                      Revoke workspace
-                    </Button>
-                  )}
-                  {(state === 'suspended' || state === 'revoked') && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      leadingIcon={<RotateCcw className="size-3.5" />}
-                      onClick={() => void handleReactivate()}
-                      disabled={backend.submitting || backend.loading}
-                    >
-                      Reactivate workspace
+                      Cancel invite
                     </Button>
                   )}
                 </div>
+
+                {backend.lastIssuedInvite && latestInvite?.status === 'pending' && latestInvite.id === backend.lastIssuedInvite.invitationId && (
+                  <div className="rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface-muted)] p-3 text-[12px]">
+                    <p className="font-medium text-[var(--ds-text)]">
+                      Share privately with the author (My Account → Link an author invitation):
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--ds-text-muted)]">
+                      ID: {backend.lastIssuedInvite.invitationId}
+                    </p>
+                    <p className="mt-0.5 break-all font-mono text-[11px] text-[var(--ds-text)]">
+                      Code: {backend.lastIssuedInvite.token}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-3 rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
+              <p className="text-[13px] font-semibold text-[var(--ds-text)]">
+                Access Controls
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Reason / note (required for pause, revoke, or manual activation)"
+                  value={actionReason}
+                  onChange={(e) => setActionReason(e.target.value)}
+                  placeholder="e.g. Offline payment confirmed or author requested pause"
+                />
+                <Input
+                  label="Payment reference (optional)"
+                  value={paymentRefInput}
+                  onChange={(e) => setPaymentRefInput(e.target.value)}
+                  placeholder="UTR / receipt number if applicable"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {hasVerifiedProof && state === 'account_linked' && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leadingIcon={<ShieldCheck className="size-3.5" />}
+                    onClick={() => void handleActivate()}
+                    disabled={backend.submitting || backend.loading}
+                  >
+                    Activate Portal Access
+                  </Button>
+                )}
+                {state === 'author_workspace_active' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leadingIcon={<ShieldAlert className="size-3.5" />}
+                    onClick={() => void handleSuspend()}
+                    disabled={backend.submitting || backend.loading}
+                  >
+                    Pause Access
+                  </Button>
+                )}
+                {(state === 'author_workspace_active' ||
+                  state === 'suspended' ||
+                  state === 'account_linked') && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    leadingIcon={<UserX className="size-3.5" />}
+                    onClick={() => void handleRevoke()}
+                    disabled={backend.submitting || backend.loading}
+                  >
+                    Revoke Access
+                  </Button>
+                )}
+                {(state === 'suspended' || state === 'revoked') && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leadingIcon={<RotateCcw className="size-3.5" />}
+                    onClick={() => void handleReactivate()}
+                    disabled={backend.submitting || backend.loading}
+                  >
+                    Restore Access
+                  </Button>
+                )}
               </div>
             </div>
-          )}
-        </Section>
 
-        {backend.auditEvents.length > 0 && (
-          <Section title="Identity audit trail">
-            <ul className="divide-y divide-[var(--ds-border)] text-[12px]">
-              {backend.auditEvents.slice(0, 12).map((ev) => (
-                <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <div>
-                    <span className="font-medium text-[var(--ds-text)]">{ev.action}</span>
-                    {typeof ev.metadata?.reason === 'string' && ev.metadata.reason && (
-                      <span className="ml-2 text-[var(--ds-text-muted)]">
-                        — {ev.metadata.reason}
+            {backend.auditEvents.length > 0 && (
+              <details className="rounded-[var(--radius-control)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] px-3.5 py-2.5">
+                <summary className="cursor-pointer text-[12px] font-medium text-[var(--ds-slate)]">
+                  Recent activity ({backend.auditEvents.length})
+                </summary>
+                <ul className="mt-2 divide-y divide-[var(--ds-border-subtle)] text-[12px]">
+                  {backend.auditEvents.slice(0, 10).map((ev) => (
+                    <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <div>
+                        <span className="font-medium text-[var(--ds-text)]">
+                          {formatAuditAction(ev.action)}
+                        </span>
+                        {typeof ev.metadata?.reason === 'string' && ev.metadata.reason && (
+                          <span className="ml-2 text-[var(--ds-text-muted)]">
+                            — {ev.metadata.reason}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ds-text-muted)]">
+                        {ev.occurredAt.slice(0, 16).replace('T', ' ')}
                       </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-[11px] text-[var(--ds-text-muted)]">
-                    {ev.occurredAt.slice(0, 16).replace('T', ' ')}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Section>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         )}
       </div>
     );

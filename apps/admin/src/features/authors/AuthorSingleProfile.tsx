@@ -1789,15 +1789,50 @@ export default function AuthorSingleProfile({
       </Disclosure>
 
       {!previewMode && commercial && onCommercialChange && (
-        <AuthorAccountActivationPanel
-          key={author.id}
-          authorId={author.id}
-          authorEmail={author.portalEmail ?? ''}
-          commercial={commercial}
-          onCommercialChange={onCommercialChange}
-          getBearerToken={getBearerToken}
-          previewMode={false}
-        />
+        <Disclosure
+          open={recoveryOpen}
+          onOpenChange={setRecoveryOpen}
+          className="rounded-[var(--radius-panel)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
+        >
+          <DisclosureTrigger>
+            <button
+              type="button"
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius-panel)] px-6 py-3.5 text-left transition-colors hover:bg-[var(--ds-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-navy)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <ShieldAlert className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
+                <div>
+                  <div className="text-[13px] font-semibold text-[var(--ds-slate)]">
+                    Portal Access &amp; Account Controls
+                  </div>
+                  <div className="text-[11px] text-[var(--ds-text-muted)]">
+                    Send portal invite, activate, pause, or review sign-in access
+                  </div>
+                </div>
+              </div>
+              <ChevronDown
+                className={cn(
+                  'size-4 text-[var(--ds-text-muted)] transition-transform duration-200',
+                  recoveryOpen && 'rotate-180',
+                )}
+                aria-hidden="true"
+              />
+            </button>
+          </DisclosureTrigger>
+          <DisclosureContent>
+            <div className="border-t border-[var(--ds-border-subtle)] p-5">
+              <AuthorAccountActivationPanel
+                key={author.id}
+                authorId={author.id}
+                authorEmail={author.portalEmail ?? ''}
+                commercial={commercial}
+                onCommercialChange={onCommercialChange}
+                getBearerToken={getBearerToken}
+                previewMode={false}
+              />
+            </div>
+          </DisclosureContent>
+        </Disclosure>
       )}
 
       {/* Exceptional Account Recovery & Security (Preview Mode) */}

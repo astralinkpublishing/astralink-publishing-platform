@@ -20,26 +20,21 @@ vi.mock('../../src/hooks/usePublishingPlans', () => ({
 }));
 
 describe('Publish With Us minimalist experience', () => {
-  it('renders the ultra-clean page with 4-icon online progress bar, open callback form, WhatsApp card, and 4 FAQs without auto-selecting Nova', () => {
+  it('renders Our Plans-aligned typography, Start Online / Free Consultation pill toggle, 4-step journey starting with Author Account, and 4 FAQs', () => {
     const html = renderToStaticMarkup(
       React.createElement(PublishWithUsPage, { onNavigate: vi.fn() }),
     );
     expect(html).toContain('Let’s bring your book to life.');
+    expect(html).toContain('font-semibold text-[#0A2A66]');
+    expect(html).toContain('bg-[#E2EAF5]');
+    expect(html).toContain('Start Online');
+    expect(html).toContain('Free Consultation');
     expect(html).toContain('100% copyright yours');
-    expect(html).toContain('Choose Plan');
-    expect(html).toContain('Author Account');
-    expect(html).toContain('Sign Agreement');
-    expect(html).toContain('Publish &amp; Track');
     expect(html).toMatch(/1\.\s*Author Account[\s\S]*2\.\s*Choose Plan[\s\S]*3\.\s*Sign Agreement[\s\S]*4\.\s*Publish &amp; Track/);
     expect(html).toContain('Start Publishing Online');
     expect(html).toContain('Already started?');
     expect(html).toContain('Continue');
-    // Callback form is open directly without requiring an extra click
     expect(html).toContain('Book a free callback');
-    expect(html).toContain('Preferred language');
-    expect(html).toContain('Request a Callback');
-    // Dedicated editorial WhatsApp card
-    expect(html).toContain('Prefer WhatsApp?');
     expect(html).toContain('Chat on WhatsApp');
     // 4 compact FAQs
     expect(html).toContain('How much does publishing cost?');

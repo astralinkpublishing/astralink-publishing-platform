@@ -40,15 +40,15 @@ const SIMPLE_MANUSCRIPT_STAGES = [
 ] as const;
 
 const inputClass =
-  'min-h-12 w-full rounded-xl border border-[#DDD8CE] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#141824] transition-colors placeholder:text-[#7D8694] focus:border-[#14213D] focus:outline-none focus:ring-2 focus:ring-[#14213D]/12';
+  'min-h-12 w-full rounded-xl border border-[#E2E6EC] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#0A2A66] transition-colors placeholder:text-[#53647C]/65 focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15';
 const inputErrorClass =
-  'min-h-12 w-full rounded-xl border border-[#B42318] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#141824] transition-colors placeholder:text-[#7D8694] focus:border-[#B42318] focus:outline-none focus:ring-2 focus:ring-[#B42318]/20';
+  'min-h-12 w-full rounded-xl border border-[#B42318] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#0A2A66] transition-colors placeholder:text-[#53647C]/65 focus:border-[#B42318] focus:outline-none focus:ring-2 focus:ring-[#B42318]/20';
 
 const pillClass = (active: boolean) =>
-  `inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213D] ${
+  `inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] ${
     active
-      ? 'border-[#14213D] bg-[#14213D] text-white'
-      : 'border-[#DDD8CE] bg-[#FAF9F5] text-[#334155] hover:border-[#14213D]/45 hover:bg-white'
+      ? 'border-[#0A2A66] bg-[#0A2A66] text-white'
+      : 'border-[#E2EAF5] bg-[#F5F8FC] text-[#53647C] hover:border-[#0A2A66]/40 hover:bg-white hover:text-[#0A2A66]'
   }`;
 
 export interface FreeEnquiryFlowProps {
@@ -286,10 +286,10 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
   if (submittedRefId) {
     return (
       <div
-        className={`${embedded ? '' : 'mx-auto max-w-[680px] '}rounded-2xl border border-[#E4DFD6] bg-white p-6 sm:p-8 shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]`}
+        className={`${embedded ? '' : 'mx-auto max-w-[680px] '}rounded-2xl border border-[#E2E6EC] bg-white p-6 sm:p-8 shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]`}
       >
         <div className="flex items-start gap-3.5">
-          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#14213D]" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#0A2A66]" aria-hidden="true" />
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#AD5528]">
               Callback Requested
@@ -297,44 +297,44 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
             <h2
               ref={confirmationHeadingRef}
               tabIndex={-1}
-              className="mt-1 font-serif text-2xl sm:text-[30px] font-medium leading-tight text-[#141824] focus:outline-none"
+              className="mt-1 font-serif text-xl sm:text-2xl font-semibold leading-tight text-[#0A2A66] focus:outline-none"
             >
               Your consultation is booked
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5B6472]">
-              Thank you, <strong className="text-[#141824]">{fullName.trim()}</strong>. Our
+            <p className="mt-2 text-sm leading-relaxed text-[#53647C]">
+              Thank you, <strong className="text-[#0A2A66]">{fullName.trim()}</strong>. Our
               editorial team will reach you on{' '}
-              <span className="font-numeric tabular-nums text-[#141824]">{phone.trim()}</span>{' '}
+              <span className="font-numeric tabular-nums text-[#0A2A66]">{phone.trim()}</span>{' '}
               during your preferred slot.
             </p>
           </div>
         </div>
 
-        <dl className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl border border-[#E4DFD6] bg-[#FAF9F5] p-4 text-sm">
+        <dl className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl border border-[#E2E6EC] bg-[#F5F8FC] p-4 text-sm">
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5B6472]">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#53647C]">
               Reference ID
             </dt>
-            <dd className="mt-1 font-numeric tabular-nums font-semibold text-[#14213D]">
+            <dd className="mt-1 font-numeric tabular-nums font-semibold text-[#0A2A66]">
               {submittedRefId}
             </dd>
           </div>
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5B6472]">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#53647C]">
               Preferred Slot
             </dt>
-            <dd className="mt-1 font-medium text-[#141824]">{submittedSlot}</dd>
+            <dd className="mt-1 font-medium text-[#0A2A66]">{submittedSlot}</dd>
           </div>
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5B6472]">
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#53647C]">
               Language
             </dt>
-            <dd className="mt-1 font-medium text-[#141824]">{preferredLanguage}</dd>
+            <dd className="mt-1 font-medium text-[#0A2A66]">{preferredLanguage}</dd>
           </div>
         </dl>
 
         {partialDeliveryNotice && (
-          <p className="mt-4 rounded-xl border border-[#E4DFD6] bg-[#FAF9F5] p-3.5 text-xs text-[#5B6472]">
+          <p className="mt-4 rounded-xl border border-[#E2E6EC] bg-[#F5F8FC] p-3.5 text-xs text-[#53647C]">
             {partialDeliveryNotice}
           </p>
         )}
@@ -346,7 +346,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
             )}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#14213D] hover:bg-[#1E3159] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A2A66] hover:bg-[#1B2D4A] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
           >
             <AstralIcon name="whatsapp" size={18} />
             <span>Continue on WhatsApp</span>
@@ -355,7 +355,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
           <button
             type="button"
             onClick={() => onSwitchToPurchase(activePlan?.id)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#DDD8CE] bg-white hover:border-[#14213D]/40 px-4 py-2.5 text-sm font-semibold text-[#14213D] transition-colors cursor-pointer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E2E6EC] bg-white hover:border-[#0A2A66]/40 px-4 py-2.5 text-sm font-semibold text-[#0A2A66] transition-colors cursor-pointer"
           >
             <span>Explore publishing plans</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -364,7 +364,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
           <button
             type="button"
             onClick={resetForAnotherBooking}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium text-[#5B6472] hover:text-[#141824] cursor-pointer"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium text-[#53647C] hover:text-[#0A2A66] cursor-pointer"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>Book another slot</span>
@@ -380,7 +380,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="mb-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-1 text-sm font-medium text-[#5B6472] transition-colors hover:text-[#14213D] cursor-pointer"
+          className="mb-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-1 text-sm font-medium text-[#53647C] transition-colors hover:text-[#0A2A66] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to publishing options</span>
@@ -390,22 +390,22 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className={`rounded-2xl border border-[#E4DFD6] bg-white ${embedded ? 'p-5 sm:p-7' : 'p-6 sm:p-9'} shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]`}
+        className={`rounded-2xl border border-[#E2E6EC] bg-white ${embedded ? 'p-5 sm:p-7' : 'p-6 sm:p-9'} shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]`}
       >
-        <header className="border-b border-[#EFEAE1] pb-5">
+        <header className="border-b border-[#E2E6EC] pb-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#AD5528]">
             {embedded ? 'Free Callback · No Account Required' : 'Free Consultation · No Account Required'}
           </p>
           {embedded ? (
-            <h2 className="mt-1.5 font-serif text-[24px] sm:text-[28px] font-medium leading-[1.18] tracking-[-0.02em] text-[#141824]">
+            <h2 className="mt-1.5 font-serif text-xl sm:text-2xl font-semibold leading-[1.18] tracking-[-0.015em] text-[#0A2A66]">
               Book a free callback
             </h2>
           ) : (
-            <h1 className="mt-2 font-serif text-[28px] sm:text-[34px] font-medium leading-[1.15] tracking-[-0.02em] text-[#141824]">
+            <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-semibold leading-[1.15] tracking-[-0.02em] text-[#0A2A66]">
               Book your consultation call
             </h1>
           )}
-          <p className="mt-1.5 text-sm leading-relaxed text-[#5B6472]">
+          <p className="mt-1.5 text-sm leading-relaxed text-[#53647C]">
             {embedded
               ? 'Pick a convenient time slot — no account required.'
               : 'Share your contact details and preferred time slot. Our Jaipur editorial desk will call you on time.'}
@@ -426,7 +426,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
           {/* Name & Mobile */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="consult-full-name" className="mb-1.5 block text-sm font-medium text-[#141824]">
+              <label htmlFor="consult-full-name" className="mb-1.5 block text-sm font-medium text-[#0A2A66]">
                 Full name <span className="text-[#AD5528]" aria-hidden="true">*</span>
               </label>
               <input
@@ -453,7 +453,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
             </div>
 
             <div>
-              <label htmlFor="consult-phone" className="mb-1.5 block text-sm font-medium text-[#141824]">
+              <label htmlFor="consult-phone" className="mb-1.5 block text-sm font-medium text-[#0A2A66]">
                 Mobile / WhatsApp number <span className="text-[#AD5528]" aria-hidden="true">*</span>
               </label>
               <input
@@ -483,7 +483,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
 
           {/* Preferred Language */}
           <fieldset>
-            <legend className="mb-2 block text-sm font-medium text-[#141824]">
+            <legend className="mb-2 block text-sm font-medium text-[#0A2A66]">
               Preferred language <span className="text-[#AD5528]" aria-hidden="true">*</span>
             </legend>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -509,7 +509,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
 
           {/* Preferred Call Time Slot */}
           <fieldset className="space-y-3">
-            <legend className="flex items-center gap-1.5 text-sm font-medium text-[#141824]">
+            <legend className="flex items-center gap-1.5 text-sm font-medium text-[#0A2A66]">
               <Clock className="h-4 w-4 text-[#AD5528]" aria-hidden="true" />
               <span>
                 Preferred call time slot (IST){' '}
@@ -518,7 +518,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
             </legend>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-[#5B6472]">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-[#53647C]">
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 Day:
               </span>
@@ -533,8 +533,8 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
                   }}
                   className={`inline-flex min-h-11 items-center rounded-full border px-4 text-xs font-medium transition-colors cursor-pointer ${
                     preferredCallDay === day
-                      ? 'border-[#14213D] bg-[#14213D]/10 text-[#14213D] font-semibold'
-                      : 'border-[#DDD8CE] bg-white text-[#5B6472] hover:border-[#14213D]/40'
+                      ? 'border-[#0A2A66] bg-[#E2EAF5] text-[#0A2A66] font-semibold'
+                      : 'border-[#E2E6EC] bg-white text-[#53647C] hover:border-[#0A2A66]/40 hover:text-[#0A2A66]'
                   }`}
                 >
                   {day}
@@ -564,13 +564,13 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
           </fieldset>
 
           {/* Progressive Optional Details */}
-          <div className="border-t border-[#EFEAE1] pt-4">
+          <div className="border-t border-[#E2E6EC] pt-4">
             <button
               type="button"
               aria-expanded={showOptionalDetails}
               aria-controls="consult-optional-details"
               onClick={() => setShowOptionalDetails((prev) => !prev)}
-              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[#14213D] transition-colors hover:text-[#AD5528] cursor-pointer"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[#0A2A66] transition-colors hover:text-[#AD5528] cursor-pointer"
             >
               <span>
                 {showOptionalDetails
@@ -590,8 +590,8 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
               <div id="consult-optional-details" className="mt-4 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="consult-email" className="mb-1.5 block text-sm font-medium text-[#141824]">
-                      Email address <span className="font-normal text-[#6B7280]">(optional)</span>
+                    <label htmlFor="consult-email" className="mb-1.5 block text-sm font-medium text-[#0A2A66]">
+                      Email address <span className="font-normal text-[#53647C]">(optional)</span>
                     </label>
                     <input
                       id="consult-email"
@@ -613,8 +613,8 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="consult-plan" className="mb-1.5 block text-sm font-medium text-[#141824]">
-                      Plan interest <span className="font-normal text-[#6B7280]">(optional)</span>
+                    <label htmlFor="consult-plan" className="mb-1.5 block text-sm font-medium text-[#0A2A66]">
+                      Plan interest <span className="font-normal text-[#53647C]">(optional)</span>
                     </label>
                     <select
                       id="consult-plan"
@@ -633,8 +633,8 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
                 </div>
 
                 <fieldset>
-                  <legend className="mb-2 block text-sm font-medium text-[#141824]">
-                    Manuscript stage <span className="font-normal text-[#6B7280]">(optional)</span>
+                  <legend className="mb-2 block text-sm font-medium text-[#0A2A66]">
+                    Manuscript stage <span className="font-normal text-[#53647C]">(optional)</span>
                   </legend>
                   <div className="flex flex-wrap gap-2">
                     {SIMPLE_MANUSCRIPT_STAGES.map((stage) => (
@@ -654,9 +654,9 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
                 </fieldset>
 
                 <div>
-                  <label htmlFor="consult-message" className="mb-1.5 block text-sm font-medium text-[#141824]">
+                  <label htmlFor="consult-message" className="mb-1.5 block text-sm font-medium text-[#0A2A66]">
                     Short question or book title{' '}
-                    <span className="font-normal text-[#6B7280]">(optional)</span>
+                    <span className="font-normal text-[#53647C]">(optional)</span>
                   </label>
                   <textarea
                     id="consult-message"
@@ -673,18 +673,18 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
         </div>
 
         {/* Primary Action + WhatsApp alternative */}
-        <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-[#EFEAE1] pt-5">
+        <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-[#E2E6EC] pt-5">
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#14213D] hover:bg-[#1E3159] px-7 py-3 text-sm font-semibold text-white transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#0A2A66] hover:bg-[#1B2D4A] px-7 py-3 text-sm font-semibold text-white transition-colors duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
             <span>{submitting ? 'Booking callback…' : 'Request a Callback'}</span>
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
 
           {!embedded && (
-            <p className="text-center sm:text-right text-xs text-[#5B6472]">
+            <p className="text-center sm:text-right text-xs text-[#53647C]">
               Prefer messaging?{' '}
               <a
                 href={`${WHATSAPP_URL}?text=${encodeURIComponent(
@@ -692,7 +692,7 @@ export const FreeEnquiryFlow: React.FC<FreeEnquiryFlowProps> = ({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#14213D] underline underline-offset-4 hover:text-[#AD5528]"
+                className="inline-flex items-center gap-1 font-semibold text-[#0A2A66] underline underline-offset-4 hover:text-[#AD5528]"
               >
                 Chat on WhatsApp
               </a>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -44,6 +44,12 @@ interface PublishWithUsPageProps {
 }
 
 type PublishView = 'landing' | 'buy';
+type LandingTab = 'online' | 'consult';
+
+const LANDING_TABS: readonly { id: LandingTab; label: string }[] = [
+  { id: 'online', label: 'Start Online' },
+  { id: 'consult', label: 'Free Consultation' },
+];
 
 const ONLINE_JOURNEY_STEPS = [
   { step: '1', label: 'Author Account', icon: UserCheck },
@@ -85,6 +91,23 @@ function resolveInitialView(
   return 'landing';
 }
 
+function resolveInitialLandingTab(
+  initialMode: PublishJourneyMode | undefined,
+  initialPlanId: string | undefined,
+): LandingTab {
+  if (typeof window !== 'undefined') {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('mode') === 'enquire') return 'consult';
+    if (query.get('plan') && query.get('plan') !== 'unsure' && query.get('mode') !== 'buy') {
+      return 'consult';
+    }
+  }
+  if (initialMode !== 'buy' && initialPlanId && initialPlanId !== 'unsure') {
+    return 'consult';
+  }
+  return 'online';
+}
+
 export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   initialPlanId,
   initialMode = 'enquire',
@@ -92,6 +115,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
 }) => {
   const { user, authReady, openAuthModal } = useAuth();
   const { plans } = usePublishingPlans();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const resolveSelectedPlanForMode = (
     rawPlanId: string | undefined,
@@ -120,6 +144,9 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   const [view, setView] = useState<PublishView>(() =>
     resolveInitialView(initialMode, initialPlanId),
   );
+  const [landingTab, setLandingTab] = useState<LandingTab>(() =>
+    resolveInitialLandingTab(initialMode, initialPlanId),
+  );
   const [selectedPlanId, setSelectedPlanId] = useState<string>(() =>
     resolveSelectedPlanForMode(
       initialPlanId,
@@ -130,6 +157,9 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   useEffect(() => {
     const nextView = resolveInitialView(initialMode, initialPlanId);
     setView(nextView);
+    if (nextView === 'landing') {
+      setLandingTab(resolveInitialLandingTab(initialMode, initialPlanId));
+    }
     if (initialPlanId) {
       setSelectedPlanId(
         resolveSelectedPlanForMode(initialPlanId, nextView === 'buy' ? 'buy' : 'enquire'),
@@ -168,10 +198,9 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
 
   const handleOpenCallback = () => {
     setView('landing');
+    setLandingTab('consult');
     if (typeof window !== 'undefined') {
-      window.requestAnimationFrame(() => {
-        document.getElementById('publish-callback-section')?.scrollIntoView({ behavior: 'smooth' });
-      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -237,14 +266,14 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
         : plans.find((row) => row.id === requestedPlan);
 
     return (
-      <div className="min-h-screen bg-[#FAF9F5] text-[#141824] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
+      <div className="min-h-screen bg-[#F5F8FC] text-[#0A2A66] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
         <div className="mx-auto max-w-[820px]">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#AD5528]">
+              <p className="text-xs font-medium text-[#53647C]">
                 Online Publishing Journey
               </p>
-              <h1 className="mt-1 font-serif text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#141824]">
+              <h1 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#0A2A66]">
                 {plan
                   ? plan.priceNumeric === 0
                     ? `${plan.name} · ${plan.price}`
@@ -256,12 +285,12 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
               <button
                 type="button"
                 onClick={handleOpenCallback}
-                className="min-h-11 font-medium text-[#5B6472] transition-colors hover:text-[#14213D] cursor-pointer"
+                className="min-h-11 font-medium text-[#53647C] transition-colors hover:text-[#0A2A66] cursor-pointer"
               >
                 Book a callback instead
               </button>
               <a
-                className="inline-flex min-h-11 items-center font-semibold text-[#14213D] underline underline-offset-4 hover:text-[#AD5528]"
+                className="inline-flex min-h-11 items-center font-semibold text-[#0A2A66] underline underline-offset-4 hover:text-[#AD5528]"
                 href="/plans"
               >
                 Change plan
@@ -272,12 +301,12 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
           {plan ? (
             <CanonicalPublishingRequestFlow target={direct} initialPlanId={plan.id} />
           ) : (
-            <div className="rounded-2xl border border-[#E4DFD6] bg-white p-8 text-center">
-              <p className="text-sm text-[#5B6472]">
+            <div className="rounded-2xl border border-[#E2E6EC] bg-white p-8 text-center">
+              <p className="text-sm text-[#53647C]">
                 Select a publishing package to start your online request.
               </p>
               <a
-                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-[#14213D] px-5 text-sm font-semibold text-white hover:bg-[#1E3159]"
+                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-[#0A2A66] px-5 text-sm font-semibold text-white hover:bg-[#1B2D4A]"
                 href="/plans"
               >
                 Compare plans
@@ -291,7 +320,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
 
   if (view === 'buy') {
     return (
-      <div className="min-h-screen bg-[#FAF9F5] text-[#141824] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
+      <div className="min-h-screen bg-[#F5F8FC] text-[#0A2A66] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
         <div className="mx-auto max-w-[820px]">
           {!authReady || mountedStart ? (
             <AstralinkLoader label="Checking your account" />
@@ -311,101 +340,163 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F5] text-[#141824] px-4 pb-20 pt-[84px] sm:px-6 lg:px-8 min-[900px]:pt-[96px]">
-      <div className="mx-auto max-w-[980px]">
-        {/* Compact Editorial Header */}
-        <header className="max-w-[600px]">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#AD5528]">
-            Publish with Astralink
-          </p>
-          <h1 className="mt-1.5 font-serif text-[32px] sm:text-[42px] font-medium leading-[1.1] tracking-[-0.025em] text-[#141824]">
+    <div className="min-h-screen bg-white text-[#0A2A66]">
+      {/* Hero & Pill Toggle aligned with Our Plans */}
+      <section className="bg-[#F5F8FC] pt-28 pb-7 sm:pt-32 sm:pb-8 text-center">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+          <h1 className="font-serif text-[36px] sm:text-[48px] lg:text-[52px] font-semibold text-[#0A2A66] tracking-[-0.025em] leading-[1.12]">
             Let’s bring your book to life.
           </h1>
-          <p className="mt-2.5 text-[15px] leading-relaxed text-[#5B6472]">
+          <p className="mt-3 mx-auto max-w-xl text-[15px] sm:text-base leading-relaxed text-[#53647C]">
             100% copyright yours · Zero payment before agreement approval.
           </p>
-        </header>
+        </div>
+      </section>
 
-        {/* Section 1: Online Publishing Fast-Track Strip */}
-        <section
-          aria-label="Online publishing journey"
-          className="mt-7 rounded-2xl border border-[#14213D]/15 bg-white p-5 sm:p-6 shadow-[0_14px_40px_-30px_rgba(20,24,36,0.16)]"
+      <div className="bg-[#F5F8FC] px-4 pb-8 flex justify-center">
+        <div
+          role="group"
+          aria-label="Publishing path"
+          className="inline-flex items-center rounded-full bg-[#E2EAF5] p-1 gap-1"
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#14213D]">
-            Online Publishing Journey
-          </p>
-
-          {/* Desktop 4-icon horizontal stepper */}
-          <ol className="relative mt-5 hidden sm:grid sm:grid-cols-4 gap-3">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-[12.5%] right-[12.5%] top-5 h-px bg-[#E4DFD6]"
-            />
-            {ONLINE_JOURNEY_STEPS.map(({ step, label, icon: Icon }) => (
-              <li key={step} className="relative flex flex-col items-center text-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DDD8CE] bg-[#FAF9F5] text-[#14213D]">
-                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
-                </span>
-                <span className="mt-2.5 text-[13px] font-medium text-[#141824]">
-                  {step}. {label}
-                </span>
-              </li>
-            ))}
-          </ol>
-
-          {/* Mobile compact 2x2 chips */}
-          <ol className="mt-3.5 grid grid-cols-2 gap-2.5 sm:hidden">
-            {ONLINE_JOURNEY_STEPS.map(({ step, label, icon: Icon }) => (
-              <li
-                key={step}
-                className="flex items-center gap-2 rounded-xl border border-[#EFEAE1] bg-[#FAF9F5] px-3 py-2.5"
-              >
-                <Icon
-                  className="h-4 w-4 shrink-0 text-[#14213D]"
-                  strokeWidth={1.85}
-                  aria-hidden="true"
-                />
-                <span className="text-[12.5px] font-medium leading-tight text-[#141824]">
-                  {step}. {label}
-                </span>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-[#EFEAE1] pt-5">
+          {LANDING_TABS.map((tab, index) => (
             <button
+              key={tab.id}
+              ref={(node) => {
+                tabRefs.current[index] = node;
+              }}
               type="button"
-              onClick={handleStartOnlineJourney}
-              className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#14213D] hover:bg-[#1E3159] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213D]"
+              aria-pressed={landingTab === tab.id}
+              onClick={() => setLandingTab(tab.id)}
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+                setLandingTab(LANDING_TABS[next].id);
+                tabRefs.current[next]?.focus();
+              }}
+              className={`min-h-11 min-w-[144px] px-5 sm:px-7 rounded-full text-sm transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer ${
+                landingTab === tab.id
+                  ? 'bg-white text-[#0A2A66] font-semibold shadow-sm'
+                  : 'text-[#53647C] hover:text-[#0A2A66] font-medium'
+              }`}
             >
-              <span>Start Publishing Online</span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {tab.label}
             </button>
+          ))}
+        </div>
+      </div>
 
-            <div className="flex items-center justify-center sm:justify-end gap-1.5 text-sm">
-              <span className="text-[#5B6472]">Already started?</span>
+      {/* Focused Active Process */}
+      <div className="mx-auto max-w-[980px] px-4 sm:px-6 lg:px-8 pt-8 pb-20">
+        {landingTab === 'online' ? (
+          <div>
+            <section
+              aria-labelledby="online-journey-heading"
+              className="mx-auto max-w-[820px] rounded-2xl border border-[#E2E6EC] bg-white p-6 sm:p-8 shadow-sm"
+            >
+              <header className="text-center">
+                <p className="text-xs font-medium text-[#53647C]">
+                  Online Publishing Journey
+                </p>
+                <h2
+                  id="online-journey-heading"
+                  className="mt-1 font-serif text-xl sm:text-2xl font-semibold text-[#0A2A66] tracking-[-0.015em] leading-[1.18]"
+                >
+                  Four clear steps from account to launch
+                </h2>
+              </header>
+
+              {/* Desktop 4-icon horizontal stepper */}
+              <ol className="relative mt-7 hidden sm:grid sm:grid-cols-4 gap-3">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-[12.5%] right-[12.5%] top-5 h-px bg-[#E2EAF5]"
+                />
+                {ONLINE_JOURNEY_STEPS.map(({ step, label, icon: Icon }) => (
+                  <li key={step} className="relative flex flex-col items-center text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2EAF5] bg-[#F5F8FC] text-[#0A2A66]">
+                      <Icon className="h-[18px] w-[18px]" strokeWidth={1.85} aria-hidden="true" />
+                    </span>
+                    <span className="mt-2.5 text-[13px] font-semibold text-[#0A2A66]">
+                      {step}. {label}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+
+              {/* Mobile compact 2x2 chips */}
+              <ol className="mt-5 grid grid-cols-2 gap-2.5 sm:hidden">
+                {ONLINE_JOURNEY_STEPS.map(({ step, label, icon: Icon }) => (
+                  <li
+                    key={step}
+                    className="flex items-center gap-2 rounded-xl border border-[#E2EAF5] bg-[#F5F8FC] px-3 py-2.5"
+                  >
+                    <Icon
+                      className="h-4 w-4 shrink-0 text-[#0A2A66]"
+                      strokeWidth={1.85}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[12.5px] font-semibold leading-tight text-[#0A2A66]">
+                      {step}. {label}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-[#E2E6EC] pt-5">
+                <button
+                  type="button"
+                  onClick={handleStartOnlineJourney}
+                  className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#0A2A66] hover:bg-[#1B2D4A] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66]"
+                >
+                  <span>Start Publishing Online</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+
+                <div className="flex items-center justify-center sm:justify-end gap-1.5 text-sm">
+                  <span className="text-[#53647C]">Already started?</span>
+                  <button
+                    type="button"
+                    onClick={handleContinueApplication}
+                    className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#0A2A66] transition-colors hover:text-[#AD5528] cursor-pointer"
+                  >
+                    <span>Continue</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <p className="mt-5 text-center text-sm text-[#53647C]">
+              Have questions first?{' '}
               <button
                 type="button"
-                onClick={handleContinueApplication}
-                className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#14213D] transition-colors hover:text-[#AD5528] cursor-pointer"
+                onClick={() => setLandingTab('consult')}
+                className="min-h-11 font-semibold text-[#0A2A66] underline underline-offset-4 transition-colors hover:text-[#AD5528] cursor-pointer"
               >
-                <span>Continue</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
+                Book a free callback
+              </button>{' '}
+              or{' '}
+              <a
+                href={`${WHATSAPP_URL}?text=${encodeURIComponent(
+                  'Hello Astralink Publishing! I would like to ask about publishing my book.',
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#0A2A66] underline underline-offset-4 transition-colors hover:text-[#14532D]"
+              >
+                Chat on WhatsApp
+              </a>
+              .
+            </p>
           </div>
-        </section>
-
-        {/* Section 2: Direct Open Callback Form + Dedicated WhatsApp Card */}
-        <section id="publish-callback-section" className="mt-9" aria-labelledby="need-guidance-heading">
-          <h2
-            id="need-guidance-heading"
-            className="mb-4 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#5B6472]"
+        ) : (
+          <section
+            id="publish-callback-section"
+            aria-label="Free consultation and WhatsApp"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
           >
-            Need guidance first?
-          </h2>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 min-w-0">
               <FreeEnquiryFlow
                 embedded
@@ -416,15 +507,15 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
               />
             </div>
 
-            <aside className="lg:col-span-4 rounded-2xl border border-[#E4DFD6] bg-white p-6 space-y-4">
+            <aside className="lg:col-span-4 rounded-2xl border border-[#E2E6EC] bg-white p-6 space-y-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#14532D]">
+                <p className="text-xs font-medium text-[#14532D]">
                   Instant Chat
                 </p>
-                <h2 className="mt-1.5 font-serif text-[22px] font-medium leading-snug text-[#141824]">
+                <h2 className="mt-1 font-serif text-xl font-semibold leading-snug text-[#0A2A66]">
                   Prefer WhatsApp?
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-[#5B6472]">
+                <p className="mt-2 text-sm leading-relaxed text-[#53647C]">
                   Message our Jaipur publishing desk directly for quick answers on plans, formats,
                   or timelines.
                 </p>
@@ -442,33 +533,36 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
                 <span>Chat on WhatsApp</span>
               </a>
 
-              <div className="space-y-1 border-t border-[#EFEAE1] pt-3.5 text-xs text-[#5B6472]">
-                <p className="font-medium text-[#334155]">Mon–Sat · 10 AM – 7 PM IST</p>
+              <div className="space-y-1 border-t border-[#E2E6EC] pt-3.5 text-xs text-[#53647C]">
+                <p className="font-medium text-[#0A2A66]">Mon–Sat · 10 AM – 7 PM IST</p>
                 <p className="font-numeric tabular-nums">+91 73750 70711 · Jaipur Editorial Desk</p>
               </div>
             </aside>
-          </div>
-        </section>
+          </section>
+        )}
 
-        {/* Section 3: 4 Compact FAQs */}
-        <section className="mt-12 border-t border-[#E4DFD6] pt-8" aria-labelledby="publish-faq-heading">
+        {/* 4 Compact FAQs aligned with Our Plans */}
+        <section
+          className="mx-auto mt-14 max-w-[820px] border-t border-[#E2E6EC] pt-10"
+          aria-labelledby="publish-faq-heading"
+        >
           <h2
             id="publish-faq-heading"
-            className="font-serif text-2xl font-medium text-[#141824]"
+            className="text-center font-serif text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#0A2A66]"
           >
             Common questions
           </h2>
-          <div className="mt-4 divide-y divide-[#E4DFD6] rounded-2xl border border-[#E4DFD6] bg-white overflow-hidden">
+          <div className="mt-5 divide-y divide-[#E2E6EC] rounded-2xl border border-[#E2E6EC] bg-white overflow-hidden">
             {PUBLISH_FAQS.map((item) => (
               <details key={item.question} className="group">
-                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 sm:px-6 text-[15px] font-medium text-[#141824] marker:hidden">
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 sm:px-6 text-[15px] font-medium text-[#0A2A66] marker:hidden">
                   <span>{item.question}</span>
                   <ChevronDown
-                    className="h-4 w-4 shrink-0 text-[#5B6472] transition-transform duration-150 group-open:rotate-180"
+                    className="h-4 w-4 shrink-0 text-[#53647C] transition-transform duration-150 group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <p className="px-5 pb-4 sm:px-6 text-sm leading-relaxed text-[#5B6472]">
+                <p className="px-5 pb-4 sm:px-6 text-sm leading-relaxed text-[#53647C]">
                   {item.answer}
                 </p>
               </details>

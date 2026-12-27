@@ -38,6 +38,14 @@ export function PlanPackageIcon({ planId, size = 42, className = '', tone = 'lig
     case 'infinity':
       symbol = <path d="M40 40C19 4 -4 33 13 53C33 77 50 11 66 25C91 48 60 77 40 40Z" fill="none" stroke={navy} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />;
       break;
+    case 'sandbox-zero':
+    case 'internal_test_v1':
+      symbol = <>
+        <circle cx="40" cy="40" r="24" stroke={navy} strokeWidth="1.9" strokeDasharray="5 4" fill="none" />
+        <path d="M40 16L45 35L64 40L45 45L40 64L35 45L16 40L35 35Z" fill={navy} />
+        <circle cx="40" cy="40" r="5" fill={copper} />
+      </>;
+      break;
     default:
       symbol = <circle cx="40" cy="40" r="20" stroke={navy} strokeWidth="2" fill="none" />;
   }

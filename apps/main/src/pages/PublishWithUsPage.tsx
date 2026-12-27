@@ -6,6 +6,7 @@ import { CanonicalPublishingRequestFlow, hostedIntake } from '../components/publ
 import { canonicalRequestTarget } from '../features/agreements/stagingConfig';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN_ID,
   type PageId,
 } from '../data/publishingData';
@@ -107,7 +108,11 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
     setMode('buy');
   };
 
-  const requestedPlan = initialMode === 'buy' && initialPlanId && initialPlanId !== 'unsure' ? initialPlanId : selectedPlanId;
+  const requestedPlan = (
+    initialMode === 'buy' && initialPlanId && initialPlanId !== 'unsure'
+      ? initialPlanId
+      : selectedPlanId
+  ).trim().toLowerCase();
   const direct = hostedIntake && !canonicalRequestTarget && mode === 'buy' ? hostedIntake : null;
   const mountedStart = direct || mode !== 'buy' || typeof window === 'undefined' ? null
     : canonicalRequestTarget ? mountedPublishingStart(canonicalRequestTarget, window.location.origin, requestedPlan)
@@ -115,11 +120,20 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   useEffect(() => { if (authReady && mountedStart) window.location.replace(mountedStart); }, [authReady, mountedStart]);
 
   if(direct){
-    const plan=plans.find(row=>row.id===requestedPlan);
+    const plan =
+      ENABLE_PUBLIC_ZERO_TEST_PLAN && requestedPlan === PUBLIC_ZERO_TEST_PLAN_ID
+        ? PUBLIC_ZERO_TEST_PLAN
+        : plans.find(row=>row.id===requestedPlan);
     return <div className="min-h-screen bg-[#F6F8FB] px-4 pb-16 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
       <div className="mx-auto max-w-[860px]">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold text-[#0A2A66]">{plan ? plan.name+' · '+plan.price+' + GST' : 'Choose a publishing plan'}</h1>
+          <h1 className="text-2xl font-semibold text-[#0A2A66]">
+            {plan
+              ? plan.priceNumeric === 0
+                ? `${plan.name} · ${plan.price}`
+                : `${plan.name} · ${plan.price} + GST`
+              : 'Choose a publishing plan'}
+          </h1>
           <a className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href="/plans">Change plan</a>
         </div>
         {plan ? <CanonicalPublishingRequestFlow target={direct} initialPlanId={plan.id}/> :

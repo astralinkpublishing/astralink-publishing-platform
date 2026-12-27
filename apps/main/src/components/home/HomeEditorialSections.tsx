@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, FlaskConical, X } from 'lucide-react';
 import { AstralIcon, SERVICE_ICON_MAP } from '../icons';
-import { PUBLISHING_SERVICES, type PageId, type PublishingPlan } from '../../data/publishingData';
+import { ENABLE_PUBLIC_ZERO_TEST_PLAN, PUBLIC_ZERO_TEST_PLAN, PUBLISHING_SERVICES, type PageId, type PublishingPlan } from '../../data/publishingData';
 import { PUBLISHING_JOURNEY_STAGES } from '../../data/publishingJourney';
 import { PlanCategoryTabs } from '../plans/PlanCategoryTabs';
 import { PlanPackageIcon } from '../plans/PlanPackageIcon';
@@ -770,6 +770,35 @@ export function HomePlans({ catalogue, onNavigate, onSelectPlan }: HomePlansProp
           ))}
         </div>
         {!plans.length && <p className="mt-4 text-center text-sm text-astral-slate">No plans are currently listed for this format.</p>}
+        {ENABLE_PUBLIC_ZERO_TEST_PLAN && (
+          <div className="mx-auto mt-6 flex max-w-[1040px] flex-col gap-3.5 rounded-2xl border border-[#DCE5F2] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6C5AE] bg-[#FDF5EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4B1E]">
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                  {PUBLIC_ZERO_TEST_PLAN.badgeText}
+                </span>
+                <span className="font-sans text-base font-semibold text-[#0A2A66]">
+                  {PUBLIC_ZERO_TEST_PLAN.name}
+                </span>
+                <span className="text-base font-bold tabular-nums text-[#0A2A66]">
+                  {PUBLIC_ZERO_TEST_PLAN.price}
+                </span>
+              </div>
+              <p className="text-xs text-[#53647C]">
+                {PUBLIC_ZERO_TEST_PLAN.features.join(' · ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectPlan(PUBLIC_ZERO_TEST_PLAN.id, 'buy')}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A2A66] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#133575] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+            >
+              <span>{PUBLIC_ZERO_TEST_PLAN.ctaLabel}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <div className="mt-7 text-center"><button type="button" className={link} onClick={() => onNavigate('plans')}>Compare all plans and estimate royalties <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></button></div>
       </div>
     </section>

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { User } from 'firebase/auth';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accountDocumentReadState } from '../../src/components/common/AccountDocumentRow';
-import { PublishingJourney } from '../../src/components/account/PublishingJourney';
+import { buildProjectJourneyCards, PublishingJourney } from '../../src/components/account/PublishingJourney';
 import { PUBLISHING_PLANS } from '../../src/data/publishingData';
 import { createInitialSafeDraft } from '../../src/lib/publishOnboarding';
 import type { AccountOrderSummary } from '../../src/services/zohoPaymentsClient';
@@ -59,5 +59,28 @@ describe('account document read feedback', () => {
   it('preserves invoice errors and allows a confirmed empty state', () => {
     expect(accountDocumentReadState('all', false, true, 'ready').invoiceUnavailable).toBe(true);
     expect(accountDocumentReadState('all', false, false, 'ready')).toEqual({ loading: false, invoiceUnavailable: false, agreementUnavailable: false });
+  });
+});
+
+describe('sandbox-zero journey alignment', () => {
+  it('resolves sandbox-zero plan metadata and flags it as an internal test record', () => {
+    const cards = buildProjectJourneyCards({
+      plans: PUBLISHING_PLANS,
+      orders: [],
+      requests: [{
+        agreementId: 'PUBREQ-ZERO-1',
+        bookTitle: 'Sandbox Book',
+        planName: 'Testing Plan',
+        planId: 'sandbox-zero',
+        status: 'received',
+      }],
+      intent: null,
+      entitlement: null,
+      workspace: null,
+      balances: {},
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].plan?.id).toBe('sandbox-zero');
+    expect(cards[0].isInternalTestRecord).toBe(true);
   });
 });

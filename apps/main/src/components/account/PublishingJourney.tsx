@@ -4,7 +4,12 @@ import { nextInstallment } from '../../lib/nextInstallment';
 import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { BookOpen, Check, ChevronDown, CreditCard, FileCheck2, FileText, LayoutDashboard, Package, Wallet } from 'lucide-react';
-import type { PublishingPlan } from '../../data/publishingData';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN_ID,
+  type PublishingPlan,
+} from '../../data/publishingData';
 import { PlanPackageIcon } from '../plans/PlanPackageIcon';
 import { AgreementMilestones } from '../publish/AgreementMilestones';
 import { AuthorProjectWorkspace } from './AuthorProjectWorkspace';
@@ -243,11 +248,15 @@ export function buildProjectJourneyCards(input: {
 
   const entries: ProjectJourneyCardEntry[] = [];
   const pairedProjectIds = new Set<string>();
-  const selected = plans.find((plan) => plan.id === selectedPlanId);
+  const effectivePlans =
+    ENABLE_PUBLIC_ZERO_TEST_PLAN && !plans.some((row) => row.id === PUBLIC_ZERO_TEST_PLAN_ID)
+      ? [...plans, PUBLIC_ZERO_TEST_PLAN]
+      : plans;
+  const selected = effectivePlans.find((plan) => plan.id === selectedPlanId);
   const activeRequests = requests.filter((row) => row.status !== 'closed');
 
   const matchPlan = (planId?: string, planName?: string) =>
-    plans.find(
+    effectivePlans.find(
       (row) =>
         (planId && row.id === planId) ||
         (planName && normalize(row.name) === normalize(planName)),
@@ -309,6 +318,7 @@ export function buildProjectJourneyCards(input: {
     const isInternalTestRecord = Boolean(
       request.isInternalTestRecord ||
         request.planId === 'internal_test_v1' ||
+        request.planId === PUBLIC_ZERO_TEST_PLAN_ID ||
         balance?.isInternalTestRecord ||
         project?.isInternalTestRecord,
     );
@@ -367,6 +377,7 @@ export function buildProjectJourneyCards(input: {
     const isInternalTestRecord = Boolean(
       project.isInternalTestRecord ||
         project.plan?.planId === 'internal_test_v1' ||
+        project.plan?.planId === PUBLIC_ZERO_TEST_PLAN_ID ||
         balance?.isInternalTestRecord,
     );
 

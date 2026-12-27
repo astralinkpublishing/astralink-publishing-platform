@@ -292,3 +292,77 @@ it.each(['disabled','publisher_first','author_first'])('verified intake, author 
     expect((await api(base+'approve',{})).status).toBe(404);
   }finally{server.close();}
 });
+
+it('public ₹0 Testing Plan (sandbox-zero) loads from canonical plans and submits into agreement status', async () => {
+  if (!ENABLE_PUBLIC_ZERO_TEST_PLAN) return;
+  const docs = new Map<string, unknown>();
+  const snap = (path: string) => ({ exists: docs.has(path), data: () => docs.get(path) });
+  const native = {
+    collection: (collection: string) => {
+      const filters = new Map<string, string>();
+      const query = {
+        where: (key: string, _op: string, value: string) => { filters.set(key, value); return query; },
+        orderBy: () => query,
+        limit: () => query,
+        get: async () => ({
+          docs: [...docs]
+            .filter(([path, data]) => path.startsWith(collection + '/') && [...filters].every(([key, value]) => (data as Record<string, unknown>)[key] === value))
+            .map(([path]) => snap(path)),
+        }),
+      };
+      return query;
+    },
+    doc: (path: string) => ({ path, get: async () => snap(path) }),
+    runTransaction: async (fn: Function) => fn({
+      get: async (ref: { path: string }) => snap(ref.path),
+      create: (ref: { path: string }, value: unknown) => docs.set(ref.path, value),
+      set: (ref: { path: string }, value: unknown, options?: { merge: boolean }) =>
+        docs.set(ref.path, options?.merge ? Object.assign({}, docs.get(ref.path), value) : value),
+    }),
+  };
+  const project = 'demo-sandbox-zero';
+  const auth = {
+    verifyIdToken: async () => ({
+      uid: 'writer-zero',
+      email: 'zero@example.test',
+      email_verified: true,
+      aud: project,
+      iss: 'https://securetoken.google.com/' + project,
+      exp: Math.floor(Date.now() / 1000) + 600,
+    }),
+  };
+  const app = express();
+  app.use(express.json(), authorApi(native as never, auth as never, project));
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('Missing listener');
+    const target = { apiUrl: 'http://127.0.0.1:' + address.port, authorPortalUrl: '/account?accountTab=agreements' };
+    const plans = await loadCanonicalPlans(target, 'verified');
+    const zeroPlan = plans.find((row) => row.planId === 'sandbox-zero');
+    expect(zeroPlan).toMatchObject({ planId: 'sandbox-zero', basePricePaise: 0, isInternalTestPlan: true });
+    const receipt = await submitCanonicalRequest(target, 'verified', {
+      planId: zeroPlan!.planId,
+      planVersion: zeroPlan!.version,
+      authorName: 'Zero Tester',
+      authorPhone: '9999999999',
+      bookTitle: 'Sandbox Book',
+      language: 'English',
+      pageCount: 100,
+      requirements: '',
+    }, 'sandbox-zero-submit');
+    expect(receipt.status).toBe('received');
+    const statuses = await loadCanonicalRequestStatuses(target, 'verified');
+    expect(statuses.requests).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        agreementId: receipt.id,
+        planId: 'sandbox-zero',
+        isInternalTestRecord: true,
+        status: 'received',
+      }),
+    ]));
+  } finally {
+    server.close();
+  }
+});

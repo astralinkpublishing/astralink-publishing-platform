@@ -6,11 +6,58 @@
 @source "../../main/src/components/icons";
 @source "./main.tsx";
 
-/* Author Portal standalone overrides — core portal styles live in src/styles/workspace.css */
-body{background:#F5F8FC;color:#0D1B33}
-.author-site {padding-top:65px; font-family:"Plus Jakarta Sans Variable",sans-serif}
-.author-site-mobile {padding-bottom:calc(66px + env(safe-area-inset-bottom))}
-@media(min-width:900px){.author-site{padding-top:73px}}
-.author-site .ua-portal-frame > .portal-shell-main > header > div {height:auto;min-height:44px}
-.author-site .ua-portal-frame > .portal-shell-main > main {padding-inline:0}
-.author-site .ua-portal-frame > .portal-shell-main > header {z-index:20}
+/* Author Portal standalone overrides — unified crisp sans-serif scale matching Admin Panel.
+   Prevents site-theme.css Playfair Display serif from leaking into Author Studio headings & forms. */
+body {
+  background: #F8F9FB;
+  color: #0F172A;
+}
+
+.portal-shell,
+.portal-shell h1,
+.portal-shell h2,
+.portal-shell h3,
+.portal-shell h4,
+.portal-shell input,
+.portal-shell select,
+.portal-shell textarea,
+.portal-shell button,
+.author-studio-root,
+.author-studio-root h1,
+.author-studio-root h2,
+.author-studio-root h3,
+.author-studio-root h4 {
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Geist Variable', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.author-site {
+  padding-top: 65px;
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', sans-serif;
+}
+
+.author-site-mobile {
+  padding-bottom: calc(66px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 900px) {
+  .author-site {
+    padding-top: 73px;
+  }
+}
+
+/* Dedicated full-height Author Studio mode (signed-in users) */
+.author-studio-root {
+  min-height: 100dvh;
+  background: #F8F9FB;
+  color: #0F172A;
+}
+
+.author-studio-root .ua-portal-frame > .portal-shell-main > header > div {
+  height: auto;
+  min-height: 48px;
+}
+
+.author-studio-root .ua-portal-frame > .portal-shell-main > header {
+  z-index: 20;
+}

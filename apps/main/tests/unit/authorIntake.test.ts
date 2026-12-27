@@ -12,7 +12,7 @@ import {once} from 'node:events';
 import {it,expect,vi} from 'vitest';
 import {downloadSignedAgreementPdf} from '../../src/features/account/authorProjectWorkspaceClient';
 import {authorApi,websitePlans} from '../../server/author-api';
-import {PUBLISHING_PLANS} from '../../src/data/publishingData';
+import {ENABLE_PUBLIC_ZERO_TEST_PLAN,PUBLISHING_PLANS} from '../../src/data/publishingData';
 
 it.each(['disabled','publisher_first','author_first'])('verified intake, author review and private PDF with electronic acceptance %s',async(mode)=>{
   const signing=mode!=='disabled';
@@ -88,7 +88,7 @@ it.each(['disabled','publisher_first','author_first'])('verified intake, author 
     const response=await call('verified');
     expect(response.status).toBe(200);
     const {plans}=await response.json();
-    expect(plans).toHaveLength(PUBLISHING_PLANS.length);
+    expect(plans).toHaveLength(PUBLISHING_PLANS.length + (ENABLE_PUBLIC_ZERO_TEST_PLAN ? 1 : 0));
     const plan=websitePlans().infinity;
     const body={planId:plan.planId,planVersion:plan.version,authorName:'Writer',authorPhone:'9999999999',
       bookTitle:'Example book',language:'Hindi',pageCount:120};

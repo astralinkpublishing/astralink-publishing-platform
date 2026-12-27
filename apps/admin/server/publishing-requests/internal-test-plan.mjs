@@ -2,6 +2,7 @@ import { BackendHttpError, assertAuthorized, hasCapability } from '../foundation
 import { appendAuditEventInTransaction } from '../foundation/transactions.mjs';
 
 export const INTERNAL_TEST_PLAN_ID = 'internal_test_v1';
+export const PUBLIC_ZERO_TEST_PLAN_ID = 'sandbox-zero';
 export const INTERNAL_TEST_PLAN_VERSION = '1.0.0';
 export const INTERNAL_TEST_PLAN_CONFIG_PATH = 'system_config/internal_test_plan';
 
@@ -90,18 +91,32 @@ export function isInternalTestEnvironmentAllowed(env = process.env, runtimeOptio
   return opts.enabled === true || safeEnv.ASTRALINK_INTERNAL_TEST_PLAN_ENABLED === 'true';
 }
 
+export function isPublicZeroTestPlanRequest(doc) {
+  return Boolean(
+    doc &&
+      doc.selectedPlanSnapshot?.planId === PUBLIC_ZERO_TEST_PLAN_ID &&
+      doc.selectedPlanSnapshot?.basePricePaise === 0 &&
+      doc.agreedTotalPaise === 0,
+  );
+}
+
 export function isVerifiedInternalTestRequest(doc) {
   return Boolean(
     doc &&
       doc.isInternalTestRecord === true &&
-      (doc.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID || (
-        doc.source==='online_request' && doc.testEnvironmentOnly===true && doc.excludeFromCommercialReporting===true &&
-        doc.promotion?.test===true && doc.promotion.planId===doc.selectedPlanSnapshot?.planId &&
-        doc.promotion.planVersion===String(doc.selectedPlanSnapshot.version) &&
-        doc.promotion.originalPaise===doc.selectedPlanSnapshot.basePricePaise && doc.promotion.originalPaise>0 &&
-        doc.promotion.discountPaise===doc.promotion.originalPaise && doc.promotion.payablePaise===0 &&
-        doc.agreementTerms?.negotiatedDiscountPaise===doc.promotion.discountPaise
-      )) &&
+      (doc.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID ||
+        doc.selectedPlanSnapshot?.planId === PUBLIC_ZERO_TEST_PLAN_ID ||
+        (doc.source === 'online_request' &&
+          doc.testEnvironmentOnly === true &&
+          doc.excludeFromCommercialReporting === true &&
+          doc.promotion?.test === true &&
+          doc.promotion.planId === doc.selectedPlanSnapshot?.planId &&
+          doc.promotion.planVersion === String(doc.selectedPlanSnapshot.version) &&
+          doc.promotion.originalPaise === doc.selectedPlanSnapshot.basePricePaise &&
+          doc.promotion.originalPaise > 0 &&
+          doc.promotion.discountPaise === doc.promotion.originalPaise &&
+          doc.promotion.payablePaise === 0 &&
+          doc.agreementTerms?.negotiatedDiscountPaise === doc.promotion.discountPaise)) &&
       doc.agreedTotalPaise === 0,
   );
 }
@@ -114,7 +129,8 @@ export function isInternalTestRecord(doc) {
         doc.paymentEnvironment === 'internal_test' ||
         doc.paymentSource === 'internal_zero_due_test' ||
         doc.settlementType === 'zero_due_test' ||
-        doc.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID),
+        doc.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID ||
+        doc.selectedPlanSnapshot?.planId === PUBLIC_ZERO_TEST_PLAN_ID),
   );
 }
 

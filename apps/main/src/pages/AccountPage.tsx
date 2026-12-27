@@ -273,19 +273,24 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
     : '';
   const accountItems: AccountMenuItem[] = [
     { id: 'home', href: '/account', onSelect: () => selectAccountTab('overview') },
+    { id: 'plans', href: '/plans', onSelect: () => navigate('plans') },
+    {
+      id: 'agreement',
+      href: hostedIntake ? agreementInbox : publishingSectionHref(authorPortalHref, 'agreements'),
+      onSelect: hostedIntake ? () => selectAccountTab('agreements') : undefined,
+    },
+    { id: 'books', href: publishingSectionHref(authorPortalHref, 'projects') },
+    { id: 'payments', href: publishingSectionHref(authorPortalHref, 'payments') },
+    {
+      id: 'royalties',
+      href: legacy.rows && !authorStatus.isActivatedAuthor ? '/account' : publishingSectionHref(authorPortalHref, 'royalties'),
+      onSelect: legacy.rows && !authorStatus.isActivatedAuthor ? () => selectAccountTab('overview') : undefined,
+    },
+    { id: 'documents', href: '/account?accountTab=documents', onSelect: () => selectAccountTab('documents') },
+    { id: 'profile', href: '/account?accountTab=profile', onSelect: () => selectAccountTab('profile') },
+    { id: 'support', href: publishingSectionHref(authorPortalHref, 'support') },
   ];
-  accountItems.push({id:'plans',href:'/plans',onSelect:()=>navigate('plans')});
-  if(legacy.rows&&!authorStatus.isActivatedAuthor) accountItems.push({id:'royalties',href:'/account',onSelect:()=>selectAccountTab('overview')});
-  if(hostedIntake&&(!legacy.rows||hasPublishing||authorStatus.isActivatedAuthor)) accountItems.push({id:'agreement',href:agreementInbox,onSelect:()=>selectAccountTab('agreements')});
-  else if(hasPublishing) accountItems.push({id:'agreement',href:publishingSectionHref(authorPortalHref,'agreements')});
-  if(authorStatus.isActivatedAuthor) accountItems.push(
-    {id:'books',href:publishingSectionHref(authorPortalHref,'projects')},
-    {id:'royalties',href:publishingSectionHref(authorPortalHref,'royalties')});
-  if(authorStatus.isActivatedAuthor || executedAgreements.length) accountItems.push({id:'payments',href:publishingSectionHref(authorPortalHref,'payments')});
-  if(hasPublishing || authorStatus.isActivatedAuthor || activeTab==='documents') accountItems.push(
-    {id:'documents',href:'/account?accountTab=documents',onSelect:()=>selectAccountTab('documents')});
-  accountItems.push({id:'profile',href:'/account?accountTab=profile',onSelect:()=>selectAccountTab('profile')});
-  const accountActive: AccountMenuId = activeTab === 'agreements' ? 'agreement' : activeTab === 'overview' ? 'home' : activeTab === 'publishing' ? (authorStatus.isActivatedAuthor ? 'books' : hasPublishing ? 'agreement' : 'home') : activeTab;
+  const accountActive: AccountMenuId = activeTab === 'agreements' ? 'agreement' : activeTab === 'overview' ? 'home' : activeTab === 'publishing' ? 'books' : activeTab;
   const GreetingIcon = greetingHour < 5 || greetingHour >= 21 ? Moon : greetingHour < 12 ? Sunrise : greetingHour < 17 ? Sun : Sunset;
   const greeting = greetingHour >= 5 && greetingHour < 12 ? 'Good morning' : greetingHour >= 12 && greetingHour < 17 ? 'Good afternoon' : 'Good evening';
   return (
@@ -414,196 +419,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
         )}
         {activeTab === 'profile' && (
           <div className="space-y-5">
-            <div className="px-0.5">
-              <h2 className="text-[26px] font-semibold tracking-tight text-[#0A2A66]">My Profile</h2>
-              <p className="mt-0.5 text-sm text-[#53647C]">
-                Manage your contact details, billing and account security.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 border-b border-[#E2E6EC] pb-5"><span className="grid size-14 shrink-0 place-items-center rounded-full bg-[#E8EDF5] text-xl font-semibold text-[#0A2A66]">{initials||<UserIcon size={24}/>}</span><div className="min-w-0"><p className="break-words text-lg font-semibold text-[#0A2A66]">{displayName||firstName||'My account'}</p><p className="text-xs text-[#53647C]">{authorStatus.isActivatedAuthor?'Author account':'Astralink account'}</p></div></div>
-            {profileNotice && (
-              <div
-                role={profileNotice.type === 'error' ? 'alert' : 'status'}
-                className={`rounded-2xl p-4 border flex items-start gap-2.5 text-sm leading-relaxed ${
-                  profileNotice.type === 'success'
-                    ? 'border-[#166534]/25 bg-[#F0FDF4] text-[#166534]'
-                    : 'border-[#B42318]/30 bg-[#FEF3F2] text-[#912018]'
-                }`}
-              >
-                {profileNotice.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                )}
-                <span>{profileNotice.text}</span>
-              </div>
-            )}
-
-            <form
-              onSubmit={handleSaveProfile}
-              onChangeCapture={() => { profileEdited.current = true; }}
-              onInvalidCapture={e=>{if(e.target instanceof HTMLElement){const panel=e.target.closest('details');if(panel)panel.open=true;}}}
-              className="space-y-4"
-            >
-              <fieldset disabled={profileSaving} className="space-y-5">
-                {/* 1. Personal information */}
-                <details open className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Personal & account information<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3">
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor={`${formId}-displayName`}
-                        className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                      >
-                        Full name <span className="text-[#AD5528]" aria-hidden="true">*</span>
-                      </label>
-                      <input
-                        id={`${formId}-displayName`}
-                        type="text"
-                        required
-                        maxLength={120}
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`${formId}-penName`}
-                        className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                      >
-                        Pen name <span className="text-[#53647C] font-normal">(Optional)</span>
-                      </label>
-                      <input
-                        id={`${formId}-penName`}
-                        type="text"
-                        maxLength={120}
-                        value={penName}
-                        onChange={(e) => setPenName(e.target.value)}
-                        placeholder="Author display name"
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-                </div></details>
-
-                {/* 2. Contact details */}
-                <details className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Contact details<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3"><p className="text-xs text-[#53647C]">Used for invoices and updates. These details do not change your sign-in identity.</p>
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor={`${formId}-email`}
-                        className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                      >
-                        Contact &amp; invoice email
-                      </label>
-                      <input
-                        id={`${formId}-email`}
-                        type="email"
-                        maxLength={254}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`${formId}-phone`}
-                        className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                      >
-                        Mobile number
-                      </label>
-                      <input
-                        id={`${formId}-phone`}
-                        type="tel"
-                        maxLength={50}
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor={`${formId}-whatsapp`}
-                        className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                      >
-                        WhatsApp number <span className="text-[#53647C] font-normal">(Optional)</span>
-                      </label>
-                      <input
-                        id={`${formId}-whatsapp`}
-                        type="tel"
-                        maxLength={50}
-                        value={whatsapp}
-                        onChange={(e) => setWhatsapp(e.target.value)}
-                        placeholder="Same as mobile or alternate"
-                        className={inputClass}
-                      />
-                    </div>
-                  </div>
-                </div></details>
-
-                {/* 3. Billing information */}
-                <details className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Billing & delivery address<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3">
-                  <div className="max-w-sm">
-                    <label
-                      htmlFor={`${formId}-gstin`}
-                      className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                    >
-                      GSTIN <span className="text-[#53647C] font-normal">(Optional)</span>
-                    </label>
-                    <input
-                      id={`${formId}-gstin`}
-                      type="text"
-                      maxLength={15}
-                      value={gstin}
-                      onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                      placeholder="e.g. 08ABCDE1234F1Z5"
-                      className={`${inputClass} font-mono uppercase`}
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor={`${formId}-billingAddress`}
-                      className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
-                    >
-                      Billing address
-                    </label>
-                    <textarea
-                      id={`${formId}-billingAddress`}
-                      rows={3}
-                      maxLength={400}
-                      value={billingAddress}
-                      onChange={(e) => setBillingAddress(e.target.value)}
-                      placeholder="House/Flat No., Street, City, State, PIN Code"
-                      className={inputClass}
-                    />
-                  </div>
-                </div></details>
-              </fieldset>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={profileSaving}
-                  className="min-h-11 rounded-xl px-6 py-3 bg-[#0A2A66] hover:bg-[#14377A] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66]"
-                >
-                  {profileSaving ? (
-                    <AstralinkBusyIcon />
-                  ) : (
-                    <Save className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>{profileSaving ? 'Saving…' : 'Save account details'}</span>
-                </button>
-              </div>
-            </form>
-
-            {accountPublishingApiOrigin && (
+            {accountPublishingApiOrigin ? (
               <AccountAuthorProfile
                 onSaved={() => setAgreementRetry((n) => n + 1)}
                 key={user.uid}
@@ -611,6 +427,197 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                 apiOrigin={accountPublishingApiOrigin}
                 fallbackHref={publishingSectionHref(authorPortalHref, 'profile')}
               />
+            ) : (
+              <>
+                <div className="px-0.5">
+                  <h2 className="text-[24px] font-semibold tracking-tight text-[#0F172A]">My Profile</h2>
+                  <p className="mt-0.5 text-sm text-[#53647C]">
+                    Manage your contact details, billing and account security.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 border-b border-[#E2E6EC] pb-5"><span className="grid size-14 shrink-0 place-items-center rounded-full bg-[#E8EDF5] text-xl font-semibold text-[#0A2A66]">{initials||<UserIcon size={24}/>}</span><div className="min-w-0"><p className="break-words text-lg font-semibold text-[#0A2A66]">{displayName||firstName||'My account'}</p><p className="text-xs text-[#53647C]">{authorStatus.isActivatedAuthor?'Author account':'Astralink account'}</p></div></div>
+                {profileNotice && (
+                  <div
+                    role={profileNotice.type === 'error' ? 'alert' : 'status'}
+                    className={`rounded-2xl p-4 border flex items-start gap-2.5 text-sm leading-relaxed ${
+                      profileNotice.type === 'success'
+                        ? 'border-[#166534]/25 bg-[#F0FDF4] text-[#166534]'
+                        : 'border-[#B42318]/30 bg-[#FEF3F2] text-[#912018]'
+                    }`}
+                  >
+                    {profileNotice.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    )}
+                    <span>{profileNotice.text}</span>
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleSaveProfile}
+                  onChangeCapture={() => { profileEdited.current = true; }}
+                  onInvalidCapture={e=>{if(e.target instanceof HTMLElement){const panel=e.target.closest('details');if(panel)panel.open=true;}}}
+                  className="space-y-4"
+                >
+                  <fieldset disabled={profileSaving} className="space-y-5">
+                    {/* 1. Personal information */}
+                    <details open className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Personal &amp; account information<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3">
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label
+                            htmlFor={`${formId}-displayName`}
+                            className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                          >
+                            Full name <span className="text-[#AD5528]" aria-hidden="true">*</span>
+                          </label>
+                          <input
+                            id={`${formId}-displayName`}
+                            type="text"
+                            required
+                            maxLength={120}
+                            value={displayName}
+                            onChange={(e) => setDisplayName(e.target.value)}
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`${formId}-penName`}
+                            className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                          >
+                            Pen name <span className="text-[#53647C] font-normal">(Optional)</span>
+                          </label>
+                          <input
+                            id={`${formId}-penName`}
+                            type="text"
+                            maxLength={120}
+                            value={penName}
+                            onChange={(e) => setPenName(e.target.value)}
+                            placeholder="Author display name"
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+                    </div></details>
+
+                    {/* 2. Contact details */}
+                    <details className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Contact details<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3"><p className="text-xs text-[#53647C]">Used for invoices and updates. These details do not change your sign-in identity.</p>
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label
+                            htmlFor={`${formId}-email`}
+                            className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                          >
+                            Contact &amp; invoice email
+                          </label>
+                          <input
+                            id={`${formId}-email`}
+                            type="email"
+                            maxLength={254}
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`${formId}-phone`}
+                            className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                          >
+                            Mobile number
+                          </label>
+                          <input
+                            id={`${formId}-phone`}
+                            type="tel"
+                            maxLength={50}
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="+91 98765 43210"
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label
+                            htmlFor={`${formId}-whatsapp`}
+                            className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                          >
+                            WhatsApp number <span className="text-[#53647C] font-normal">(Optional)</span>
+                          </label>
+                          <input
+                            id={`${formId}-whatsapp`}
+                            type="tel"
+                            maxLength={50}
+                            value={whatsapp}
+                            onChange={(e) => setWhatsapp(e.target.value)}
+                            placeholder="Same as mobile or alternate"
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+                    </div></details>
+
+                    {/* 3. Billing information */}
+                    <details className="group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden">Billing &amp; delivery address<ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true"/></summary><div className="space-y-4 pt-3">
+                      <div className="max-w-sm">
+                        <label
+                          htmlFor={`${formId}-gstin`}
+                          className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                        >
+                          GSTIN <span className="text-[#53647C] font-normal">(Optional)</span>
+                        </label>
+                        <input
+                          id={`${formId}-gstin`}
+                          type="text"
+                          maxLength={15}
+                          value={gstin}
+                          onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                          placeholder="e.g. 08ABCDE1234F1Z5"
+                          className={`${inputClass} font-mono uppercase`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`${formId}-billingAddress`}
+                          className="block text-xs font-semibold text-[#1D1D1F] mb-1.5"
+                        >
+                          Billing address
+                        </label>
+                        <textarea
+                          id={`${formId}-billingAddress`}
+                          rows={3}
+                          maxLength={400}
+                          value={billingAddress}
+                          onChange={(e) => setBillingAddress(e.target.value)}
+                          placeholder="House/Flat No., Street, City, State, PIN Code"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div></details>
+                  </fieldset>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="submit"
+                      disabled={profileSaving}
+                      className="min-h-11 rounded-xl px-6 py-3 bg-[#0A2A66] hover:bg-[#14377A] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66]"
+                    >
+                      {profileSaving ? (
+                        <AstralinkBusyIcon />
+                      ) : (
+                        <Save className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>{profileSaving ? 'Saving…' : 'Save account details'}</span>
+                    </button>
+                  </div>
+                </form>
+              </>
             )}
 
             {/* 4. Account & security */}

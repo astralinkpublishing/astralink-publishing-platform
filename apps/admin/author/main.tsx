@@ -127,12 +127,6 @@ function StandaloneAuthorPortal() {
 
   const isLiveAuthor = Boolean(!standalone && authReady && user && !isAdmin && authorChecked && authorProfile && !demoMode);
   const isLiveAdmin = Boolean(!standalone && authReady && user && adminChecked && isAdmin && !demoMode);
-  // Canonical customer-facing Home is Main. Independent author/admin previews remain available.
-  // Keep linked authors on their dashboard, including on refresh without a section.
-  const returnToAccountHome = mounted && window.location.pathname === ACCOUNT_PUBLISHING_PATH &&
-    !window.location.search && !window.location.hash && initialTab === 'overview' &&
-    authReady && Boolean(user) && adminChecked && authorChecked && !isAdmin && !authorProfile && !demoMode;
-  useEffect(()=>{if(returnToAccountHome)window.location.replace('/account');},[returnToAccountHome]);
   const needsCentralSignIn=mounted&&!canonicalEntry&&!isolatedPreview&&authReady&&!user&&!demoMode&&!window.location.hash;
   useEffect(()=>{if(needsCentralSignIn)window.location.replace(accountSignInHref);},[needsCentralSignIn,accountSignInHref]);
   const runtimeMode = resolveAppRuntimeMode({
@@ -317,6 +311,21 @@ function StandaloneAuthorPortal() {
           onProofDecision={() => undefined}
           onCreateTicket={() => undefined}
           onReplyTicket={() => undefined}
+          onUpdateProfile={async (patch) => {
+            const fallbackAuthor: Author = {
+              id: `USER-${user.uid.slice(0, 8)}`,
+              name: user.displayName?.trim() || user.email?.split('@')[0] || 'Astralink Author',
+              title: '',
+              status: 'Demo author',
+              portalEmail: user.email ?? undefined,
+            };
+            const res = await updateAuthorProfileViaApi(
+              patch as Record<string, unknown>,
+              () => user.getIdToken(),
+              fallbackAuthor,
+            );
+            return { bankVerificationInvalidated: res.bankVerificationInvalidated };
+          }}
         />
       </Suspense>
     );
@@ -482,7 +491,7 @@ function StandaloneAuthorPortal() {
 }
 
 function PublishingSite() {
-  const { user } = useFirebase();
+  const { user, demoMode } = useFirebase();
   const { isDesktopNav } = useNavigationLayout();
   const { isScrolled } = useHeaderScroll('account');
   const [more, setMore] = useState(false);
@@ -491,14 +500,20 @@ function PublishingSite() {
   const navigate = (page: Parameters<typeof footerPageHref>[0]) => {
     window.location.assign(page === 'portal' ? '/account' : footerPageHref(page));
   };
-  const name = user?.displayName?.trim().split(/\s+/)[0];
+  if (user || demoMode) {
+    return (
+      <div className="author-studio-root">
+        <StandaloneAuthorPortal />
+      </div>
+    );
+  }
   return <div className={isDesktopNav ? 'author-site' : 'author-site author-site-mobile'}>
-    <SiteHeader currentPage="account" accountName={user ? name || 'Account' : undefined}
+    <SiteHeader currentPage="account" accountName={undefined}
       isScrolled={isScrolled} isDesktopNav={isDesktopNav} moreMenuOpen={more}
       mobileMenuOpen={mobile} onSetMoreMenuOpen={setMore} onNavigate={navigate} />
     <StandaloneAuthorPortal />
     <SiteFooter currentPage="account" onNavigate={navigate} />
-    <MobileBottomNav currentPage="account" signedIn={!!user} isDesktopNav={isDesktopNav}
+    <MobileBottomNav currentPage="account" signedIn={false} isDesktopNav={isDesktopNav}
       menuOpen={mobile} onToggleMenu={() => setMobile(value => !value)}
       onCloseMenu={() => setMobile(false)} onNavigate={navigate} />
   </div>;

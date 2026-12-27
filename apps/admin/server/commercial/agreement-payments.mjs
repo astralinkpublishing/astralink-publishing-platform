@@ -7,6 +7,7 @@ import {initializeWorkflow} from '../ppms/workflow.mjs';
 import {
   isActorEligibleForInternalTestPlan,
   isInternalTestRecord,
+  isPublicZeroTestPlanRequest,
   isVerifiedInternalTestRequest,
   readInternalTestPlanConfig,
 } from '../publishing-requests/internal-test-plan.mjs';
@@ -58,11 +59,14 @@ export function createAgreementPaymentService(deps){
      const data=await context(tx.get,actor,id);
      const {request,terms,revision,project,contract,plan}=data;
      const isZeroDueTest=isVerifiedInternalTestRequest(request)&&terms.agreedAmountPaise===0;
+     const isPublicZeroTest=isZeroDueTest&&isPublicZeroTestPlanRequest(request)&&internalTestPlan.publicZeroPlanActivation===true;
      let canPrepare=false;
      if(contract&&!plan&&!isZeroDueTest){try{deriveSignedSchedule(contract);canPrepare=true;}catch{}}
      const projection=plan?projectPlan(plan,clock):null;
      const testBalance=await razorpaySandbox?.summary(tx.get,id,revision,terms.agreedAmountPaise,['author','customer'].includes(actor.role));
-     const canSettleZeroDueTest=request.promotion?.test ?
+     const canSettleZeroDueTest=isPublicZeroTest
+       ? Boolean(!project && (['author','customer'].includes(actor.role) || (hasCapability(actor,'finance:manage')&&hasCapability(actor,'author_account:manage'))))
+       : request.promotion?.test ?
        Boolean(internalTestPlan.promoActivation===true && isZeroDueTest && !project &&
          ['author','customer'].includes(actor.role) && await hasFullRedemption(tx,request)) : Boolean(
        isZeroDueTest&&
@@ -147,14 +151,15 @@ export function createAgreementPaymentService(deps){
      runtimeOptions:internalTestPlan,
    });
    const promoEnabled=internalTestPlan.promoActivation===true;
+   const publicZeroEnabled=internalTestPlan.publicZeroPlanActivation===true;
    const legacyEnabled=testConfig.environmentAllowed&&testConfig.enabled;
-   if(!promoEnabled&&!legacyEnabled){
+   if(!promoEnabled&&!publicZeroEnabled&&!legacyEnabled){
      throw new BackendHttpError(403,'INTERNAL_TEST_PLAN_DISABLED','Zero-due internal test settlement is disabled in this environment.');
    }
    const isStaffAdmin=hasCapability(actor,'finance:manage')&&hasCapability(actor,'author_account:manage');
    const isHolder=['author','customer'].includes(actor.role);
    const legacyEligible=legacyEnabled&&(isStaffAdmin||(isHolder&&isActorEligibleForInternalTestPlan(actor,testConfig)));
-   if(!legacyEligible&&!(promoEnabled&&isHolder)){
+   if(!legacyEligible&&!(promoEnabled&&isHolder)&&!(publicZeroEnabled&&(isHolder||isStaffAdmin))){
      throw forbidden();
    }
 
@@ -163,7 +168,8 @@ export function createAgreementPaymentService(deps){
      const data=await context(tx.get,actor,id);
      const {request,archive,terms,revision}=data;
      const promoted=request.promotion?.test===true;
-     if(promoted ? !(promoEnabled&&isHolder&&await hasFullRedemption(tx,request)) : !legacyEligible)throw forbidden();
+     const publicZero=isPublicZeroTestPlanRequest(request);
+     if(publicZero ? !(publicZeroEnabled&&(isHolder||isStaffAdmin)) : promoted ? !(promoEnabled&&isHolder&&await hasFullRedemption(tx,request)) : !legacyEligible)throw forbidden();
      if(!isVerifiedInternalTestRequest(request)||terms.agreedAmountPaise!==0){
        throw new BackendHttpError(409,'ZERO_DUE_TEST_NOT_ELIGIBLE','Only verified ₹0 Internal Test Plan agreements may use zero-due test settlement.');
      }

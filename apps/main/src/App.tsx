@@ -567,20 +567,22 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className={`min-h-screen bg-white text-[#0A2A66] flex flex-col selection:bg-[#CE6C2F] selection:text-white ${isDesktopNav ? '' : 'pb-[calc(66px+env(safe-area-inset-bottom))]'}`}
+        className={`min-h-screen bg-white text-[#0A2A66] flex flex-col selection:bg-[#CE6C2F] selection:text-white ${isDesktopNav || isUnifiedAccount ? '' : 'pb-[calc(66px+env(safe-area-inset-bottom))]'}`}
       >
-      <SiteHeader
-        accountName={accountName}
-        currentPage={currentPage}
-        isScrolled={isScrolled}
-        headerHidden={currentPage !== 'account' && !authModalOpen && headerHidden}
-        mobileMenuOpen={mobileMenuOpen}
-        isDesktopNav={isDesktopNav}
-        moreMenuOpen={moreMenuOpen}
-        onSetMoreMenuOpen={setMoreMenuOpen}
-        onNavigate={navigateTo}
-        onPrefetch={prefetchRoute}
-      />
+      {!isUnifiedAccount && (
+        <SiteHeader
+          accountName={accountName}
+          currentPage={currentPage}
+          isScrolled={isScrolled}
+          headerHidden={currentPage !== 'account' && !authModalOpen && headerHidden}
+          mobileMenuOpen={mobileMenuOpen}
+          isDesktopNav={isDesktopNav}
+          moreMenuOpen={moreMenuOpen}
+          onSetMoreMenuOpen={setMoreMenuOpen}
+          onNavigate={navigateTo}
+          onPrefetch={prefetchRoute}
+        />
+      )}
 
       {/* PAGE ROUTER CONTENT WITH MOTION PAGE TRANSITIONS */}
       {authModalOpen && (
@@ -588,7 +590,18 @@ export default function App() {
           <AuthPage />
         </Suspense>
       )}
-      <main hidden={authModalOpen} className={authModalOpen ? 'hidden' : currentPage === 'account' ? 'flex flex-1 flex-col pt-[65px] min-[900px]:pt-[73px]' : 'flex-1'}>
+      <main
+        hidden={authModalOpen}
+        className={
+          authModalOpen
+            ? 'hidden'
+            : isUnifiedAccount
+              ? 'flex flex-1 flex-col'
+              : currentPage === 'account'
+                ? 'flex flex-1 flex-col pt-[65px] min-[900px]:pt-[73px]'
+                : 'flex-1'
+        }
+      >
         <div key={currentPage} className={isSignInPage ? 'flex flex-1 flex-col' : undefined}>
             {currentPage !== 'home' && (
               <ErrorBoundary
@@ -950,21 +963,23 @@ export default function App() {
       </main>
 
       {/* 9. EDITORIAL FOOTER (DEEP MATTE NAVY #0D1B33) */}
-      <SiteFooter currentPage={currentPage} onNavigate={navigateTo} />
+      {!isUnifiedAccount && <SiteFooter currentPage={currentPage} onNavigate={navigateTo} />}
 
       {/* 10. SCROLL-ACTIVATED EDITORIAL WHATSAPP BUTTON */}
       <WhatsAppButton visible={!isSignInPage && !isUnifiedAccount && currentPage !== 'publish' && !authModalOpen && showWhatsAppFab && !footerVisible && !mobileMenuOpen && !consultationOpen && !legalDoc} isDesktopNav={isDesktopNav} />
 
-      {/* 11. MOBILE BOTTOM NAVIGATION BAR & SLIDE-UP MENU (HIDDEN IN DESKTOP MODE) */}
-      <MobileBottomNav
-        signedIn={Boolean(user)}
-        currentPage={currentPage}
-        isDesktopNav={isDesktopNav}
-        menuOpen={mobileMenuOpen}
-        onToggleMenu={() => setMobileMenuOpen((prev) => !prev)}
-        onCloseMenu={() => setMobileMenuOpen(false)}
-        onNavigate={navigateTo}
-      />
+      {/* 11. MOBILE BOTTOM NAVIGATION BAR & SLIDE-UP MENU (HIDDEN IN DESKTOP MODE & AUTHOR STUDIO) */}
+      {!isUnifiedAccount && (
+        <MobileBottomNav
+          signedIn={Boolean(user)}
+          currentPage={currentPage}
+          isDesktopNav={isDesktopNav}
+          menuOpen={mobileMenuOpen}
+          onToggleMenu={() => setMobileMenuOpen((prev) => !prev)}
+          onCloseMenu={() => setMobileMenuOpen(false)}
+          onNavigate={navigateTo}
+        />
+      )}
 
       {/* MODALS (loaded on demand so initial public route stays lean) */}
       <Suspense fallback={null}>

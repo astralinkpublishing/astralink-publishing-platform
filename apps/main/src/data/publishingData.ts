@@ -107,6 +107,42 @@ export interface FaqCategory {
   }[];
 }
 
+/**
+ * Single toggle for the live ₹0 Testing Plan on the Main website.
+ * Flip to `false` before public launch to remove it from Plans, Publish, and API catalog.
+ */
+export const ENABLE_PUBLIC_ZERO_TEST_PLAN = true;
+export const PUBLIC_ZERO_TEST_PLAN_ID = 'sandbox-zero';
+
+export const PUBLIC_ZERO_TEST_PLAN: PublishingPlan = {
+  id: PUBLIC_ZERO_TEST_PLAN_ID,
+  series: 'print',
+  name: 'Testing Plan',
+  subtitle: 'End-to-End Live Preview',
+  bestFor: 'Full agreement & author portal walkthrough',
+  price: '₹0',
+  priceNumeric: 0,
+  priceNote: 'Zero payment · Testing only',
+  royalty: '100% of Net Profit',
+  badgeText: 'Test Mode',
+  features: [
+    'Agreement & Digital Signing Flow',
+    'Instant ₹0 Workspace Activation',
+    'Full Author Portal Access',
+  ],
+  comparison: {
+    format: 'Paperback + eBook',
+    royalty: '100%',
+    isbn: 'Included',
+    coverDesign: 'Custom Cover',
+    interiorFormatting: 'Included',
+    manuscriptTyping: '—',
+    authorCopies: '5 Copies',
+    socialMedia: '—',
+  },
+  ctaLabel: 'Start ₹0 Test',
+};
+
 export const PUBLISHING_PLANS: PublishingPlan[] = [
   // ELITE SERIES (DIGITAL / EBOOK)
   {

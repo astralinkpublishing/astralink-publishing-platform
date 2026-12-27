@@ -15,17 +15,26 @@ import {createPublishingDbAdapter} from '../../admin/server/foundation/firebase.
 import {createPublishingRequestApiHandler} from '../../admin/server/publishing-requests/apiHandler.mjs';
 import {createAuthorIdentityApiHandler} from '../../admin/server/author-identity/apiHandler.mjs';
 import {createCommercialRoutes} from '../../admin/server/commercial/apiHandler.mjs';
-import {PUBLISHING_PLANS} from '../src/data/publishingData';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
+  PUBLISHING_PLANS,
+} from '../src/data/publishingData';
 
 // Use the same static catalogue as Main. Prices are in paise, before GST.
 // Any change to the terms invalidates stale selections on the client.
 export function websitePlans() {
-  return Object.fromEntries(PUBLISHING_PLANS.map(plan=>{
+  const catalogPlans = ENABLE_PUBLIC_ZERO_TEST_PLAN
+    ? [...PUBLISHING_PLANS, PUBLIC_ZERO_TEST_PLAN]
+    : PUBLISHING_PLANS;
+  return Object.fromEntries(catalogPlans.map(plan=>{
+    const isPublicZeroTest = ENABLE_PUBLIC_ZERO_TEST_PLAN && plan.id === PUBLIC_ZERO_TEST_PLAN.id && plan.priceNumeric === 0;
     const terms={
       planId:plan.id,planName:plan.name,active:true,currency:'INR',
       basePricePaise:plan.priceNumeric*100,royaltyTerms:plan.royalty,
-      includedServices:plan.features,deliverables:[],publishingTimeline:'',
+      includedServices:plan.features,deliverables:[],publishingTimeline:isPublicZeroTest?'Live testing workflow':'',
       includedAuthorCopies:Number.parseInt(plan.comparison.authorCopies,10)||0,
+      ...(isPublicZeroTest?{isInternalTestPlan:true,excludeFromCommercialReporting:true}:{}),
     };
     return [plan.id,{...terms,version:createHash('sha256').update(JSON.stringify(terms)).digest('hex').slice(0,16)}];
   }));
@@ -60,7 +69,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
   const firstPartySigningEnabled=enableSigning&&Boolean(privateStorage);
   const db=createPublishingDbAdapter(native);
   const deps={db,auth,projectId,planCatalog:websitePlans(),firstPartySigningEnabled,
-    internalTestPlan:{promoActivation:staffWorkspace&&firstPartySigningEnabled,environment:'production',env:{ASTRALINK_ENV:'production'}}};
+    internalTestPlan:{promoActivation:staffWorkspace&&firstPartySigningEnabled,publicZeroPlanActivation:ENABLE_PUBLIC_ZERO_TEST_PLAN&&firstPartySigningEnabled,environment:'production',env:{ASTRALINK_ENV:'production'}}};
   const intake=createPublishingRequestApiHandler({...deps,paidTestUid:undefined,signatureVerifier:undefined,
     paymentProvider:undefined,privateStorage,agreementPdfRenderer,clock:undefined,
     idGenerator:undefined,ownerUid:undefined,canonicalSandboxGateway:undefined});
@@ -77,7 +86,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     const submit=req.method==='POST';
     const patch=req.method==='PATCH';
     const profile=(read&&/^author-portal\/(profile|workspace|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile');
-    const activate=submit&&firstPartySigningEnabled&&staffWorkspace&&/^publishing-requests\/[\w-]+\/zero-due-test-settlement$/.test(path);
+    const activate=submit&&firstPartySigningEnabled&&(staffWorkspace||ENABLE_PUBLIC_ZERO_TEST_PLAN)&&/^publishing-requests\/[\w-]+\/zero-due-test-settlement$/.test(path);
     const payments=activate||read&&(/^publishing-projects\/[\w-]+\/commercial\/schedule$/.test(path)||
       /^publishing-requests\/[\w-]+\/(payment-summary|financial-records(?:\/[\w-]+)?)$/.test(path));
     const review=(read||submit)&&/^publishing-requests\/[\w-]+\/agreement-review$/.test(path);

@@ -1,7 +1,11 @@
 import { AstralinkBusyIcon } from '../components/common/AstralinkLoader';
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, FlaskConical, RefreshCw } from 'lucide-react';
-import { PageId } from '../data/publishingData';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
+  type PageId,
+} from '../data/publishingData';
 import { useAuth } from '../context/AuthContext';
 import { canonicalRequestTarget } from '../features/agreements/stagingConfig';
 import {
@@ -226,6 +230,53 @@ export const PlansPage: React.FC<PlansPageProps> = ({ onSelectPlan, onNavigate }
         </div>
       )}
 
+      {/* Minimal ₹0 Live Testing Plan (controlled by ENABLE_PUBLIC_ZERO_TEST_PLAN) */}
+      {ENABLE_PUBLIC_ZERO_TEST_PLAN && (
+        <section
+          id="public-zero-test-plan"
+          aria-labelledby="public-zero-test-plan-title"
+          className="border-b border-[#E2E6EC] bg-white py-6"
+        >
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col gap-4 rounded-2xl border border-[#C7D7F5] bg-[#F7FAFD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6C5AE] bg-[#FDF5EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4B1E]">
+                    <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                    {PUBLIC_ZERO_TEST_PLAN.badgeText}
+                  </span>
+                  <h2
+                    id="public-zero-test-plan-title"
+                    className="font-sans text-lg font-semibold text-[#0A2A66]"
+                  >
+                    {PUBLIC_ZERO_TEST_PLAN.name}
+                  </h2>
+                  <span className="text-lg font-bold tabular-nums text-[#0A2A66]">
+                    {PUBLIC_ZERO_TEST_PLAN.price}
+                  </span>
+                </div>
+                <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#53647C]">
+                  {PUBLIC_ZERO_TEST_PLAN.features.map((item) => (
+                    <li key={item} className="inline-flex items-center gap-1.5">
+                      <Check className="h-3.5 w-3.5 text-[#0A2A66]" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectPlan(PUBLIC_ZERO_TEST_PLAN.id, 'buy', 'publish')}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A2A66] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#133575] cursor-pointer"
+              >
+                <span>{PUBLIC_ZERO_TEST_PLAN.ctaLabel}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Plan Series */}
       <div
         key={seriesView}
@@ -256,7 +307,7 @@ export const PlansPage: React.FC<PlansPageProps> = ({ onSelectPlan, onNavigate }
       </div>
 
       {/* Server-authorized ₹0 Internal Test Plan (visible only to allowlisted testers in non-production) */}
-      {internalTestPlan && (
+      {internalTestPlan && internalTestPlan.planId !== PUBLIC_ZERO_TEST_PLAN.id && (
         <section
           id="internal-test-plan"
           aria-labelledby="internal-test-plan-title"

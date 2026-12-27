@@ -1057,19 +1057,36 @@ export default function AuthorPortal({
   );
 
   const unifiedShell = import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode && typeof window !== 'undefined' && window.location.pathname === ACCOUNT_PUBLISHING_PATH;
-  const accountItems: AccountMenuItem[] = [{ id: 'home', href: '/account' }];
-  if (unifiedShell) {
-    accountItems.push({id:'plans',href:'/plans'}, {id:'agreement',href:'/account?accountTab=agreements'});
-    for (const item of desktopNav) {
-      if (item.id === 'home' || item.id === 'documents' || item.id === 'plans' || item.id === 'agreement' || item.id === 'profile') continue;
-      if (item.id === 'support' && !verifiedWorkspace) continue;
-      const section = item.id === 'books' ? 'projects' : item.id;
-      const href = publishingSectionHref(ACCOUNT_PUBLISHING_PATH, section);
-      accountItems.push({ id: item.id, href, badge: item.badge, onSelect: () => navigatePortal(item.id) });
-    }
-    if (eligibility.canAccessDocuments || verifiedWorkspace) accountItems.push({ id: 'documents', href: '/account?accountTab=documents' });
-    accountItems.push({ id: 'profile', href: '/account?accountTab=profile', badge: profilePendingCount });
-  }
+  const accountItems: AccountMenuItem[] = [
+    { id: 'home', href: '/account' },
+    { id: 'plans', href: '/plans' },
+    { id: 'agreement', href: '/account?accountTab=agreements', badge: pendingAgreementCount || undefined },
+    {
+      id: 'books',
+      href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'projects'),
+      badge: pendingBookActions || undefined,
+      onSelect: () => navigatePortal('books'),
+    },
+    {
+      id: 'payments',
+      href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'payments'),
+      badge: pendingPaymentsCount || undefined,
+      onSelect: () => navigatePortal('payments'),
+    },
+    {
+      id: 'royalties',
+      href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'royalties'),
+      onSelect: () => navigatePortal('royalties'),
+    },
+    { id: 'documents', href: '/account?accountTab=documents' },
+    { id: 'profile', href: '/account?accountTab=profile', badge: profilePendingCount || undefined },
+    {
+      id: 'support',
+      href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'support'),
+      badge: navBadges.openSupport,
+      onSelect: () => navigatePortal('support'),
+    },
+  ];
   const sidebarModeClass =
     portalShellPref.mode === 'pinned'
       ? 'portal-sidebar-pinned'

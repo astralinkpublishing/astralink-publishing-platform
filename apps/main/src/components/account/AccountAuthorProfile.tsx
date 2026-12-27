@@ -43,13 +43,13 @@ import {
 } from '../../lib/indiaLocations';
 import { AstralinkLoader, AstralinkBusyIcon } from '../common/AstralinkLoader';
 
-const panel = 'group rounded-xl border border-[#E2E6EC] bg-white p-4 sm:p-5';
+const panel = 'group rounded-xl border border-[#E5E9F0] bg-white p-4 sm:p-5';
 const summary =
-  'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0A2A66] [&::-webkit-details-marker]:hidden';
+  'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-[14.5px] font-semibold text-[#0F172A] [&::-webkit-details-marker]:hidden';
 const input =
-  'w-full min-h-11 rounded-lg border border-[#DDE3EC] bg-white px-3 py-2 text-sm text-[#1D1D1F] focus-visible:outline-2 focus-visible:outline-[#0A2A66] disabled:bg-[#F5F7FA] disabled:text-[#6B7A90]';
+  'w-full min-h-[42px] rounded-lg border border-[#D8E0EA] bg-white px-3 py-2 text-base sm:text-[13.5px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15 disabled:bg-[#F5F7FA] disabled:text-[#64748B]';
 const action =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E2E6EC] px-3 py-2 text-sm font-medium text-[#0A2A66] hover:bg-[#F8F9FB] focus-visible:outline-2 focus-visible:outline-[#0A2A66] disabled:opacity-50';
+  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#D8E0EA] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0A2A66] transition-colors hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-[#0A2A66] disabled:opacity-50 cursor-pointer';
 
 const bankStatuses: Record<string, string> = {
   not_provided: 'Not provided',
@@ -343,38 +343,126 @@ export function AccountAuthorProfile({
     </a>
   );
 
+  const displayAuthorName =
+    draft?.name?.trim() || profile?.draft.name?.trim() || user.displayName?.trim() || 'Author Profile';
+  const displayAuthorEmail =
+    draft?.portalEmail?.trim() || profile?.draft.portalEmail?.trim() || user.email || '';
+
   return (
     <section
       id="author-setup"
       tabIndex={-1}
-      className="scroll-mt-24 space-y-4 border-t border-[#E2E6EC] pt-5"
+      className="scroll-mt-24 space-y-5"
       aria-label="Author profile"
     >
-      <div className="space-y-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
         <div>
-          <h3 className="text-lg font-semibold text-[#0A2A66]">Author profile</h3>
-          <p className="mt-1 text-sm text-[#53647C]">
-            Your publishing identity, structured address, biography, and royalty payout details.
-            Separate from billing and sign-in information.
+          <h2 className="text-[22px] font-bold tracking-[-0.025em] text-[#0F172A] sm:text-[26px]">
+            My Profile
+          </h2>
+          <p className="mt-0.5 text-[13.5px] text-[#64748B]">
+            Your publishing identity, address, author bio, and royalty payout details.
           </p>
         </div>
+      </div>
 
-        {profile && (
-          <div className="flex flex-col gap-3 rounded-xl border border-[#E2E6EC] bg-[#FAFBFD] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Unified Minimalist Identity Hero Card: Avatar + Name + Badges + Inline Progress */}
+      {profile && draft && (
+        <div className="rounded-xl border border-[#E5E9F0] bg-white p-4 sm:p-5 space-y-4">
+          <div className="flex items-start gap-4">
+            <div className="relative shrink-0">
+              <span className="relative grid size-[68px] sm:size-[76px] shrink-0 place-items-center overflow-hidden rounded-full border border-[#E5E9F0] bg-[#EBF1FA] text-[#0A2A66]">
+                <UserRound size={26} aria-hidden="true" />
+                {draft.photo && isSafeProfilePhoto(draft.photo) && (
+                  <img
+                    key={draft.photo}
+                    src={draft.photo}
+                    alt="Author photograph preview"
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 h-full w-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.hidden = true;
+                    }}
+                  />
+                )}
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                className="sr-only"
+                ref={photoInput}
+                onChange={(event) => void selectPhoto(event)}
+                tabIndex={-1}
+                aria-label="Choose author photograph"
+              />
+              {canEditAuthorProfile(profile) && (
+                <button
+                  type="button"
+                  disabled={busy || photoBusy}
+                  onClick={() => photoInput.current?.click()}
+                  aria-label={draft.photo ? 'Replace photograph' : 'Upload photograph'}
+                  title={draft.photo ? 'Replace photograph' : 'Upload photograph'}
+                  className="absolute -bottom-0.5 -right-0.5 flex size-8 items-center justify-center rounded-full border-2 border-white bg-[#0A2A66] text-white shadow-sm transition-transform hover:scale-105 cursor-pointer disabled:opacity-50"
+                >
+                  <Camera size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <h3 className="truncate text-[18px] font-semibold tracking-[-0.015em] text-[#0F172A] sm:text-[20px]">
+                  {displayAuthorName}
+                </h3>
+                {draft.penName.trim() && (
+                  <span className="truncate text-[13px] text-[#64748B]">
+                    · {draft.penName.trim()}
+                  </span>
+                )}
+              </div>
+              {displayAuthorEmail && (
+                <p className="truncate text-[13px] text-[#64748B]">{displayAuthorEmail}</p>
+              )}
+              {canEditAuthorProfile(profile) && (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={busy || photoBusy}
+                    onClick={() => photoInput.current?.click()}
+                    className="text-[12.5px] font-semibold text-[#0A2A66] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    {draft.photo ? 'Change photo' : 'Add photo'}
+                  </button>
+                  {draft.photo && (
+                    <button
+                      type="button"
+                      disabled={busy || photoBusy}
+                      onClick={() => setDraft((old) => (old ? { ...old, photo: null } : old))}
+                      className="text-[12.5px] font-medium text-[#64748B] hover:text-[#991B1B] cursor-pointer disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-[#EEF1F6] pt-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5" aria-label="Author status badges">
               {profile.badges.map((badge) => (
                 <span
                   key={badge.id}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${badgeStyle(badge.tone)}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${badgeStyle(badge.tone)}`}
                 >
                   <BadgeIcon badge={badge} />
                   {badge.label}
                 </span>
               ))}
             </div>
-            <div className="w-full shrink-0 space-y-1 sm:w-48">
-              <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="font-medium text-[#53647C]">Profile complete</span>
+            <div className="w-full shrink-0 space-y-1.5 sm:w-52">
+              <div className="flex items-baseline justify-between gap-2 text-[12px]">
+                <span className="font-medium text-[#64748B]">Profile complete</span>
                 <span
                   className={`font-semibold tabular-nums ${
                     completionPercent === 100 ? 'text-[#166534]' : 'text-[#0A2A66]'
@@ -400,17 +488,17 @@ export function AccountAuthorProfile({
               </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {loading && <AstralinkLoader label="Loading author profile…" />}
       {error && (
-        <div role="alert" className="rounded-xl border border-[#E2E6EC] p-3 text-sm text-[#AD5528]">
+        <div role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#991B1B]">
           {error}
         </div>
       )}
       {notice && (
-        <p role="status" className="text-sm font-medium text-[#166534]">
+        <p role="status" className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm font-medium text-[#166534]">
           {notice}
         </p>
       )}
@@ -432,7 +520,7 @@ export function AccountAuthorProfile({
       )}
       {profile && draft && canEditAuthorProfile(profile) && (
         <form
-          className="space-y-3"
+          className="space-y-3.5"
           onSubmit={save}
           onInvalidCapture={(event) => {
             if (event.target instanceof HTMLElement) {
@@ -441,69 +529,11 @@ export function AccountAuthorProfile({
             }
           }}
         >
-          <fieldset disabled={busy || photoBusy} className="space-y-3">
-            {/* 1. Photograph */}
-            <details className={panel}>
+          <fieldset disabled={busy || photoBusy} className="space-y-3.5">
+            {/* 1. Identity & Contact */}
+            <details open className={panel}>
               <summary className={summary}>
-                Author photograph{' '}
-                <span className="flex items-center gap-2 text-xs font-normal text-[#53647C]">
-                  Optional <ChevronDown size={16} />
-                </span>
-              </summary>
-              <div className="flex flex-wrap items-center gap-4 pt-3">
-                <span className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E8EDF5] text-[#53647C]">
-                  <UserRound size={28} aria-hidden="true" />
-                  {draft.photo && isSafeProfilePhoto(draft.photo) && (
-                    <img
-                      key={draft.photo}
-                      src={draft.photo}
-                      alt="Author photograph preview"
-                      referrerPolicy="no-referrer"
-                      className="absolute inset-0 h-full w-full object-cover"
-                      onError={(event) => {
-                        event.currentTarget.hidden = true;
-                      }}
-                    />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
-                    className="sr-only"
-                    ref={photoInput}
-                    onChange={(event) => void selectPhoto(event)}
-                    tabIndex={-1}
-                    aria-label="Choose author photograph"
-                  />
-                  <button
-                    type="button"
-                    className={action}
-                    onClick={() => photoInput.current?.click()}
-                  >
-                    <Camera size={16} />
-                    {draft.photo ? 'Replace photograph' : 'Upload photograph'}
-                  </button>
-                  {draft.photo && (
-                    <button
-                      type="button"
-                      className={action}
-                      onClick={() => setDraft((old) => (old ? { ...old, photo: null } : old))}
-                    >
-                      Remove
-                    </button>
-                  )}
-                  <p className="text-xs text-[#53647C]">
-                    Up to 5 MB; optimized locally before saving. Optional.
-                  </p>
-                </div>
-              </div>
-            </details>
-
-            {/* 2. Identity & Contact */}
-            <details open={profile.completion.sections?.personal === false} className={panel}>
-              <summary className={summary}>
-                Publishing identity &amp; contact <ChevronDown size={16} />
+                Publishing identity &amp; contact <ChevronDown size={16} className="text-[#64748B] transition-transform group-open:rotate-180" />
               </summary>
               <div className="grid gap-4 pt-3 sm:grid-cols-2">
                 <label className="block space-y-1.5 text-xs font-medium text-[#53647C]">
@@ -875,30 +905,40 @@ export function AccountAuthorProfile({
             </details>
           </fieldset>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={!changed || busy || photoBusy || (bankDirty && !bankConsent)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A2A66] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66]"
-            >
-              {busy || photoBusy ? <AstralinkBusyIcon /> : <Save size={16} />}{' '}
-              {busy ? 'Saving…' : photoBusy ? 'Preparing photograph…' : 'Save author details'}
-            </button>
-            <button
-              type="button"
-              disabled={busy || photoBusy}
-              className={action}
-              onClick={() => {
-                if (changed && !window.confirm('Discard unsaved author profile changes?')) return;
-                setRetry((value) => value + 1);
-              }}
-            >
-              Refresh details
-            </button>
+          <div
+            className={
+              changed
+                ? 'sticky bottom-[76px] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0A2A66]/20 bg-white/95 px-4 py-3 shadow-[0_8px_24px_-8px_rgba(10,42,102,0.18)] backdrop-blur-md md:bottom-4'
+                : 'flex flex-wrap items-center justify-between gap-3 pt-1'
+            }
+          >
+            <span className="text-[13px] font-medium text-[#0A2A66]">
+              {changed ? 'Unsaved profile changes' : 'All changes saved'}
+            </span>
+            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+              <button
+                type="button"
+                disabled={busy || photoBusy}
+                className={action}
+                onClick={() => {
+                  if (changed && !window.confirm('Discard unsaved author profile changes?')) return;
+                  setRetry((value) => value + 1);
+                }}
+              >
+                {changed ? 'Reset' : 'Refresh'}
+              </button>
+              <button
+                type="submit"
+                disabled={!changed || busy || photoBusy || (bankDirty && !bankConsent)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#0A2A66] px-4 py-2 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#14377A] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
+              >
+                {busy || photoBusy ? <AstralinkBusyIcon /> : <Save size={15} />}{' '}
+                {busy ? 'Saving…' : photoBusy ? 'Preparing photo…' : 'Save profile'}
+              </button>
+            </div>
           </div>
         </form>
       )}
-      {profile && canEditAuthorProfile(profile) && fallback}
     </section>
   );
 }

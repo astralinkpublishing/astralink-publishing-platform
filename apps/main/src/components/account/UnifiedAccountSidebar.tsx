@@ -1,72 +1,302 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, FileText, Headphones, House, UserRound, Wallet, ChartNoAxesColumn, FileSignature, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ChartNoAxesColumn,
+  FileSignature,
+  FileText,
+  Headphones,
+  House,
+  LayoutGrid,
+  Sparkles,
+  UserRound,
+  Wallet,
+  X,
+} from 'lucide-react';
 import './unifiedAccountShell.css';
 
-export type AccountMenuId = 'home' | 'plans' | 'agreement' | 'books' | 'payments' | 'royalties' | 'documents' | 'support' | 'profile';
-export interface AccountMenuItem { id: AccountMenuId; href: string; onSelect?: () => void; badge?: number }
+export type AccountMenuId =
+  | 'home'
+  | 'plans'
+  | 'agreement'
+  | 'books'
+  | 'payments'
+  | 'royalties'
+  | 'documents'
+  | 'support'
+  | 'profile';
+
+export interface AccountMenuItem {
+  id: AccountMenuId;
+  href: string;
+  onSelect?: () => void;
+  badge?: number;
+}
+
 const menu = {
-  home: { label: 'Dashboard', icon: House },
-  plans: { label: 'Publishing Plans', icon: BookOpen },
-  agreement: { label: 'Agreements', icon: FileSignature }, books: { label: 'My Books', icon: BookOpen },
-  payments: { label: 'Payments', icon: Wallet }, royalties: { label: 'Royalties', icon: ChartNoAxesColumn },
-  documents: { label: 'Documents', icon: FileText }, support: { label: 'Support', icon: Headphones },
-  profile: { label: 'My Profile', icon: UserRound },
+  home: { label: 'Dashboard', shortLabel: 'Home', icon: House },
+  books: { label: 'My Books', shortLabel: 'Books', icon: BookOpen },
+  agreement: { label: 'Agreements', shortLabel: 'Agreements', icon: FileSignature },
+  plans: { label: 'Publishing Plans', shortLabel: 'Plans', icon: Sparkles },
+  payments: { label: 'Payments', shortLabel: 'Payments', icon: Wallet },
+  royalties: { label: 'Royalties', shortLabel: 'Royalties', icon: ChartNoAxesColumn },
+  documents: { label: 'Documents', shortLabel: 'Documents', icon: FileText },
+  profile: { label: 'My Profile', shortLabel: 'Profile', icon: UserRound },
+  support: { label: 'Support', shortLabel: 'Support', icon: Headphones },
 } as const;
-const groups: { label?: string; ids: AccountMenuId[] }[] = [
-  { ids: ['home', 'plans', 'agreement'] },
-  { ids: ['books', 'payments', 'royalties', 'documents'] },
-  { ids: ['profile', 'support'] },
+
+const groups: { label: string; ids: AccountMenuId[] }[] = [
+  { label: 'Publishing', ids: ['home', 'books', 'agreement', 'plans'] },
+  { label: 'Finance & Files', ids: ['payments', 'royalties', 'documents'] },
+  { label: 'Account', ids: ['profile', 'support'] },
 ];
-export default function UnifiedAccountSidebar({ items, active, logoSrc = '/assets/identity/astralink-horizontal.svg' }: {
-  items: readonly AccountMenuItem[]; active: AccountMenuId; logoSrc?: string;
+
+const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['home', 'books', 'agreement', 'profile'];
+
+export default function UnifiedAccountSidebar({
+  items,
+  active,
+  logoSrc = '/assets/identity/astralink-horizontal.svg',
+}: {
+  items: readonly AccountMenuItem[];
+  active: AccountMenuId;
+  logoSrc?: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const menuId = useId();
-  const sidebarRef = useRef<HTMLElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setExpanded(false); }, [active]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const sheetId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
-    if (!expanded) return;
+    setMoreOpen(false);
+  }, [active]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setExpanded(false); toggleRef.current?.focus(); }
-    };
-    const onPointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !sidebarRef.current?.contains(event.target)) setExpanded(false);
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+        moreBtnRef.current?.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer); };
-  }, [expanded]);
-  const selected = menu[active]; const CurrentIcon = selected.icon;
-  return <aside ref={sidebarRef} className={'ua-sidebar'+(expanded?' ua-sidebar-expanded':'')} aria-label="My Account navigation">
-    <div className="ua-sidebar-brand">
-      <a href="/" aria-label="Astralink Publishing website"><img src={logoSrc} alt="Astralink Publishing" /></a>
-      <button ref={toggleRef} type="button" className="ua-mobile-menu" aria-label={expanded ? "Close account menu" : "Open account menu: "+selected.label} aria-expanded={expanded} aria-controls={menuId} onClick={() => setExpanded(v => !v)}>
-        <CurrentIcon size={17} aria-hidden="true" /><span>{selected.label}</span>{expanded ? <X size={16} /> : <ChevronDown size={16} />}
-      </button>
-    </div>
-    <nav id={menuId} className={'ua-menu' + (expanded ? ' ua-menu-open' : '')} aria-label="Account sections">
-      {groups.map((group, i) => {
-        const visible = group.ids.map(id => items.find(item => item.id === id)).filter((item): item is AccountMenuItem => Boolean(item));
-        if (!visible.length) return null;
-        return <div className="ua-menu-group" key={i}>
-          {group.label && <span className="ua-menu-label">{group.label}</span>}
-          {visible.map(item => {
-            const { label, icon: Icon } = menu[item.id];
-            return <a key={item.id} href={item.href} aria-current={active === item.id ? 'page' : undefined}
-              className={'ua-menu-item' + (active === item.id ? ' ua-menu-active' : '')}
-              onClick={event => {
-                if (item.onSelect && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
-                  event.preventDefault(); item.onSelect();
-                }
-                setExpanded(false);
-              }}>
-              <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
-              {!!item.badge && <span className="ua-menu-count" aria-label={item.badge + ' pending'}>{item.badge}</span>}
-            </a>;
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
+  const byId = new Map<AccountMenuId, AccountMenuItem>();
+  for (const item of items) byId.set(item.id, item);
+
+  const primaryMobileItems = MOBILE_PRIMARY_IDS.map((id) => byId.get(id)).filter(
+    (item): item is AccountMenuItem => Boolean(item),
+  );
+  const primaryIdSet = new Set(primaryMobileItems.map((item) => item.id));
+  const secondaryMobileItems = items.filter((item) => !primaryIdSet.has(item.id));
+  const secondaryActive = secondaryMobileItems.some((item) => item.id === active);
+  const secondaryBadgeTotal = secondaryMobileItems.reduce(
+    (sum, item) => sum + (item.badge ?? 0),
+    0,
+  );
+
+  const selected = menu[active] ?? menu.home;
+
+  function handleNavigate(
+    event: React.MouseEvent<HTMLAnchorElement>,
+    item: AccountMenuItem,
+  ) {
+    if (
+      item.onSelect &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.button === 0
+    ) {
+      event.preventDefault();
+      item.onSelect();
+    }
+    setMoreOpen(false);
+  }
+
+  return (
+    <>
+      {/* Desktop Full-Height Sidebar + Compact Mobile Top Header */}
+      <aside className="ua-sidebar" aria-label="Author Studio navigation">
+        <div className="ua-sidebar-brand">
+          <a href="/" className="ua-brand-link" aria-label="Astralink Publishing website">
+            <img src={logoSrc} alt="Astralink Publishing" />
+            <span className="ua-brand-caption">Author Studio</span>
+          </a>
+          <div className="ua-mobile-title" aria-hidden="true">
+            <span>{selected.label}</span>
+          </div>
+          <a href="/" className="ua-mobile-site-link">
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Website</span>
+          </a>
+        </div>
+
+        <nav className="ua-menu" aria-label="Author Studio sections">
+          {groups.map((group) => {
+            const visible = group.ids
+              .map((id) => byId.get(id))
+              .filter((item): item is AccountMenuItem => Boolean(item));
+            if (!visible.length) return null;
+            return (
+              <div className="ua-menu-group" key={group.label}>
+                <span className="ua-menu-label">{group.label}</span>
+                {visible.map((item) => {
+                  const { label, icon: Icon } = menu[item.id];
+                  const isActive = active === item.id;
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.href}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={'ua-menu-item' + (isActive ? ' ua-menu-active' : '')}
+                      onClick={(event) => handleNavigate(event, item)}
+                    >
+                      <Icon size={17} strokeWidth={isActive ? 2 : 1.75} aria-hidden="true" />
+                      <span>{label}</span>
+                      {!!item.badge && (
+                        <span className="ua-menu-count" aria-label={`${item.badge} pending`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </a>
+                  );
+                })}
+              </div>
+            );
           })}
-        </div>;
-      })}
-    </nav>
-  </aside>;
+        </nav>
+
+        <div className="ua-sidebar-footer">
+          <a href="/" className="ua-back-site">
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Back to Website</span>
+          </a>
+        </div>
+      </aside>
+
+      {/* Mobile Native-App 5-Tab Bottom Navigation */}
+      <nav className="ua-mobile-bottom-nav" aria-label="Author Studio mobile navigation">
+        {primaryMobileItems.map((item) => {
+          const { shortLabel, icon: Icon } = menu[item.id];
+          const isActive = active === item.id && !moreOpen;
+          return (
+            <a
+              key={item.id}
+              href={item.href}
+              aria-current={active === item.id ? 'page' : undefined}
+              className={'ua-mobile-tab' + (isActive ? ' is-active' : '')}
+              onClick={(event) => handleNavigate(event, item)}
+            >
+              <span className="ua-mobile-tab-icon">
+                <Icon size={20} strokeWidth={isActive ? 2.1 : 1.75} aria-hidden="true" />
+                {!!item.badge && (
+                  <span className="ua-mobile-tab-badge" aria-label={`${item.badge} pending`}>
+                    {item.badge > 9 ? '9+' : item.badge}
+                  </span>
+                )}
+              </span>
+              <span className="ua-mobile-tab-label">{shortLabel}</span>
+            </a>
+          );
+        })}
+
+        <button
+          ref={moreBtnRef}
+          type="button"
+          className={'ua-mobile-tab' + (moreOpen || secondaryActive ? ' is-active' : '')}
+          aria-expanded={moreOpen}
+          aria-controls={sheetId}
+          aria-label={moreOpen ? 'Close more menu' : 'More sections'}
+          onClick={() => setMoreOpen((v) => !v)}
+        >
+          <span className="ua-mobile-tab-icon">
+            {moreOpen ? (
+              <X size={20} strokeWidth={2.1} aria-hidden="true" />
+            ) : (
+              <LayoutGrid
+                size={20}
+                strokeWidth={secondaryActive ? 2.1 : 1.75}
+                aria-hidden="true"
+              />
+            )}
+            {!moreOpen && secondaryBadgeTotal > 0 && (
+              <span className="ua-mobile-tab-badge" aria-label={`${secondaryBadgeTotal} pending`}>
+                {secondaryBadgeTotal > 9 ? '9+' : secondaryBadgeTotal}
+              </span>
+            )}
+          </span>
+          <span className="ua-mobile-tab-label">More</span>
+        </button>
+      </nav>
+
+      {/* Mobile Slide-Up Sheet for Secondary Sections */}
+      {moreOpen && (
+        <div
+          className="ua-sheet-backdrop"
+          role="presentation"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            ref={sheetRef}
+            id={sheetId}
+            role="dialog"
+            aria-modal="true"
+            aria-label="More Author Studio sections"
+            className="ua-sheet"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ua-sheet-handle" aria-hidden="true" />
+            <div className="ua-sheet-header">
+              <span>More sections</span>
+              <button
+                type="button"
+                className="ua-sheet-close"
+                aria-label="Close menu"
+                onClick={() => setMoreOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="ua-sheet-grid">
+              {secondaryMobileItems.map((item) => {
+                const { label, icon: Icon } = menu[item.id];
+                const isActive = active === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={'ua-sheet-item' + (isActive ? ' is-active' : '')}
+                    onClick={(event) => handleNavigate(event, item)}
+                  >
+                    <span className="ua-sheet-item-icon">
+                      <Icon size={18} strokeWidth={isActive ? 2 : 1.75} aria-hidden="true" />
+                    </span>
+                    <span className="ua-sheet-item-label">{label}</span>
+                    {!!item.badge && (
+                      <span className="ua-menu-count" aria-label={`${item.badge} pending`}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </a>
+                );
+              })}
+            </div>
+            <div className="ua-sheet-footer">
+              <a href="/" className="ua-back-site">
+                <ArrowLeft size={15} aria-hidden="true" />
+                <span>Back to Astralink Website</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

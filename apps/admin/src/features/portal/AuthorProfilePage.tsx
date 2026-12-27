@@ -62,7 +62,7 @@ const OTHER_DISTRICT_VALUE = '__other__';
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 const selectClass =
-  'w-full min-h-[44px] appearance-none rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] pl-3.5 pr-9 py-2 text-[14px] text-[var(--ds-text)] transition-colors focus-visible:border-[var(--ds-navy)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ds-surface-subtle)] disabled:text-[var(--ds-text-muted)]';
+  'w-full min-h-[44px] appearance-none rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] pl-3.5 pr-9 py-2 text-base sm:text-[14px] text-[var(--ds-text)] transition-colors focus-visible:border-[var(--ds-navy)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:bg-[var(--ds-surface-subtle)] disabled:text-[var(--ds-text-muted)]';
 
 const cardClass =
   'group rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] transition-colors open:border-[var(--ds-border-strong)]';

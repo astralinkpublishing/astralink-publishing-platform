@@ -4,7 +4,11 @@ import { AstralinkLoader } from '../components/common/AstralinkLoader';
 import { FreeEnquiryFlow } from '../components/publish/FreeEnquiryFlow';
 import { CanonicalPublishingRequestFlow, hostedIntake } from '../components/publish/CanonicalPublishingRequestFlow';
 import { canonicalRequestTarget } from '../features/agreements/stagingConfig';
-import type { PageId } from '../data/publishingData';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN_ID,
+  type PageId,
+} from '../data/publishingData';
 import { usePublishingPlans } from '../hooks/usePublishingPlans';
 import { useAuth } from '../context/AuthContext';
 import { mountedPublishingStart, publishingPlanHref } from '../lib/unifiedAccountRoutes';
@@ -33,10 +37,18 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
     rawPlanId: string | undefined,
     targetMode: PublishJourneyMode,
   ): string => {
+    const normalizedRaw = rawPlanId?.trim().toLowerCase();
+    if (
+      ENABLE_PUBLIC_ZERO_TEST_PLAN &&
+      targetMode === 'buy' &&
+      normalizedRaw === PUBLIC_ZERO_TEST_PLAN_ID
+    ) {
+      return PUBLIC_ZERO_TEST_PLAN_ID;
+    }
     if (
       canonicalRequestTarget &&
       targetMode === 'buy' &&
-      rawPlanId?.trim().toLowerCase() === 'internal_test_v1'
+      normalizedRaw === 'internal_test_v1'
     ) {
       return 'internal_test_v1';
     }

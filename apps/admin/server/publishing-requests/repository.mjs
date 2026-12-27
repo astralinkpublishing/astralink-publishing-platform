@@ -38,11 +38,21 @@ import {
 import {
   INTERNAL_TEST_PLAN_ENTRY,
   INTERNAL_TEST_PLAN_ID,
+  PUBLIC_ZERO_TEST_PLAN_ID,
   isActorEligibleForInternalTestPlan,
   isVerifiedInternalTestRequest,
   readInternalTestPlanConfig,
   updateInternalTestPlanConfig,
 } from './internal-test-plan.mjs';
+
+function isZeroDueTestCatalogEntry(catalogEntry) {
+  return Boolean(
+    catalogEntry &&
+      catalogEntry.basePricePaise === 0 &&
+      ((catalogEntry.planId === INTERNAL_TEST_PLAN_ID && catalogEntry.isInternalTestPlan === true) ||
+        catalogEntry.planId === PUBLIC_ZERO_TEST_PLAN_ID),
+  );
+}
 
 /**
  * Publishing Requests & Agreement Persistence Service (`publishing_requests`).
@@ -572,7 +582,7 @@ export function createPublishingRequestService({
       const nowIso = getNowIso();
       const { catalogEntry, ...material } = validated;
       if (catalogEntry.planId === paidId) throw new BackendHttpError(403,'TEST_WEBSITE_ONLY','Use the staging website.');
-      const isInternalTest = catalogEntry.planId === INTERNAL_TEST_PLAN_ID && catalogEntry.isInternalTestPlan === true;
+      const isInternalTest = isZeroDueTestCatalogEntry(catalogEntry);
       const payloadHash = hashPayloadCanonical({
         ...material,
         planId: catalogEntry.planId,
@@ -1578,11 +1588,16 @@ export function createPublishingRequestService({
           );
         }
         const agreedTotalPaise = grossPaise - negotiatedDiscountPaise;
-        if ((current.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID || current.promotion?.test) && agreedTotalPaise !== 0) {
+        if (
+          (current.selectedPlanSnapshot?.planId === INTERNAL_TEST_PLAN_ID ||
+            current.selectedPlanSnapshot?.planId === PUBLIC_ZERO_TEST_PLAN_ID ||
+            current.promotion?.test) &&
+          agreedTotalPaise !== 0
+        ) {
           throw new BackendHttpError(
             400,
             'VALIDATION_ERROR',
-            'Internal Test Plan agreements must remain ₹0 and cannot include billable charges.',
+            'Test Plan agreements must remain ₹0 and cannot include billable charges.',
           );
         }
 
@@ -2599,7 +2614,7 @@ export function createPublishingRequestService({
       const promoCode=typeof payload.promoCode==='string'?payload.promoCode.trim().toUpperCase():'';
       if (('promoCode' in payload || 'promoRevision' in payload) && (!Number.isSafeInteger(payload.promoRevision) || !/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(promoCode)))
         throw new BackendHttpError(400,'INVALID_PROMO','Invalid promo code.');
-      const isInternalTest = catalogEntry.planId === INTERNAL_TEST_PLAN_ID && catalogEntry.isInternalTestPlan === true;
+      const isInternalTest = isZeroDueTestCatalogEntry(catalogEntry);
 
       const authorName = typeof payload.authorName === 'string' ? payload.authorName.trim() : '';
       const bookTitle = typeof payload.bookTitle === 'string' ? payload.bookTitle.trim() : '';
@@ -4257,7 +4272,7 @@ export function createPublishingRequestService({
           'Plan version is stale. Refresh available plans.',
         );
       }
-      const isInternalTest = catalogEntry.planId === INTERNAL_TEST_PLAN_ID && catalogEntry.isInternalTestPlan === true;
+      const isInternalTest = isZeroDueTestCatalogEntry(catalogEntry);
 
       const nowIso = getNowIso();
 

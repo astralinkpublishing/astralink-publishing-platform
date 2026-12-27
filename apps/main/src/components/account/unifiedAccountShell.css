@@ -1,71 +1,607 @@
-/* Shared customer account shell, isolated from the public site and admin. */
-.ua-shell{background:#f8f9fb;min-height:100dvh;color:#0a2a66}
-.ua-layout{display:grid;min-height:100dvh;grid-template-columns:220px minmax(0,1fr);align-items:start;max-width:1440px;margin:auto;padding:24px;gap:32px}
-.ua-sidebar{position:sticky;top:24px;min-width:0;border:1px solid #e2e6ec;border-radius:16px;background:#fff;padding:16px 12px;box-sizing:border-box;max-height:calc(100dvh - 48px);overflow:auto}
-.ua-sidebar-brand{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px 18px}
-.ua-sidebar-brand a{display:block;min-width:0}
-.ua-sidebar-brand img{display:block;width:144px;max-width:100%;height:auto;object-fit:contain}
-.ua-menu{display:flex;flex-direction:column;gap:0}
-.ua-menu-group{display:flex;flex-direction:column;gap:3px;padding:12px 0;border-top:1px solid #e7ebf1}
-.ua-menu-group:first-child{padding-top:4px;border-top:0}
-.ua-menu-group:last-child{padding-bottom:0}
-.ua-menu-label{font-size:10px;letter-spacing:.07em;font-weight:600;text-transform:uppercase;color:#53647c;padding:0 10px 3px}
-.ua-menu-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border-radius:8px;color:#53647c;font-size:13px;font-weight:500;line-height:1.35;text-decoration:none;box-sizing:border-box;transition:background .15s,color .15s}
-.ua-menu-item svg{flex-shrink:0}
-.ua-menu-item span:nth-child(2){flex:1;min-width:0}
-.ua-menu-item:hover{background:#f2f5f9;color:#0a2a66}
-.ua-menu-item.ua-menu-active{background:#e8edf5;color:#0a2a66;font-weight:600}
-.ua-menu-item:focus-visible,.ua-mobile-menu:focus-visible,.ua-sidebar-brand a:focus-visible{outline:2px solid #0a2a66;outline-offset:2px}
-.ua-menu-count{font-size:11px;font-variant-numeric:tabular-nums;color:#ad5528}
-.ua-mobile-menu{display:none}
-.ua-main{min-width:0;width:100%;max-width:1048px;margin:0 auto}
-.ua-greeting{padding:34px 12px 32px;text-align:center;color:#0a2a66}
-.ua-greeting svg{display:block;margin:0 auto 12px;color:#ce6c2f}
-.ua-greeting h1{margin:0;font-size:clamp(24px,3vw,34px);font-weight:500;letter-spacing:-.035em;line-height:1.18}
-.ua-overview{max-width:850px;margin:0 auto}
-.ua-account-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:44px}
-.ua-book-placeholder{width:72px;min-height:104px;display:grid;place-items:center;flex-shrink:0;background:#eef2f7;color:#53647c;border-radius:5px;border:1px solid #e2e6ec}
-.ua-portal-frame.portal-shell-frame{grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1440px;margin:0 auto;padding:24px;align-items:start}
-.ua-portal-frame .portal-shell-main{min-height:calc(100dvh - 48px)}
-@media(max-width:767px){
- .ua-layout,.ua-portal-frame.portal-shell-frame{display:flex;flex-direction:column;padding:12px;gap:12px}
- .ua-sidebar{position:relative;top:auto;width:100%;max-height:none;overflow:visible;padding:8px 10px;border-radius:12px}
- .ua-sidebar-brand{padding:0;gap:8px;min-height:44px}
- .ua-sidebar-brand img{width:112px}
- .ua-mobile-menu{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 9px;border:0;border-radius:8px;background:#eef2f7;color:#0a2a66;font:inherit;font-size:12px;font-weight:600}
- .ua-menu{display:none;margin-top:10px}.ua-menu.ua-menu-open{display:flex}
- .ua-greeting{padding:25px 0 24px}
- .ua-portal-frame .portal-shell-main{width:100%;min-height:calc(100dvh - 90px)}
-}
-@media(prefers-reduced-motion:reduce){.ua-menu-item{transition:none}}
+/* ============================================================================
+ * Astralink Author Studio — Unified Desktop Sidebar & Mobile Native Bottom Nav
+ * Quiet Workspace aesthetic matching Admin Panel: single sans-serif scale,
+ * crisp 1px borders, full-height desktop rail, and 5-tab mobile bottom bar.
+ * ============================================================================ */
 
-.ua-menu-item .ua-menu-count{flex:none}
-.ua-portal-frame .portal-shell-main > header{min-height:44px}
-
-/* UA07: compact sticky mobile navigation, with bounded scrolling and safe-area space. */
-@media(max-width:767px){
- .ua-layout,.ua-portal-frame.portal-shell-frame{padding:12px max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
- .ua-sidebar{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:30;align-self:stretch;box-shadow:0 4px 18px rgba(10,42,102,.045)}
- .ua-sidebar-expanded .ua-menu{max-height:min(58dvh,460px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-bottom:4px}
- .ua-mobile-menu{min-width:0;max-width:62%;text-align:left}
- .ua-mobile-menu span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .ua-mobile-menu svg{flex:none}
- .ua-account-bar{min-height:40px}
- .ua-greeting h1{overflow-wrap:anywhere}
- .ua-main,.ua-portal-frame .portal-shell-main{max-width:100%;min-width:0}
+/* Force unified sans-serif scale across the entire Author Studio & /account shell
+   (prevents public site-theme.css Playfair Display serif from bleeding into workspace forms). */
+.ua-shell,
+.ua-shell h1,
+.ua-shell h2,
+.ua-shell h3,
+.ua-shell h4,
+.ua-shell input,
+.ua-shell select,
+.ua-shell textarea,
+.ua-shell button,
+.ua-sidebar,
+.ua-menu-item,
+.ua-mobile-bottom-nav,
+.ua-sheet {
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Geist Variable', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* Match shared account navigation typography in both bundles. */
-.ua-sidebar,.ua-menu-item,.ua-mobile-menu{font-family:'Plus Jakarta Sans','Plus Jakarta Sans Variable','Noto Sans Devanagari',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-
-/* Keep the workspace menu below the shared site header. */
-.ua-sidebar{top:81px;max-height:calc(100dvh - 97px)}
-.ua-sidebar-brand a{display:none}
-@media(min-width:900px){.ua-sidebar{top:97px;max-height:calc(100dvh - 121px)}}
-@media(min-width:768px){.ua-sidebar-brand{display:none}}
-@media(max-width:767px){
-  .ua-sidebar{top:73px;max-height:calc(100dvh - 154px - env(safe-area-inset-bottom));overflow:auto}
-  .ua-mobile-menu{max-width:100%;width:100%;justify-content:flex-start;background:white;font-size:14px}
-  .ua-mobile-menu span{flex:1}
+.ua-shell {
+  background: #F8F9FB;
+  min-height: 100dvh;
+  color: #0F172A;
 }
-.ua-layout,.ua-shell,.ua-portal-frame.portal-shell-frame,.ua-portal-frame .portal-shell-main{min-height:calc(100dvh - 73px)}
+
+.ua-layout,
+.ua-portal-frame.portal-shell-frame {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+
+/* Full-height fixed desktop sidebar */
+.ua-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+  border-right: 1px solid #E5E9F0;
+  padding: 18px 12px 14px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  z-index: 25;
+}
+
+.ua-sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 10px 18px;
+  border-bottom: 1px solid #EEF1F6;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.ua-brand-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.ua-brand-link img {
+  display: block;
+  width: 146px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.ua-brand-caption {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #64748B;
+}
+
+.ua-mobile-title,
+.ua-mobile-site-link {
+  display: none;
+}
+
+.ua-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.ua-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ua-menu-label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748B;
+  padding: 2px 10px 6px;
+}
+
+.ua-menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ua-menu-item svg {
+  flex-shrink: 0;
+  color: #64748B;
+  transition: color 140ms ease;
+}
+
+.ua-menu-item span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ua-menu-item:hover {
+  background: #F3F6FA;
+  color: #0A2A66;
+}
+
+.ua-menu-item:hover svg {
+  color: #0A2A66;
+}
+
+.ua-menu-item.ua-menu-active {
+  background: #EBF1FA;
+  color: #0A2A66;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #0A2A66;
+}
+
+.ua-menu-item.ua-menu-active svg {
+  color: #0A2A66;
+}
+
+.ua-menu-item:focus-visible,
+.ua-brand-link:focus-visible,
+.ua-back-site:focus-visible,
+.ua-mobile-tab:focus-visible,
+.ua-sheet-item:focus-visible,
+.ua-sheet-close:focus-visible {
+  outline: 2px solid #0A2A66;
+  outline-offset: 2px;
+}
+
+.ua-menu-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #FDF2EA;
+  border: 1px solid #F3D1B8;
+  font-size: 11px;
+  font-weight: 600;
+  color: #AD5528;
+}
+
+.ua-sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #EEF1F6;
+  flex-shrink: 0;
+}
+
+.ua-back-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ua-back-site:hover {
+  background: #F3F6FA;
+  color: #0A2A66;
+}
+
+/* Main Workspace Column */
+.ua-main {
+  min-width: 0;
+  width: 100%;
+  padding: 20px 32px 48px;
+  box-sizing: border-box;
+}
+
+.ua-portal-frame .portal-shell-main {
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 0 12px 36px;
+}
+
+.ua-portal-frame .portal-shell-main > header {
+  min-height: 52px;
+}
+
+.ua-account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 44px;
+  max-width: 960px;
+  margin: 0 auto 8px;
+}
+
+.ua-overview {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.ua-greeting {
+  padding: 20px 4px 24px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #0F172A;
+}
+
+.ua-greeting svg {
+  display: block;
+  flex-shrink: 0;
+  color: #CE6C2F;
+}
+
+.ua-greeting h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: #0F172A;
+  overflow-wrap: anywhere;
+}
+
+.ua-book-placeholder {
+  width: 72px;
+  min-height: 104px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #EEF2F7;
+  color: #53647C;
+  border-radius: 6px;
+  border: 1px solid #E2E6EC;
+}
+
+/* Hide mobile-only bars on desktop */
+.ua-mobile-bottom-nav,
+.ua-sheet-backdrop {
+  display: none;
+}
+
+/* ============================================================================
+ * Mobile (< 768px): Compact 56px Top App Bar + Native 5-Tab Bottom Navigation
+ * ============================================================================ */
+@media (max-width: 767px) {
+  .ua-layout,
+  .ua-portal-frame.portal-shell-frame {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  .ua-sidebar {
+    position: sticky;
+    top: 0;
+    height: auto;
+    width: 100%;
+    padding: max(8px, env(safe-area-inset-top)) 14px 8px;
+    border-right: 0;
+    border-bottom: 1px solid #E5E9F0;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    overflow: visible;
+    z-index: 35;
+  }
+
+  .ua-sidebar-brand {
+    padding: 0;
+    margin: 0;
+    border-bottom: 0;
+    min-height: 40px;
+  }
+
+  .ua-brand-link img {
+    width: 112px;
+  }
+
+  .ua-brand-caption {
+    display: none;
+  }
+
+  .ua-mobile-title {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  .ua-mobile-title span {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0F172A;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ua-mobile-site-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    border: 1px solid #E5E9F0;
+    background: #F8FAFC;
+    font-size: 12px;
+    font-weight: 600;
+    color: #0A2A66;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+
+  /* Hide desktop sidebar list & footer on mobile — replaced by native bottom bar */
+  .ua-menu,
+  .ua-sidebar-footer {
+    display: none;
+  }
+
+  .ua-main {
+    padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+  }
+
+  .ua-portal-frame .portal-shell-main {
+    width: 100%;
+    min-height: auto;
+    padding: 0 0 24px;
+  }
+
+  .ua-account-bar {
+    display: none;
+  }
+
+  .ua-greeting {
+    padding: 8px 2px 16px;
+    gap: 10px;
+  }
+
+  .ua-greeting svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ua-greeting h1 {
+    font-size: 21px;
+  }
+
+  /* Native 5-Tab Bottom Bar */
+  .ua-mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid #E5E9F0;
+    box-shadow: 0 -6px 24px -14px rgba(15, 23, 42, 0.14);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    padding: 4px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  .ua-mobile-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 5px 2px;
+    border: 0;
+    background: transparent;
+    color: #64748B;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease;
+  }
+
+  .ua-mobile-tab.is-active {
+    color: #0A2A66;
+  }
+
+  .ua-mobile-tab.is-active::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 2.5px;
+    border-radius: 0 0 999px 999px;
+    background: #CE6C2F;
+  }
+
+  .ua-mobile-tab-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ua-mobile-tab-badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #CE6C2F;
+    color: #FFFFFF;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .ua-mobile-tab-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Slide-Up Secondary Sheet */
+  .ua-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(15, 23, 42, 0.36);
+    backdrop-filter: blur(2px);
+  }
+
+  .ua-sheet {
+    width: 100%;
+    background: #FFFFFF;
+    border-radius: 20px 20px 0 0;
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom));
+    box-shadow: 0 -14px 40px -12px rgba(15, 23, 42, 0.22);
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .ua-sheet-handle {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #CBD5E1;
+    margin: 0 auto 12px;
+  }
+
+  .ua-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 12px;
+    border-bottom: 1px solid #EEF1F6;
+    font-size: 14px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+
+  .ua-sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 0;
+    background: #F1F5F9;
+    color: #475569;
+    cursor: pointer;
+  }
+
+  .ua-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 14px 0;
+  }
+
+  .ua-sheet-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #E5E9F0;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .ua-sheet-item.is-active {
+    background: #EBF1FA;
+    border-color: #B8CBEB;
+    color: #0A2A66;
+  }
+
+  .ua-sheet-item-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #0A2A66;
+    flex-shrink: 0;
+  }
+
+  .ua-sheet-item-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ua-sheet-footer {
+    border-top: 1px solid #EEF1F6;
+    padding-top: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ua-menu-item,
+  .ua-menu-item svg,
+  .ua-back-site,
+  .ua-mobile-tab {
+    transition: none;
+  }
+}

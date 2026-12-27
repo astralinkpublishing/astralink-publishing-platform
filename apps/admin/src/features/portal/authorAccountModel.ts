@@ -340,75 +340,37 @@ export interface NavBadgeCounts {
 }
 
 /**
- * Returns desktop horizontal navigation items strictly filtered by verified account eligibility.
- * - Activated Author: Home, My Books, Payments, Royalties, My Documents, Support (My Profile stays in header).
- * - Publishing Applicant: Home, Agreement, [Payments, My Documents if executed], Support.
- * - Registered User: Home, Publishing Plans, Support.
+ * Returns unified desktop navigation items shared across all signed-in accounts
+ * (new users, applicants, and activated authors). Empty states handle sections
+ * without active records while backend authorization remains strictly enforced.
  */
 export function getEligibleDesktopNav(
-  eligibility: AccountEligibilitySnapshot,
+  _eligibility: AccountEligibilitySnapshot,
   badges: NavBadgeCounts = {},
 ): PortalNavDescriptor[] {
-  if (eligibility.state === 'activated_author') {
-    return [
-      { id: 'home', label: 'Home', mobileLabel: 'Home' },
-      {
-        id: 'books',
-        label: 'My Books',
-        mobileLabel: 'Books',
-        badge: badges.pendingBookActions || undefined,
-      },
-      {
-        id: 'payments',
-        label: 'Payments',
-        mobileLabel: 'Payments',
-        badge: badges.pendingPayments || undefined,
-      },
-      { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
-      { id: 'documents', label: 'My Documents', mobileLabel: 'Documents' },
-      {
-        id: 'support',
-        label: 'Support',
-        mobileLabel: 'Support',
-        badge: badges.openSupport || undefined,
-      },
-    ];
-  }
-
-  if (eligibility.state === 'publishing_applicant') {
-    const items: PortalNavDescriptor[] = [
-      { id: 'home', label: 'Home', mobileLabel: 'Home' },
-      {
-        id: 'agreement',
-        label: 'Agreement',
-        mobileLabel: 'Agreement',
-        badge: badges.pendingAgreement || undefined,
-      },
-    ];
-    if (eligibility.canAccessPayments) {
-      items.push({
-        id: 'payments',
-        label: 'Payments',
-        mobileLabel: 'Payments',
-        badge: badges.pendingPayments || undefined,
-      });
-    }
-    if (eligibility.canAccessDocuments) {
-      items.push({ id: 'documents', label: 'My Documents', mobileLabel: 'Documents' });
-    }
-    items.push({
-      id: 'support',
-      label: 'Support',
-      mobileLabel: 'Support',
-      badge: badges.openSupport || undefined,
-    });
-    return items;
-  }
-
-  // Registered User
   return [
     { id: 'home', label: 'Home', mobileLabel: 'Home' },
     { id: 'plans', label: 'Publishing Plans', mobileLabel: 'Plans' },
+    {
+      id: 'agreement',
+      label: 'Agreements',
+      mobileLabel: 'Agreements',
+      badge: badges.pendingAgreement || undefined,
+    },
+    {
+      id: 'books',
+      label: 'My Books',
+      mobileLabel: 'Books',
+      badge: badges.pendingBookActions || undefined,
+    },
+    {
+      id: 'payments',
+      label: 'Payments',
+      mobileLabel: 'Payments',
+      badge: badges.pendingPayments || undefined,
+    },
+    { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
+    { id: 'documents', label: 'My Documents', mobileLabel: 'Documents' },
     {
       id: 'support',
       label: 'Support',
@@ -419,108 +381,42 @@ export function getEligibleDesktopNav(
 }
 
 /**
- * Returns mobile bottom navigation items (<= 5 slots).
- * - Activated Author: Home, Books, Payments, Royalties, Profile (Documents & Support accessible via header + Profile).
- * - Publishing Applicant: Home, Agreement, [Payments if executed], Support, Profile.
- * - Registered User: Home, Plans, Support, Profile.
+ * Returns unified mobile bottom navigation items (5 slots) for all signed-in users.
+ * Secondary sections (Plans, Payments, Documents, Support) live in the mobile drawer/sheet.
  */
 export function getEligibleMobileNav(
-  eligibility: AccountEligibilitySnapshot,
+  _eligibility: AccountEligibilitySnapshot,
   badges: NavBadgeCounts = {},
 ): PortalNavDescriptor[] {
-  if (eligibility.state === 'activated_author') {
-    return [
-      { id: 'home', label: 'Home', mobileLabel: 'Home' },
-      {
-        id: 'books',
-        label: 'My Books',
-        mobileLabel: 'Books',
-        badge: badges.pendingBookActions || undefined,
-      },
-      {
-        id: 'payments',
-        label: 'Payments',
-        mobileLabel: 'Payments',
-        badge: badges.pendingPayments || undefined,
-      },
-      { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
-      {
-        id: 'profile',
-        label: 'My Profile',
-        mobileLabel: 'Profile',
-        badge: badges.profilePending || undefined,
-      },
-    ];
-  }
-
-  if (eligibility.state === 'publishing_applicant') {
-    const items: PortalNavDescriptor[] = [
-      { id: 'home', label: 'Home', mobileLabel: 'Home' },
-      {
-        id: 'agreement',
-        label: 'Agreement',
-        mobileLabel: 'Agreement',
-        badge: badges.pendingAgreement || undefined,
-      },
-    ];
-    if (eligibility.canAccessPayments) {
-      items.push({
-        id: 'payments',
-        label: 'Payments',
-        mobileLabel: 'Payments',
-        badge: badges.pendingPayments || undefined,
-      });
-    }
-    items.push({
-      id: 'support',
-      label: 'Support',
-      mobileLabel: 'Support',
-      badge: badges.openSupport || undefined,
-    });
-    items.push({
+  return [
+    { id: 'home', label: 'Home', mobileLabel: 'Home' },
+    {
+      id: 'books',
+      label: 'My Books',
+      mobileLabel: 'Books',
+      badge: badges.pendingBookActions || undefined,
+    },
+    {
+      id: 'agreement',
+      label: 'Agreements',
+      mobileLabel: 'Agreements',
+      badge: badges.pendingAgreement || undefined,
+    },
+    { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
+    {
       id: 'profile',
       label: 'My Profile',
       mobileLabel: 'Profile',
       badge: badges.profilePending || undefined,
-    });
-    return items.slice(0, 5);
-  }
-
-  return [
-    { id: 'home', label: 'Home', mobileLabel: 'Home' },
-    { id: 'plans', label: 'Publishing Plans', mobileLabel: 'Plans' },
-    {
-      id: 'support',
-      label: 'Support',
-      mobileLabel: 'Support',
-      badge: badges.openSupport || undefined,
     },
-    { id: 'profile', label: 'My Profile', mobileLabel: 'Profile' },
   ];
 }
 
 export function isNavAllowed(
-  navId: PortalNavId,
-  eligibility: AccountEligibilitySnapshot,
+  _navId: PortalNavId,
+  _eligibility: AccountEligibilitySnapshot,
 ): boolean {
-  if (navId === 'home' || navId === 'support' || navId === 'profile') return true;
-  if (eligibility.state === 'activated_author') {
-    return (
-      navId === 'books' ||
-      navId === 'payments' ||
-      navId === 'royalties' ||
-      navId === 'documents' ||
-      navId === 'plans' ||
-      navId === 'agreement'
-    );
-  }
-  if (eligibility.state === 'publishing_applicant') {
-    if (navId === 'agreement' || navId === 'plans') return true;
-    if (navId === 'payments') return eligibility.canAccessPayments;
-    if (navId === 'documents') return eligibility.canAccessDocuments;
-    return false;
-  }
-  return navId === 'plans';
+  return true;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -51,17 +51,26 @@ test('Phase 03: Registered User only sees Home, Publishing Plans, and Support (n
 
   const desktop = getEligibleDesktopNav(eligibility).map((i) => i.label);
   const mobile = getEligibleMobileNav(eligibility).map((i) => i.mobileLabel);
-  assert.deepEqual(desktop, ['Home', 'Publishing Plans', 'Support']);
-  assert.deepEqual(mobile, ['Home', 'Plans', 'Support', 'Profile']);
+  assert.deepEqual(desktop, [
+    'Home',
+    'Publishing Plans',
+    'Agreements',
+    'My Books',
+    'Payments',
+    'Royalties',
+    'My Documents',
+    'Support',
+  ]);
+  assert.deepEqual(mobile, ['Home', 'Books', 'Agreements', 'Royalties', 'Profile']);
 
-  assert.equal(isNavAllowed('books', eligibility), false);
-  assert.equal(isNavAllowed('royalties', eligibility), false);
-  assert.equal(isNavAllowed('payments', eligibility), false);
-  assert.equal(isNavAllowed('documents', eligibility), false);
+  assert.equal(isNavAllowed('books', eligibility), true);
+  assert.equal(isNavAllowed('royalties', eligibility), true);
+  assert.equal(isNavAllowed('payments', eligibility), true);
+  assert.equal(isNavAllowed('documents', eligibility), true);
   assert.equal(isNavAllowed('plans', eligibility), true);
 });
 
-test('Phase 03: Publishing Applicant unlocks Agreement before execution and Payments/Documents after execution — still gated until server workspace activation', () => {
+test('Phase 03: Publishing Applicant tracks execution state cleanly while keeping unified portal navigation', () => {
   const pendingApplicant = resolveAuthorAccountEligibility({
     hasVerifiedAuthorWorkspace: false,
     connected: true,
@@ -85,7 +94,7 @@ test('Phase 03: Publishing Applicant unlocks Agreement before execution and Paym
   assert.equal(pendingApplicant.canAccessDocuments, false);
   assert.deepEqual(
     getEligibleDesktopNav(pendingApplicant).map((i) => i.label),
-    ['Home', 'Agreement', 'Support'],
+    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
   );
 
   // After agreement execution, before server-confirmed workspace activation
@@ -119,11 +128,11 @@ test('Phase 03: Publishing Applicant unlocks Agreement before execution and Paym
   assert.equal(executedApplicant.canAccessPayments, true);
   assert.equal(executedApplicant.canAccessDocuments, true);
   assert.equal(executedApplicant.canAccessAuthorProfileFields, true);
-  assert.equal(isNavAllowed('books', executedApplicant), false);
-  assert.equal(isNavAllowed('royalties', executedApplicant), false);
+  assert.equal(isNavAllowed('books', executedApplicant), true);
+  assert.equal(isNavAllowed('royalties', executedApplicant), true);
   assert.deepEqual(
     getEligibleDesktopNav(executedApplicant).map((i) => i.label),
-    ['Home', 'Agreement', 'Payments', 'My Documents', 'Support'],
+    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
   );
 
   const steps = evaluateActivationPrerequisites(executedApplicant);
@@ -131,7 +140,7 @@ test('Phase 03: Publishing Applicant unlocks Agreement before execution and Paym
   assert.equal(steps.find((s) => s.id === 'activation')?.done, false);
 });
 
-test('Phase 01 & 03: Activated Author gets exact 6 desktop menus & 5 mobile menus and retains full access while starting an additional book', () => {
+test('Phase 01 & 03: Activated Author gets unified desktop & 5-slot mobile menus and retains full access while starting an additional book', () => {
   const crm = createDemoCrm();
   const authorA = crm.authors.find((a) => a.id === 'DEMO-A01')!;
   const projects = createDemoProjects().filter((p) => p.authorId === authorA.id);
@@ -159,11 +168,11 @@ test('Phase 01 & 03: Activated Author gets exact 6 desktop menus & 5 mobile menu
 
   assert.deepEqual(
     getEligibleDesktopNav(eligibility).map((i) => i.label),
-    ['Home', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
+    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
   );
   assert.deepEqual(
     getEligibleMobileNav(eligibility).map((i) => i.mobileLabel),
-    ['Home', 'Books', 'Payments', 'Royalties', 'Profile'],
+    ['Home', 'Books', 'Agreements', 'Royalties', 'Profile'],
   );
 });
 

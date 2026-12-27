@@ -19,7 +19,8 @@ import AgreementStudioDocument from './AgreementStudioDocument';
 import AgreementProductionHandoff from './AgreementProductionHandoff';
 import AgreementRevisionComparison from './AgreementRevisionComparison';
 import {useContext} from 'react';
-import {PublisherContext} from '../../agreements/AgreementPreferences';
+import {AgreementPreferences, PublisherContext} from '../../agreements/AgreementPreferences';
+import type {PublisherAgreementSettings} from '../../agreements/agreementModel';
 import {masterDraft} from './agreementDraftTemplate';
 import type {CrmAuthorProfileDocumentV1} from '../../../backend/contracts';
 import AgreementClauseReview from './AgreementClauseReview';
@@ -166,6 +167,8 @@ export interface ConnectedPublishingRequestsViewProps {
   getBearerToken?: () => Promise<string | null>;
   folder?: string;
   defaultActor?: string;
+  agreementSettings?: PublisherAgreementSettings;
+  onSaveAgreementSettings?: (next: PublisherAgreementSettings) => void | Promise<void>;
 }
 
 export default function ConnectedPublishingRequestsView({
@@ -173,6 +176,8 @@ export default function ConnectedPublishingRequestsView({
   getBearerToken,
   folder = '',
   defaultActor = 'Coordinator',
+  agreementSettings,
+  onSaveAgreementSettings,
 }: ConnectedPublishingRequestsViewProps) {
   const backend = usePublishingRequestsBackend({
     enabled: true,
@@ -185,7 +190,9 @@ export default function ConnectedPublishingRequestsView({
   const [showArchive,setShowArchive]=useState(false);
   useEffect(()=>{setShowArchive(false);setSelectedId('');},[folder]);
   const [advancedOpen,setAdvancedOpen]=useState(false);
-  const publisher = useContext(PublisherContext);
+  const contextPublisher = useContext(PublisherContext);
+  const publisher = agreementSettings ?? contextPublisher;
+  const [settingsModalTab, setSettingsModalTab] = useState<null | 'annexureB' | 'publisher'>(null);
   const [editing,setEditing]=useState(false);
   const [detailTab, setDetailTab] = useState<'document' | 'terms' | 'plan' | 'notes' | 'history'>('document');
   const [notice, setNotice] = useState('');
@@ -971,6 +978,29 @@ export default function ConnectedPublishingRequestsView({
         <div className="space-y-4 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-[10rem] flex-1"><Input aria-label="Search agreements" placeholder="Search author or book" value={backend.search} onChange={e=>backend.setSearch(e.target.value)}/></div>
+            <Button
+              size="sm"
+              variant="secondary"
+              leadingIcon={<SlidersHorizontal size={13} />}
+              onClick={() =>
+                onSaveAgreementSettings
+                  ? setSettingsModalTab('annexureB')
+                  : (window.location.hash = '#/settings/agreements')
+              }
+            >
+              Annexure B
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                onSaveAgreementSettings
+                  ? setSettingsModalTab('publisher')
+                  : (window.location.hash = '#/settings/publisher')
+              }
+            >
+              Publisher Details
+            </Button>
             <button type="button" aria-pressed={showArchive} onClick={()=>setShowArchive(v=>!v)} className={'mb-1.5 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium '+(showArchive?'border-[var(--ds-navy)] bg-[var(--ds-navy-soft)] text-[var(--ds-navy)]':'border-[var(--ds-border)] text-[var(--ds-text-muted)]')}>
               <Archive size={13}/>Archive ({archivedCount})
             </button>
@@ -999,13 +1029,16 @@ export default function ConnectedPublishingRequestsView({
                 size="sm"
                 variant="secondary"
                 disabled={draftStatus!=="saved" || backend.saving}
-                aria-label="Agreement Settings"
-                title="Agreement Settings"
+                leadingIcon={<SlidersHorizontal size={14} />}
                 onClick={() => {
-                  window.location.hash = '#/settings/agreements';
+                  if (onSaveAgreementSettings) {
+                    setSettingsModalTab('annexureB');
+                  } else {
+                    window.location.hash = '#/settings/agreements';
+                  }
                 }}
               >
-                <SlidersHorizontal size={14} />
+                Annexure B &amp; Publisher
               </Button>
               <Button
                 size="sm"
@@ -2598,6 +2631,48 @@ export default function ConnectedPublishingRequestsView({
           </div>
         </form>
       </Dialog>
+
+      {onSaveAgreementSettings && (
+        <Dialog
+          open={settingsModalTab !== null}
+          onOpenChange={(open) => {
+            if (!open) setSettingsModalTab(null);
+          }}
+          title="Annexure B & Publisher Details"
+          description="Changes apply live to new agreements and downloaded Draft / Executed PDFs."
+          maxWidth="lg"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2 border-b border-[var(--ds-border-subtle)] pb-3">
+              <Button
+                size="sm"
+                variant={settingsModalTab === 'annexureB' ? 'primary' : 'secondary'}
+                onClick={() => setSettingsModalTab('annexureB')}
+              >
+                Annexure B · Standard Terms
+              </Button>
+              <Button
+                size="sm"
+                variant={settingsModalTab === 'publisher' ? 'primary' : 'secondary'}
+                onClick={() => setSettingsModalTab('publisher')}
+              >
+                Publisher Details (9 Fields)
+              </Button>
+            </div>
+            {settingsModalTab && (
+              <AgreementPreferences
+                key={settingsModalTab}
+                settings={publisher}
+                terms={settingsModalTab === 'annexureB'}
+                preview={false}
+                save={async (next) => {
+                  await onSaveAgreementSettings(next);
+                }}
+              />
+            )}
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

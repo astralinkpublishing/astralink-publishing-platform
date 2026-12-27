@@ -1975,14 +1975,80 @@ export function createCentralIdentityService({
     };
   }
 
+  async function resolveAuthorProfileIdentity(actor) {
+    assertAuthenticatedHolder(actor);
+    const uid = String(actor.uid ?? '').trim();
+    if (!uid || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
+      throw new BackendHttpError(403, 'FORBIDDEN', 'You do not have access to this profile.');
+    }
+    const [accountSnap, linkSnap] = await Promise.all([
+      db.getDoc(`${AUTHOR_ACCOUNTS_COLLECTION}/${uid}`),
+      db.getDoc(`author_uid_links/${uid}`),
+    ]);
+    const account = accountSnap.exists ? accountSnap.data() : null;
+    const link = linkSnap.exists ? linkSnap.data() : null;
+    if (
+      account?.status === 'suspended' ||
+      account?.status === 'revoked' ||
+      link?.status === 'revoked'
+    ) {
+      throw new BackendHttpError(403, 'FORBIDDEN', 'This author account does not have active access.');
+    }
+    if (
+      account &&
+      account.firebaseUid === uid &&
+      account.status === 'active' &&
+      account.authorId
+    ) {
+      return {
+        authorId: account.authorId,
+        verifiedEmail: account.verifiedEmail || actor.email || '',
+        activated: Boolean(account.authorWorkspaceEligible),
+      };
+    }
+    if (link?.authorId && link.status === 'active') {
+      return {
+        authorId: link.authorId,
+        verifiedEmail: actor.email || '',
+        activated: false,
+      };
+    }
+    // Pre-agreement signed-in user: deterministic UID-scoped profile ID so partial profile saves appear in Admin Authors immediately.
+    const cleanUid = uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'USER';
+    return {
+      authorId: `AUTH-USR-${cleanUid}`,
+      verifiedEmail: actor.email || '',
+      activated: false,
+    };
+  }
+
+  async function getAuthorPortalAccess(actor) {
+    const account = await authorEntitlement(db.getDoc, actor);
+    return getAuthorPortalProfile(actor, account);
+  }
+
   async function getAuthorPortalProfile(actor, account = null) {
-    account ??= await authorEntitlement(db.getDoc, actor);
+    account ??= await resolveAuthorProfileIdentity(actor);
     const authorId = account.authorId;
     const [crm, legacy] = await Promise.all([
       db.getDoc(CRM_AUTHOR_COLLECTION + '/' + authorId),
       db.getDoc(LEGACY_AUTHORS_COLLECTION + '/' + authorId),
     ]);
-    const crmData = crm.exists ? crm.data() : null;
+    const crmData = crm.exists
+      ? crm.data()
+      : !legacy.exists
+        ? {
+            id: authorId,
+            firebaseUid: actor.uid,
+            name:
+              (typeof actor.name === 'string' && actor.name.trim()) ||
+              (account.verifiedEmail ? account.verifiedEmail.split('@')[0] : 'Author'),
+            email: account.verifiedEmail || '',
+            portalEmail: account.verifiedEmail || '',
+            registrationSource: 'online',
+            profileUnlocked: false,
+          }
+        : null;
     const legacyData = legacy.exists ? legacy.data() : null;
     const merged = { ...(legacyData ?? {}), ...(crmData ?? {}), id: authorId };
     const [agreementExecuted, publishedBooksCount] = await Promise.all([
@@ -2003,7 +2069,7 @@ export function createCentralIdentityService({
     if (!input || typeof input !== 'object') {
       throw new BackendHttpError(400, 'VALIDATION_ERROR', 'Profile update payload is required.');
     }
-    const account = await authorEntitlement(db.getDoc, actor);
+    const account = await resolveAuthorProfileIdentity(actor);
     const authorId = account.authorId;
 
     const [preCrm, preLegacy] = await Promise.all([
@@ -3208,6 +3274,7 @@ export function createCentralIdentityService({
     reactivateAuthorWorkspace,
     getAuthorAccountOverview,
     listAuthorAccountAuditEvents,
+    getAuthorPortalAccess,
     getAuthorPortalProfile,
     updateAuthorPortalProfile,
     listAuthorDirectory,

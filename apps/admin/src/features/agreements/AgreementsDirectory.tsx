@@ -242,6 +242,8 @@ export default function AgreementsDirectory({
         folder={selected}
         commercial={commercial}
         onCommercialChange={onCommercialChange}
+        agreementSettings={agreementSettings}
+        onSaveAgreementSettings={onSaveAgreementSettings}
         previewMode={false}
         getBearerToken={getBearerToken}
         defaultActor={defaultActor}

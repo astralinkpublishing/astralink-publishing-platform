@@ -603,7 +603,15 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               </div>
             </form>
 
-            {(authorStatus.isActivatedAuthor||executedAgreements.length>0)&&<AccountAuthorProfile onSaved={()=>setAgreementRetry(n=>n+1)} key={user.uid} user={user} apiOrigin={accountPublishingApiOrigin} fallbackHref={publishingSectionHref(authorPortalHref,'profile')} />}
+            {accountPublishingApiOrigin && (
+              <AccountAuthorProfile
+                onSaved={() => setAgreementRetry((n) => n + 1)}
+                key={user.uid}
+                user={user}
+                apiOrigin={accountPublishingApiOrigin}
+                fallbackHref={publishingSectionHref(authorPortalHref, 'profile')}
+              />
+            )}
 
             {/* 4. Account & security */}
             <section className="rounded-2xl border border-[#E2E6EC] bg-white p-5 sm:p-6">

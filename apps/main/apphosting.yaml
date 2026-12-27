@@ -22,7 +22,7 @@ env:
     value: astralinkpublishing@gmail.com
     availability: [RUNTIME]
   - variable: ASTRALINK_ADMIN_ORIGINS
-    value: https://admin.astralink.in,https://astralink.in,https://www.astralink.in
+    value: https://admin.astralink.in,https://astralink.in,https://www.astralink.in,https://astralink-v2--spartan-monument-v7cdj.asia-southeast1.hosted.app,https://astralink-v2-zs2bc4aj2q-as.a.run.app
     availability: [RUNTIME]
   - variable: ASTRALINK_AUTHOR_ACCEPTANCE
     value: "true"

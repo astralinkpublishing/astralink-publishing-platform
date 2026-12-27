@@ -103,11 +103,12 @@ export function createAuthorIdentityApiHandler({
       }
 
       if (httpMethod === 'GET' && pathname === '/api/v1/author-portal/profile') {
-        const author = await service.getAuthorPortalProfile(actor);
         if (parsedUrl.searchParams.get('view') === 'access') {
+          const author = await service.getAuthorPortalAccess(actor);
           const { id, planName, executedAgreementIds, profileUnlockedByAgreementId } = author;
           return {status:200,body:{author:{id,planName,executedAgreementIds,profileUnlockedByAgreementId}}};
         }
+        const author = await service.getAuthorPortalProfile(actor);
         return {status:200,body:{author}};
       }
 

@@ -52,6 +52,10 @@ function formatInr(amount: number): string {
 export interface PublishingRequestsPanelProps {
   commercial: CommercialState;
   onCommercialChange: (next: CommercialState) => void;
+  agreementSettings?: import('../../agreements/agreementModel').PublisherAgreementSettings;
+  onSaveAgreementSettings?: (
+    next: import('../../agreements/agreementModel').PublisherAgreementSettings,
+  ) => void | Promise<void>;
   folder?: string;
   defaultActor?: string;
   previewMode?: boolean;
@@ -69,6 +73,8 @@ export default function PublishingRequestsPanel(props: PublishingRequestsPanelPr
         apiBaseUrl={resolvedApiUrl}
         getBearerToken={props.getBearerToken}
         defaultActor={props.defaultActor}
+        agreementSettings={props.agreementSettings}
+        onSaveAgreementSettings={props.onSaveAgreementSettings}
       />
     );
   }

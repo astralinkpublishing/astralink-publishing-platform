@@ -355,4 +355,101 @@ describe('End-to-end Author Profile workflow: Author Portal -> Main Server -> Ad
       server.close();
     }
   });
+
+  it('allows pre-agreement signed-in users to read and save partial author profile while keeping ?view=access strictly gated', async () => {
+    const db = makeNativeFirestore({
+      admins: {
+        'uid-admin': { email: 'admin@astralink.in', role: 'admin', active: true },
+      },
+    });
+    const projectId = 'spartan-monument-v7cdj';
+    const auth = {
+      async verifyIdToken(token: string) {
+        if (token === 'tok-admin') {
+          return {
+            uid: 'uid-admin',
+            email: 'admin@astralink.in',
+            email_verified: true,
+            aud: projectId,
+            iss: `https://securetoken.google.com/${projectId}`,
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          };
+        }
+        if (token === 'tok-new-user') {
+          return {
+            uid: 'uid-brand-new-123',
+            name: 'Karan Mehta',
+            email: 'karan@example.in',
+            email_verified: true,
+            aud: projectId,
+            iss: `https://securetoken.google.com/${projectId}`,
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          };
+        }
+        throw new Error('Invalid token');
+      },
+    };
+
+    const app = express();
+    app.patch(
+      ['/api/v1/author-portal/profile', '/api/v1/authors/:authorId/profile'],
+      express.json({ limit: '2.5mb' }),
+    );
+    app.use('/api/v1', express.json({ limit: '64kb' }));
+    app.use(authorApi(db as never, auth as never, projectId, undefined, false, undefined, true));
+
+    const server = createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    try {
+      // 1. ?view=access remains strictly 403 for unactivated users
+      const accessRes = await fetch(`${baseUrl}/api/v1/author-portal/profile?view=access`, {
+        headers: { authorization: 'Bearer tok-new-user' },
+      });
+      expect(accessRes.status).toBe(403);
+
+      // 2. Open GET /api/v1/author-portal/profile works pre-agreement and shows Aspiring Author badge
+      const readRes = await fetch(`${baseUrl}/api/v1/author-portal/profile`, {
+        headers: { authorization: 'Bearer tok-new-user' },
+      });
+      expect(readRes.status).toBe(200);
+      const readJson = (await readRes.json()) as {
+        author: { id: string; badges: Array<{ label: string }> };
+      };
+      expect(readJson.author.id).toMatch(/^AUTH-USR-/);
+      expect(readJson.author.badges.map((b) => b.label)).toContain('Aspiring Author');
+
+      // 3. Pre-agreement user saves partial profile -> appears live in Admin Authors directory
+      const saveRes = await fetch(`${baseUrl}/api/v1/author-portal/profile`, {
+        method: 'PATCH',
+        headers: {
+          authorization: 'Bearer tok-new-user',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: 'Karan Mehta',
+          mobileNumber: '+91 98100 55443',
+          state: 'Rajasthan',
+          district: 'Jaipur',
+          pinCode: '302001',
+        }),
+      });
+      expect(saveRes.status).toBe(200);
+
+      const adminDir = await fetch(`${baseUrl}/api/v1/authors`, {
+        headers: { authorization: 'Bearer tok-admin' },
+      });
+      expect(adminDir.status).toBe(200);
+      const dirJson = (await adminDir.json()) as {
+        items: Array<{ id: string; name: string; progressPercent: number }>;
+      };
+      const found = dirJson.items.find((a) => a.id === readJson.author.id);
+      expect(found).toBeDefined();
+      expect(found?.name).toBe('Karan Mehta');
+      expect(found?.progressPercent).toBeGreaterThan(0);
+    } finally {
+      server.close();
+    }
+  });
 });

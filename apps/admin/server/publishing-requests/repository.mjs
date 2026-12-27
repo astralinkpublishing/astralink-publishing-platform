@@ -54,6 +54,60 @@ function isZeroDueTestCatalogEntry(catalogEntry) {
   );
 }
 
+async function resolveExistingCrmAuthorForActor(readDoc, actor) {
+  if (typeof readDoc !== 'function' || !actor || !actor.uid) return null;
+  const cleanEmail = String(actor.email ?? '').trim().toLowerCase();
+  const safeRead = async (path) => {
+    try {
+      const snap = await readDoc(path);
+      if (!snap || !snap.exists) return null;
+      return typeof snap.data === 'function' ? snap.data() : snap.data;
+    } catch {
+      return null;
+    }
+  };
+  const formatLinked = (crmDoc) => {
+    if (!crmDoc || typeof crmDoc.id !== 'string' || typeof crmDoc.name !== 'string' || !crmDoc.name.trim()) {
+      return null;
+    }
+    const email = String(crmDoc.email ?? cleanEmail).trim().toLowerCase();
+    return {
+      authorId: crmDoc.id,
+      name: crmDoc.name.trim(),
+      email,
+      phone: typeof crmDoc.phone === 'string' ? crmDoc.phone.trim() : '',
+    };
+  };
+
+  const account = await safeRead(`author_accounts/${actor.uid}`);
+  if (
+    account &&
+    account.firebaseUid === actor.uid &&
+    ['linked', 'active'].includes(account.status) &&
+    typeof account.authorId === 'string' &&
+    /^[A-Za-z0-9_-]{1,128}$/.test(account.authorId)
+  ) {
+    const crmDoc = await safeRead(`crm_authors/${account.authorId}`);
+    const linked = formatLinked(crmDoc);
+    if (linked) return linked;
+  }
+
+  if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const emailKeyHash = hashPayloadCanonical(['author_email', cleanEmail]);
+    const emailKey = await safeRead(`crm_author_email_keys/${emailKeyHash}`);
+    const authorId = emailKey?.authorId;
+    if (typeof authorId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(authorId)) {
+      const crmDoc = await safeRead(`crm_authors/${authorId}`);
+      if (crmDoc && String(crmDoc.email ?? '').trim().toLowerCase() === cleanEmail) {
+        const linked = formatLinked(crmDoc);
+        if (linked) return linked;
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Publishing Requests & Agreement Persistence Service (`publishing_requests`).
  *
@@ -2428,6 +2482,309 @@ export function createPublishingRequestService({
       return projectForCaller(actor, updated);
     },
 
+    async returnRequestToAuthor(actor, requestId, input = {}) {
+      assertAuthorized(actor, 'publishing_request:review');
+      const cleanId = assertValidRequestId(requestId);
+      const note = typeof input?.note === 'string' ? input.note.trim() : '';
+      if (note.length < 5 || note.length > 1500) {
+        throw new BackendHttpError(
+          400,
+          'VALIDATION_ERROR',
+          'Please include a clear suggestion (5–1500 characters) before sending back to the author.',
+        );
+      }
+
+      const nowIso = getNowIso();
+      const updated = await db.runTransaction(async (tx) => {
+        const path = `${PUBLISHING_REQUEST_COLLECTION}/${cleanId}`;
+        const snap = await tx.get(path);
+        if (!snap.exists) {
+          throw new BackendHttpError(404, 'NOT_FOUND', 'Publishing request not found.');
+        }
+        const current = snap.data();
+        assertExpectedRevision(current.revision, input.expectedRevision, 'Publishing request');
+        if (
+          current.agreementExecuted === true ||
+          [
+            'cancelled',
+            'rejected',
+            'verified_execution',
+            'signed',
+            'awaiting_payment',
+            'author_activation',
+          ].includes(current.stage)
+        ) {
+          throw new BackendHttpError(
+            409,
+            'AGREEMENT_LOCKED',
+            'This request can no longer be returned to the author for changes.',
+          );
+        }
+
+        const actorName =
+          typeof input.actorName === 'string' && input.actorName.trim()
+            ? input.actorName.trim().slice(0, 120)
+            : actor.email || 'Publishing team';
+        const nextRevision = current.revision + 1;
+        const existingThread = Array.isArray(current.agreementCustomizationThread)
+          ? current.agreementCustomizationThread
+          : [];
+        const comment = {
+          id: `CMT-AGR-${String(existingThread.length + 1).padStart(3, '0')}`,
+          thread: 'agreement',
+          authorRole: 'publisher',
+          authorUid: actor.uid,
+          authorName: actorName,
+          body: note,
+          kind: 'return_for_changes',
+          channel: 'Admin',
+          revision: nextRevision,
+          at: nowIso,
+        };
+
+        const nextDoc = {
+          ...current,
+          stage: 'under_review',
+          approvedRevision: null,
+          approvedAt: null,
+          approvedByUid: null,
+          approvedCanonicalSha256: null,
+          returnedToAuthor: {
+            note,
+            at: nowIso,
+            byUid: actor.uid,
+            byName: actorName,
+            revision: nextRevision,
+            resolvedAt: null,
+          },
+          agreementCustomizationThread: [...existingThread, comment],
+          revision: nextRevision,
+          updatedAt: nowIso,
+          updatedByUid: actor.uid,
+        };
+
+        tx.set(path, nextDoc);
+        appendAuditEventInTransaction(tx, {
+          collection: PUBLISHING_REQUEST_AUDIT_COLLECTION,
+          entityType: 'publishing_request',
+          entityId: cleanId,
+          action: 'publishing_request.returned_to_author',
+          actor,
+          requestId: cleanId,
+          occurredAt: nowIso,
+          metadata: {
+            previousStage: current.stage,
+            nextStage: 'under_review',
+            nextRevision,
+          },
+        });
+        return nextDoc;
+      });
+
+      return projectForCaller(actor, updated);
+    },
+
+    async resubmitReturnedRequest(actor, requestId, input = {}) {
+      if (!actor || !actor.uid) {
+        throw new BackendHttpError(401, 'UNAUTHENTICATED', 'Authentication required.');
+      }
+      if (actor.emailVerified !== true) {
+        throw new BackendHttpError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email address first.');
+      }
+      const cleanId = assertValidRequestId(requestId);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) {
+        throw new BackendHttpError(400, 'VALIDATION_ERROR', 'Resubmission payload is required.');
+      }
+
+      const nowIso = getNowIso();
+      const updated = await db.runTransaction(async (tx) => {
+        const path = `${PUBLISHING_REQUEST_COLLECTION}/${cleanId}`;
+        const snap = await tx.get(path);
+        if (!snap.exists) {
+          throw new BackendHttpError(404, 'NOT_FOUND', 'Publishing request not found.');
+        }
+        const current = snap.data();
+        let isAuthorizedOwner = current.authorUid === actor.uid;
+        if (!isAuthorizedOwner) {
+          const accountSnap = await tx.get(`author_accounts/${actor.uid}`);
+          const account = accountSnap.exists ? accountSnap.data() : null;
+          isAuthorizedOwner = Boolean(
+            account &&
+              account.firebaseUid === actor.uid &&
+              ['linked', 'active'].includes(account.status) &&
+              account.identityProofMethod === 'invitation_acceptance' &&
+              account.identityVerifiedAt &&
+              Array.isArray(account.linkedPublishingRequestIds) &&
+              account.linkedPublishingRequestIds.includes(cleanId),
+          );
+        }
+        if (!isAuthorizedOwner) {
+          throw new BackendHttpError(403, 'FORBIDDEN', 'You can only update your own publishing request.');
+        }
+        assertExpectedRevision(current.revision, input.expectedRevision, 'Publishing request');
+        if (
+          current.agreementExecuted === true ||
+          !current.returnedToAuthor ||
+          Boolean(current.returnedToAuthor.resolvedAt)
+        ) {
+          throw new BackendHttpError(
+            409,
+            'CONFLICT',
+            'This request is not awaiting author updates.',
+          );
+        }
+
+        const existingCrmAuthor = await resolveExistingCrmAuthorForActor((p) => tx.get(p), actor);
+
+        let nextAuthorName = current.authorName;
+        if (existingCrmAuthor) {
+          nextAuthorName = existingCrmAuthor.name;
+        } else if (input.authorName !== undefined) {
+          const cleanedName = typeof input.authorName === 'string' ? input.authorName.trim() : '';
+          if (!cleanedName || cleanedName.length > 160) {
+            throw new BackendHttpError(400, 'VALIDATION_ERROR', 'Author name must be 1–160 characters.');
+          }
+          nextAuthorName = cleanedName;
+        }
+
+        let nextBookTitle = current.bookTitle;
+        if (input.bookTitle !== undefined) {
+          const cleanedTitle = typeof input.bookTitle === 'string' ? input.bookTitle.trim() : '';
+          if (!cleanedTitle || cleanedTitle.length > 240) {
+            throw new BackendHttpError(400, 'VALIDATION_ERROR', 'Book title must be 1–240 characters.');
+          }
+          nextBookTitle = cleanedTitle;
+        }
+
+        let nextAuthorPhone = current.authorPhone ?? '';
+        if (input.authorPhone !== undefined) {
+          const cleanedPhone = typeof input.authorPhone === 'string' ? input.authorPhone.trim() : '';
+          const digits = cleanedPhone.replace(/\D/g, '');
+          if (cleanedPhone && (digits.length < 10 || digits.length > 15 || !/^\+?[0-9 ()-]{10,24}$/.test(cleanedPhone))) {
+            throw new BackendHttpError(400, 'VALIDATION_ERROR', 'Enter a valid mobile number (10–15 digits).');
+          }
+          nextAuthorPhone = cleanedPhone.slice(0, 32);
+        }
+
+        let nextRequirements = current.customRequirements ?? '';
+        if (input.customRequirements !== undefined) {
+          nextRequirements =
+            typeof input.customRequirements === 'string'
+              ? input.customRequirements.trim().slice(0, 2000)
+              : '';
+        }
+
+        const oldKeyPath = buildActiveRequestKeyPath(current.authorEmail, current.bookTitle);
+        const newKeyPath = buildActiveRequestKeyPath(current.authorEmail, nextBookTitle);
+        const titleChanged = oldKeyPath !== newKeyPath;
+        if (titleChanged) {
+          const conflictSnap = await tx.get(newKeyPath);
+          if (
+            conflictSnap.exists &&
+            conflictSnap.data()?.active === true &&
+            conflictSnap.data()?.requestId !== cleanId
+          ) {
+            throw new BackendHttpError(
+              409,
+              'DUPLICATE_ACTIVE_REQUEST',
+              'Another active publishing request already exists for this author and book title.',
+            );
+          }
+        }
+
+        const nextRevision = current.revision + 1;
+        const existingThread = Array.isArray(current.agreementCustomizationThread)
+          ? current.agreementCustomizationThread
+          : [];
+        const authorReply = typeof input.authorReply === 'string' ? input.authorReply.trim().slice(0, 1500) : '';
+        const nextThread = authorReply
+          ? [
+              ...existingThread,
+              {
+                id: `CMT-AGR-${String(existingThread.length + 1).padStart(3, '0')}`,
+                thread: 'agreement',
+                authorRole: 'author',
+                authorUid: actor.uid,
+                authorName: nextAuthorName,
+                body: authorReply,
+                kind: 'resubmission_reply',
+                channel: 'Portal',
+                revision: nextRevision,
+                at: nowIso,
+              },
+            ]
+          : existingThread;
+
+        const nextDoc = {
+          ...current,
+          ...(existingCrmAuthor ? { authorId: existingCrmAuthor.authorId } : {}),
+          authorName: nextAuthorName,
+          authorPhone: nextAuthorPhone,
+          bookTitle: nextBookTitle,
+          customRequirements: nextRequirements,
+          ...(current.agreementTerms
+            ? {
+                agreementTerms: {
+                  ...current.agreementTerms,
+                  authorLegalName: nextAuthorName,
+                },
+              }
+            : {}),
+          returnedToAuthor: {
+            ...current.returnedToAuthor,
+            resolvedAt: nowIso,
+            resolvedRevision: nextRevision,
+          },
+          agreementCustomizationThread: nextThread,
+          stage: 'request_received',
+          revision: nextRevision,
+          updatedAt: nowIso,
+          updatedByUid: actor.uid,
+        };
+
+        if (titleChanged) {
+          tx.set(oldKeyPath, {
+            active: false,
+            requestId: cleanId,
+            releasedAt: nowIso,
+          });
+          tx.set(newKeyPath, {
+            active: true,
+            requestId: cleanId,
+            authorEmail: current.authorEmail,
+            normalizedBookTitle: normalizeBookTitleKey(nextBookTitle),
+            updatedAt: nowIso,
+          });
+        }
+
+        tx.set(path, nextDoc);
+        appendAuditEventInTransaction(tx, {
+          collection: PUBLISHING_REQUEST_AUDIT_COLLECTION,
+          entityType: 'publishing_request',
+          entityId: cleanId,
+          action: 'publishing_request.author_resubmitted',
+          actor,
+          requestId: cleanId,
+          occurredAt: nowIso,
+          metadata: {
+            previousStage: current.stage,
+            nextStage: 'request_received',
+            nextRevision,
+            identityLocked: Boolean(existingCrmAuthor),
+          },
+        });
+        return nextDoc;
+      });
+
+      return {
+        id: updated.id,
+        bookTitle: updated.bookTitle,
+        authorName: updated.authorName,
+        revision: updated.revision,
+        stage: updated.stage,
+      };
+    },
+
     async listPublishingRequestAuditEvents(actor, requestId) {
       assertAuthorized(actor, 'audit:read');
       const cleanId = assertValidRequestId(requestId);
@@ -2551,11 +2908,20 @@ export function createPublishingRequestService({
       } catch {
         // Fallback silently to client defaults if settings document is unavailable
       }
+      let linkedAuthor = null;
+      try {
+        if (typeof db?.getDoc === 'function') {
+          linkedAuthor = await resolveExistingCrmAuthorForActor((p) => db.getDoc(p), actor);
+        }
+      } catch {
+        linkedAuthor = null;
+      }
       return {
         plans: Object.values(catalog)
           .filter((entry) => entry && entry.active === true)
           .map(formatPlanForApi),
         ...(agreementTemplate ? { agreementTemplate } : {}),
+        ...(linkedAuthor ? { linkedAuthor } : {}),
       };
     },
 
@@ -2705,6 +3071,9 @@ export function createPublishingRequestService({
             }
             const promo=promoCode?await pricePromotion(tx,actor,catalog,
               {planId,planVersion:String(catalogEntry.version),promoCode,promoRevision:payload.promoRevision},nowIso,internalTestPlan.promoActivation===true,id):null;
+            const existingCrmAuthor = await resolveExistingCrmAuthorForActor((p) => tx.get(p), actor);
+            const resolvedAuthorId = existingCrmAuthor ? existingCrmAuthor.authorId : (actor.authorId ?? null);
+            const resolvedAuthorName = existingCrmAuthor ? existingCrmAuthor.name : authorName;
             // Free simulations inherit the existing test-only activation and reporting guards.
             const selected=catalogEntry;
             const amount=promo?.payablePaise??selected.basePricePaise;
@@ -2713,7 +3082,7 @@ export function createPublishingRequestService({
               DEFAULT_STANDARD_TERMS_REF,
               nowIso,
               actor.uid,
-              authorName,
+              resolvedAuthorName,
             );
             if (promo) {
               initialTerms.agreedTotalPaise=amount;
@@ -2730,7 +3099,7 @@ export function createPublishingRequestService({
                     thread: 'plan',
                     authorRole: 'author',
                     authorUid: actor.uid,
-                    authorName,
+                    authorName: resolvedAuthorName,
                     body: planComment,
                     kind: 'comment',
                     channel: 'Portal',
@@ -2746,7 +3115,7 @@ export function createPublishingRequestService({
                     thread: 'agreement',
                     authorRole: 'author',
                     authorUid: actor.uid,
-                    authorName,
+                    authorName: resolvedAuthorName,
                     body: agreementComment,
                     kind: 'comment',
                     channel: 'Portal',
@@ -2760,9 +3129,9 @@ export function createPublishingRequestService({
               id,
               source: 'online_request',
               stage: 'request_received',
-              authorId: actor.authorId ?? null,
+              authorId: resolvedAuthorId,
               authorUid: actor.uid,
-              authorName,
+              authorName: resolvedAuthorName,
               authorEmail,
               authorPhone,
               ...(penName ? { penName } : {}),
@@ -2913,13 +3282,22 @@ export function createPublishingRequestService({
       }
 
       const nowIso = getNowIso();
+      const hasReturnedRequest = Array.from(byId.values()).some((doc) =>
+        Boolean(doc.returnedToAuthor && !doc.returnedToAuthor.resolvedAt),
+      );
+      const existingCrmAuthor = hasReturnedRequest
+        ? await resolveExistingCrmAuthorForActor((p) => db.getDoc(p), actor)
+        : null;
       const requests = [];
       for (const doc of byId.values()) {
+        const isReturned = Boolean(doc.returnedToAuthor && !doc.returnedToAuthor.resolvedAt);
         let status = 'preparing';
         if (doc.stage === 'cancelled' || doc.stage === 'rejected') {
           status = 'closed';
         } else if (doc.agreementExecuted) {
           status = 'completed';
+        } else if (isReturned) {
+          status = 'changes_requested';
         } else if (doc.stage === 'awaiting_signature' && doc.approvedCanonicalSha256) {
           let approvalCurrent = false;
           try {
@@ -2952,6 +3330,17 @@ export function createPublishingRequestService({
           planName: doc.selectedPlanSnapshot?.planName ?? 'Publishing Plan',
           ...(isVerifiedInternalTestRequest(doc)
             ? { isInternalTestRecord: true, planId: doc.selectedPlanSnapshot.planId }
+            : {}),
+          ...(isReturned
+            ? {
+                returnedNote: doc.returnedToAuthor.note,
+                returnedAt: doc.returnedToAuthor.at,
+                requestRevision: doc.revision,
+                authorName: existingCrmAuthor?.name ?? doc.authorName,
+                authorPhone: doc.authorPhone ?? '',
+                customRequirements: doc.customRequirements ?? '',
+                identityLocked: Boolean(existingCrmAuthor),
+              }
             : {}),
           status,
           progress: projectAgreementProgress(doc,status),

@@ -16,7 +16,8 @@ import {AstralinkLoader} from '../common/AstralinkLoader';
 import {AgreementMilestones} from './AgreementMilestones';
 import {canonicalDraftKey,canonicalTabStorage,readCanonicalSessionDraft,writeCanonicalSessionDraft,clearCanonicalSessionDraft} from '../../features/agreements/canonicalSessionDraft';
 import {AGREEMENT_PREAMBLE_TEXT,DEFAULT_AGREEMENT_CLAUSES} from '../../../../admin/src/features/agreements/standardPublishingTerms';
-import {quotePromo,type PromoQuote,loadCanonicalPlans,loadCanonicalRequestStatuses,requestStatusLabels,submitCanonicalRequest,type CanonicalPlan,type CanonicalRequestTarget,type CanonicalRequestReceipt} from '../../features/agreements/canonicalRequestClient';
+import {ReturnedRequestNoticeAndResubmit} from './ReturnedRequestResubmitForm';
+import {quotePromo,type PromoQuote,loadCanonicalIntakeConfig,type LinkedAuthorIdentity,loadCanonicalRequestStatuses,requestStatusLabels,submitCanonicalRequest,type CanonicalPlan,type CanonicalRequestTarget,type CanonicalRequestReceipt} from '../../features/agreements/canonicalRequestClient';
 
 const inputClass='mt-1.5 block w-full min-h-11 min-w-0 rounded-xl border border-[#E2E6EC] px-3.5 py-2.5 text-base sm:text-sm bg-white text-[#1D1D1F] placeholder:text-[#53647C]/70 focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#CE6C2F]/35';
 const primary='inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0A2A66] hover:bg-[#14377A] text-white px-5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50 cursor-pointer';
@@ -125,6 +126,14 @@ function RequestStatuses({user,target}:{user:User;target:CanonicalRequestTarget}
     <p className="text-sm font-semibold text-[#1D1D1F]">{row.bookTitle}</p>
     <p className="text-sm text-[#53647C]">{row.planName} · {row.status==='completed'&&!row.progress?.executionVerified?'Execution verification required':requestStatusLabels[row.status]}</p>
     <AgreementMilestones progress={row.progress} status={row.status}/>
+    {row.returnedNote && (
+      <ReturnedRequestNoticeAndResubmit
+        user={user}
+        target={target}
+        request={row}
+        onResubmitted={() => setRefresh((value) => value + 1)}
+      />
+    )}
     {target===hostedIntake&&row.status==="completed"&&row.progress?.executionVerified&&<>
       <SignedCopy key={'pdf:'+user.uid+':'+row.agreementId} user={user} id={row.agreementId} origin={target.apiUrl}/>
       <AuthorReceipts key={user.uid+":"+row.agreementId} user={user} id={row.agreementId}/>
@@ -165,6 +174,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
  const [pages,setPages]=useState(restored?.pages??'');
  const [requirements,setRequirements]=useState(restored?.requirements??'');
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[receipt,setReceipt]=useState<CanonicalRequestReceipt|null>(null);
+ const [linkedAuthor,setLinkedAuthor]=useState<LinkedAuthorIdentity|null>(null);
  const attempt=useRef<{body:string;key:string}|null>(null),submitting=useRef(false);
  const profilePrefilledRef=useRef({name:false,phone:false,billing:false});
  const [changePlan,setChangePlan]=useState(false);
@@ -176,7 +186,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
  // Pre-fill empty account fields from the signed-in profile once loaded without overwriting restored drafts or edits.
  useEffect(()=>{
   if(!userProfile)return;
-  if(!profilePrefilledRef.current.name&&!restored?.name&&!name.trim()&&userProfile.displayName?.trim()){
+  if(!linkedAuthor&&!profilePrefilledRef.current.name&&!restored?.name&&!name.trim()&&userProfile.displayName?.trim()){
    setName(userProfile.displayName.trim());
    profilePrefilledRef.current.name=true;
   }
@@ -189,13 +199,20 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    setBillingAddress(userProfile.billingAddress.trim());
    profilePrefilledRef.current.billing=true;
   }
- },[userProfile,restored,name,phone,billingAddress]);
+ },[userProfile,linkedAuthor,restored,name,phone,billingAddress]);
 
  useEffect(()=>{
   if(!verified)return;
   let current=true;setLoading(true);setError('');
-  void user.getIdToken().then(token=>loadCanonicalPlans(target,token)).then(rows=>{
-   if(!current)return;setPlans(rows);setPlanId(old=>old||initialPlanId);
+  void user.getIdToken().then(token=>loadCanonicalIntakeConfig(target,token)).then(({plans:rows,linkedAuthor:linked})=>{
+   if(!current)return;
+   setPlans(rows);
+   setPlanId(old=>old||initialPlanId);
+   setLinkedAuthor(linked);
+   if(linked?.name){
+    setName(linked.name);
+    if(linked.phone)setPhone(old=>old.trim()||linked.phone||'');
+   }
   },()=>{if(current){setPlans([]);setError('Current publishing plans could not be loaded. Please retry.');}}).finally(()=>{if(current)setLoading(false);});
   return ()=>{current=false;};
  },[user,target,verified,initialPlanId,reload]);
@@ -281,7 +298,40 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    {selected&&<p className="text-xs text-[#53647C]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'₹0 Testing Plan: complete the full agreement review, digital signing, and instant ₹0 workspace activation without payment.':selected.isInternalTestPlan?'Internal Test Plan (₹0, non-production only): requires Admin review, both signatures, and zero-due test settlement. Excluded from commercial billing and GST invoices.':'Final charges are confirmed in your agreement before any payment is requested.'}</p>}
    <div className="space-y-3.5 border-t border-[#E2E6EC] pt-4">
     <h3 className="text-base font-semibold text-[#0A2A66]">Author details</h3>
-    <label className="block text-sm font-medium text-[#1D1D1F]">Full legal name<input className={inputClass} required maxLength={160} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label>
+    <div className="space-y-1">
+     <div className="flex flex-wrap items-center justify-between gap-2">
+      <label className="text-sm font-medium text-[#1D1D1F]" htmlFor="canonical-author-name">Full legal name</label>
+      {linkedAuthor && (
+       <span className="inline-flex items-center rounded-full bg-[#EEF3FB] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
+        Linked to your account
+       </span>
+      )}
+     </div>
+     <input
+      id="canonical-author-name"
+      className={inputClass + (linkedAuthor ? ' cursor-not-allowed bg-[#F8FAFC] text-[#475569]' : '')}
+      required
+      maxLength={160}
+      autoComplete="name"
+      readOnly={Boolean(linkedAuthor)}
+      value={linkedAuthor ? linkedAuthor.name : name}
+      onChange={e=>{ if(!linkedAuthor) setName(e.target.value); }}
+     />
+     {linkedAuthor && (
+      <p className="text-xs text-[#53647C]">
+       Legal name and email are linked to your verified author account. Use Pen name below for a book pen name, or edit your profile in My Profile.
+      </p>
+     )}
+    </div>
+    <label className="block text-sm font-medium text-[#1D1D1F]">
+     Account email <span className="font-normal text-[#53647C]">(verified)</span>
+     <input
+      type="email"
+      readOnly
+      value={linkedAuthor?.email || user.email || ''}
+      className={inputClass + ' cursor-not-allowed bg-[#F8FAFC] text-[#475569]'}
+     />
+    </label>
     <label className="block text-sm font-medium text-[#1D1D1F]">Mobile number<input className={inputClass} type="tel" autoComplete="tel" required maxLength={24} value={phone} onChange={e=>setPhone(e.target.value)}/></label>
     <label className="flex min-h-11 items-center gap-2.5 text-sm text-[#1D1D1F] cursor-pointer"><input type="checkbox" className="size-4 accent-[#0A2A66]" checked={usesPenName} onChange={e=>setUsesPenName(e.target.checked)}/>I publish under a pen name</label>
     {usesPenName&&<label className="block text-sm font-medium text-[#1D1D1F]">Pen name<input className={inputClass} required maxLength={120} value={penName} onChange={e=>setPenName(e.target.value)}/></label>}

@@ -319,6 +319,41 @@ test('agreement author preparation creates one CRM profile, preserves draft and 
  assert.equal(linkedSecond.authorId,prepared.authorId);
  const mismatch=await service.createPublishingRequest(admin,{source:'offline',planId:'elite_v1',authorName:'Different Name',authorEmail:'manual@example.com',bookTitle:'Third book'},{idempotencyKey:'asm-manual-3'});
  await assert.rejects(()=>crm.prepareAgreementAuthor(admin,mismatch.request.id,{expectedRevision:mismatch.request.revision}),code('AUTHOR_PROFILE_CONFLICT'));
+ const synced=await crm.prepareAgreementAuthor(admin,mismatch.request.id,{expectedRevision:mismatch.request.revision,syncNameToExistingProfile:true});
+ assert.equal(synced.authorId,prepared.authorId);
+ assert.equal(synced.authorName,'Manual Author');
+ assert.equal(synced.agreementTerms?.authorLegalName,'Manual Author');
+});
+
+test('return-to-author exposes note to author and resubmit restores request to queue with locked CRM identity',async()=>{
+ const {db,service}=await setup(true);
+ const crm=createCrmService({db,clock:()=>new Date(NOW)});
+ const {request}=await service.createWebsitePublishingRequest(linked,{planId:'elite_v1',planVersion:String(planCatalog.elite_v1.version),authorName:'Original Author',authorPhone:'9999999999',bookTitle:'Draft Title'},{idempotencyKey:'ret-1'});
+ const prepared=await crm.prepareAgreementAuthor(admin,request.id,{expectedRevision:request.revision});
+ const returned=await service.returnRequestToAuthor(admin,request.id,{expectedRevision:prepared.revision,note:'Please confirm the final working title before we prepare the agreement.',actorName:'Editor'});
+ assert.equal(returned.stage,'under_review');
+ assert.equal(returned.returnedToAuthor?.resolvedAt,null);
+ const inboxBefore=await service.listMyAgreementRequests(linked);
+ const rowBefore=inboxBefore.requests.find(r=>r.agreementId===request.id);
+ assert.equal(rowBefore?.status,'changes_requested');
+ assert.equal(rowBefore?.returnedNote,'Please confirm the final working title before we prepare the agreement.');
+ assert.equal(rowBefore?.requestRevision,returned.revision);
+ assert.equal(rowBefore?.identityLocked,true);
+ const resubmitted=await service.resubmitReturnedRequest(linked,request.id,{
+  expectedRevision:returned.revision,
+  bookTitle:'Updated Final Title',
+  authorName:'Spoofed Different Name',
+  authorPhone:'8888888888',
+  customRequirements:'Hardcover option later',
+  authorReply:'Updated the title as requested.',
+ });
+ assert.equal(resubmitted.stage,'request_received');
+ assert.equal(resubmitted.bookTitle,'Updated Final Title');
+ assert.equal(resubmitted.authorName,'Original Author');
+ const inboxAfter=await service.listMyAgreementRequests(linked);
+ const rowAfter=inboxAfter.requests.find(r=>r.agreementId===request.id);
+ assert.equal(rowAfter?.status,'received');
+ assert.equal(rowAfter?.returnedNote,undefined);
 });
 
 test('my agreement request status is scoped to UID or verified invitation, not email alone',async()=>{

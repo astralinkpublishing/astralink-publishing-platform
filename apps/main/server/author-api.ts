@@ -59,7 +59,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^authors\/[\w-]+\/(bank-verification|activate-profile-from-agreement)$/.test(path))return 'identity';
     if(/^author-accounts\/[\w-]+\/invitations$/.test(path))return 'identity';
     if(signing && /^publishing-requests\/[\w-]+\/publisher-signature$/.test(path))return 'agreement';
-    if(/^publishing-requests(\/[\w-]+\/(consultations|messages|agreement-plan|clause-decisions|approve|revisions))?$/.test(path))return 'agreement';
+    if(/^publishing-requests(\/[\w-]+\/(consultations|messages|agreement-plan|clause-decisions|approve|revisions|cancel|reject|return-to-author))?$/.test(path))return 'agreement';
   }
   return null;
 }
@@ -104,7 +104,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     const royaltySelf=submit&&path==='account/existing-royalties';
     const allowed=royaltyAdmin||royaltySelf||staff||createBook||statement||sign||pdf||profile||payments||review||invite||comment||
       (read&&['website-publishing-plans','my-agreement-requests','agreement-reviews'].includes(path))||
-      (submit&&(path==='website-promo-quote'||path==='website-publishing-requests'||/^publishing-requests\/[\w-]+\/clause-proposals$/.test(path)));
+      (submit&&(path==='website-promo-quote'||path==='website-publishing-requests'||/^publishing-requests\/[\w-]+\/(clause-proposals|author-resubmit)$/.test(path)));
     if(!allowed)return res.status(404).json({code:'NOT_FOUND'});
     if(!req.headers.authorization)return res.status(401).json({code:'UNAUTHENTICATED'});
     const url=new URL(req.originalUrl,'https://astralink.in');

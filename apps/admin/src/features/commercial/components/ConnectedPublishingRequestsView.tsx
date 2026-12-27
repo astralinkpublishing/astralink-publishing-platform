@@ -213,6 +213,9 @@ export default function ConnectedPublishingRequestsView({
   const [revisionReason, setRevisionReason] = useState('');
   const [closeAction, setCloseAction] = useState<'cancel' | 'reject' | null>(null);
   const [closeReason, setCloseReason] = useState('');
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [returnNote, setReturnNote] = useState('');
+  const [profileConflict, setProfileConflict] = useState(false);
 
   // Create form
   const [newForm, setNewForm] = useState({
@@ -936,14 +939,15 @@ export default function ConnectedPublishingRequestsView({
   const selectRequest=(row:PublishingRequestDocumentV1)=>{
     if(draftStatus!=='saved'&&row.id!==active?.id)return;
     setSelectedId(row.id);setNotice('');backend.setError('');setDetailTab('document');
-    setAdvancedOpen(false);setEditing(false);
+    setAdvancedOpen(false);setEditing(false);setProfileConflict(false);
   };
   const returnToDirectory=()=>{
     if(draftStatus!=='saved'||backend.saving||signingBusy||deliveryBusy||financeLinkBusy)return;
-    setSelectedId('');setEditing(false);setAdvancedOpen(false);setDelivery(null);setFinanceLink(null);
+    setSelectedId('');setEditing(false);setAdvancedOpen(false);setDelivery(null);setFinanceLink(null);setProfileConflict(false);
   };
   const prepareAgreement=async()=>{
     if(!active||backend.saving||!editableDraft)return;
+    setProfileConflict(false);
     try{
       let current=active;
       if(current.stage==='request_received'||current.stage==='under_review'){
@@ -951,8 +955,47 @@ export default function ConnectedPublishingRequestsView({
       }
       current=await backend.prepareStudioAuthor(current.id,current.revision);
       setEditing(true);setDetailTab('document');
+    }catch(err){
+      const msg=err instanceof Error?err.message:'';
+      if(msg.includes('Existing author name or email differs'))setProfileConflict(true);
+    }
+  };
+  const handleSyncProfileAndPrepare=async()=>{
+    if(!active||backend.saving||!editableDraft)return;
+    setNotice('');
+    try{
+      let current=active;
+      if(current.stage==='request_received'||current.stage==='under_review'){
+        current=await backend.updateReview(current.id,{expectedRevision:current.revision,stage:'consultation'});
+      }
+      current=await backend.prepareStudioAuthor(current.id,current.revision,{syncNameToExistingProfile:true});
+      setProfileConflict(false);
+      setEditing(true);setDetailTab('document');
+      setNotice(`Author name synced to existing CRM profile (${current.authorName}).`);
     }catch{/* backend reports error */}
   };
+  async function handleReturnToAuthor(e:FormEvent){
+    e.preventDefault();
+    if(!active||backend.saving)return;
+    setNotice('');
+    try{
+      await backend.returnToAuthor(active.id,{
+        expectedRevision:active.revision,
+        note:returnNote.trim(),
+        actorName:defaultActor,
+      });
+      setReturnNote('');
+      setReturnOpen(false);
+      setProfileConflict(false);
+      setEditing(false);
+      setNotice('Suggestions sent back to author.');
+    }catch{/* backend reports error */}
+  }
+  const hasProfileConflict=Boolean(
+    active &&
+      !active.agreementExecuted &&
+      (profileConflict || backend.error.includes('Existing author name or email differs')),
+  );
   const termsForPreview=active?.agreementTerms;
   const originalPlan=active?.selectedPlanSnapshot;
   const previewChanges=termsForPreview && originalPlan ? [
@@ -973,7 +1016,19 @@ export default function ConnectedPublishingRequestsView({
 
   return (
     <div className="agreement-simple min-w-0 max-w-full space-y-4">
-      {backend.error&&<div role="alert" className="min-w-0 break-words rounded-lg border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] p-3 text-sm text-[var(--ds-danger-text)]">{backend.error}</div>}
+      {backend.error&&<div role="alert" className="min-w-0 break-words rounded-lg border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] p-3 text-sm text-[var(--ds-danger-text)] space-y-2.5">
+        <p>{backend.error}</p>
+        {hasProfileConflict&&(
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="primary" disabled={backend.saving} onClick={()=>void handleSyncProfileAndPrepare()}>
+              Sync to existing CRM profile &amp; Prepare
+            </Button>
+            <Button size="sm" variant="secondary" disabled={backend.saving} onClick={()=>setReturnOpen(true)}>
+              Suggest changes &amp; send back to author
+            </Button>
+          </div>
+        )}
+      </div>}
       {!active&&<section aria-label="Agreements">
         <div className="space-y-4 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -1102,6 +1157,12 @@ export default function ConnectedPublishingRequestsView({
               <p role="status" className="text-sm font-medium text-[var(--ds-success-text)] break-words">
                 {notice}
               </p>
+            )}
+            {active.returnedToAuthor && !active.returnedToAuthor.resolvedAt && (
+              <div role="status" className="rounded-lg border border-[#E6C5AE] bg-[#FDF5EF] p-3 text-sm text-[#7C3A16] space-y-1">
+                <div className="font-semibold">Returned to author for updates</div>
+                <p className="whitespace-pre-wrap break-words text-[13px]">{active.returnedToAuthor.note}</p>
+              </div>
             )}
 
             {/* UNIFIED THREE-SECTION AGREEMENT STUDIO */}
@@ -1278,6 +1339,15 @@ export default function ConnectedPublishingRequestsView({
                         >
                           Prepare Agreement
                         </Button>
+                        {!isTerminal && (
+                          <Button
+                            variant="secondary"
+                            disabled={backend.saving}
+                            onClick={() => setReturnOpen(true)}
+                          >
+                            Suggest changes &amp; send back
+                          </Button>
+                        )}
                       </div>
                     )}
 
@@ -2627,6 +2697,38 @@ export default function ConnectedPublishingRequestsView({
             </Button>
             <Button type="submit" variant="primary" loading={backend.saving}>
               Confirm
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={returnOpen}
+        onOpenChange={(open) => !open && setReturnOpen(false)}
+        title="Suggest changes & return to author"
+        description="The author will see your message in their dashboard and agreements inbox, edit their request, and resubmit it for review."
+        maxWidth="md"
+      >
+        <form onSubmit={handleReturnToAuthor} className="space-y-4">
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-[var(--ds-text)]">What should the author update?</span>
+            <textarea
+              required
+              minLength={5}
+              maxLength={1500}
+              rows={4}
+              value={returnNote}
+              onChange={(e) => setReturnNote(e.target.value)}
+              placeholder="e.g. Please confirm your legal name or update the book title before we prepare your agreement."
+              className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-white p-3 text-sm text-[var(--ds-text)] focus:border-[var(--ds-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-navy)]/15"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setReturnOpen(false)}>
+              Back
+            </Button>
+            <Button type="submit" variant="primary" loading={backend.saving} disabled={returnNote.trim().length < 5}>
+              Send back to author
             </Button>
           </div>
         </form>

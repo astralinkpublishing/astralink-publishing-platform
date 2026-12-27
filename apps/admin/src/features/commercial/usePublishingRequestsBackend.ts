@@ -225,7 +225,8 @@ export function usePublishingRequestsBackend({
   );
 
   const studioRequest=useCallback(<T,>(path:string,init:RequestInit)=>fetchConnectedJson<T>(normalizedBaseUrl,async()=>tokenRef.current?tokenRef.current():null,'Agreement Studio',path,init),[normalizedBaseUrl]);
-  const prepareStudioAuthor=useCallback((id:string,expectedRevision:number)=>runMutation(async()=> (await studioRequest<{request:PublishingRequestDocumentV1}>('/api/v1/crm/agreement-authors/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({expectedRevision})})).request,id),[studioRequest,runMutation]);
+  const prepareStudioAuthor=useCallback((id:string,expectedRevision:number,options?:{syncNameToExistingProfile?:boolean})=>runMutation(async()=> (await studioRequest<{request:PublishingRequestDocumentV1}>('/api/v1/crm/agreement-authors/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({expectedRevision,...(options?.syncNameToExistingProfile?{syncNameToExistingProfile:true}:{})})})).request,id),[studioRequest,runMutation]);
+  const returnToAuthor=useCallback((id:string,input:{expectedRevision:number;note:string;actorName?:string})=>runMutation(async()=> (await studioRequest<{request:PublishingRequestDocumentV1}>('/api/v1/publishing-requests/'+encodeURIComponent(id)+'/return-to-author',{method:'POST',body:JSON.stringify(input)})).request,id),[studioRequest,runMutation]);
   const listStudioPlans=useCallback(()=>studioRequest<{plans:StudioPlan[]}>('/api/v1/agreement-plans',{method:'GET'}),[studioRequest]);
   const switchStudioPlan=useCallback((id:string,input:{planId:string;planVersion:string;expectedRevision:number;expectedDraftVersion:number;confirmReset:boolean;reason:string})=>runMutation(async()=> (await studioRequest<{request:PublishingRequestDocumentV1}>('/api/v1/publishing-requests/'+encodeURIComponent(id)+'/agreement-plan',{method:'POST',body:JSON.stringify(input)})).request,id),[studioRequest,runMutation]);
   const saveStudioDraft=useCallback(async(id:string,input:{text:string;expectedRevision:number;expectedDraftVersion:number})=>{
@@ -280,6 +281,7 @@ export function usePublishingRequestsBackend({
     customizeAgreement,
     listStudioPlans,
     prepareStudioAuthor,
+    returnToAuthor,
     switchStudioPlan,
     saveStudioDraft,
     resolveStudioClauses,

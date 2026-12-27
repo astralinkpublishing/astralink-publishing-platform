@@ -404,6 +404,15 @@ export interface PublishingRequestDocumentV1 {
   paymentReady: boolean;
   cancellationReason?: string | null;
   rejectionReason?: string | null;
+  returnedToAuthor?: {
+    note: string;
+    at: string;
+    byUid?: string;
+    byName?: string;
+    revision?: number;
+    resolvedAt?: string | null;
+    resolvedRevision?: number;
+  } | null;
   createdAt: string;
   createdByUid: string;
   updatedAt: string;

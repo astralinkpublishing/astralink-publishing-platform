@@ -175,6 +175,12 @@ export default function PublishingPlansFlow({
   const [downloadingDraft, setDownloadingDraft] = useState(false);
   const [submitted,setSubmitted]=useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [linkedAuthor, setLinkedAuthor] = useState<{
+    authorId: string;
+    name: string;
+    email: string;
+    phone?: string;
+  } | null>(null);
   const [agreementTemplate, setAgreementTemplate] = useState<{
     publisherName: string;
     registeredAddress?: string;
@@ -191,6 +197,7 @@ export default function PublishingPlansFlow({
     if (!isLiveApi || !publishingApi) {
       setPlans(previewCatalogToCards());
       setAgreementTemplate(null);
+      setLinkedAuthor(null);
       setLoadingPlans(false);
       return;
     }
@@ -203,6 +210,15 @@ export default function PublishingPlansFlow({
         if (cancelled) return;
         setPlans((res.plans ?? []).map(connectedPlanToCard));
         setAgreementTemplate(res.agreementTemplate ?? null);
+        if (res.linkedAuthor?.name) {
+          setLinkedAuthor(res.linkedAuthor);
+          setAuthorName(res.linkedAuthor.name);
+          if (res.linkedAuthor.phone) {
+            setAuthorPhone((prev) => prev.trim() || res.linkedAuthor!.phone || '');
+          }
+        } else {
+          setLinkedAuthor(null);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -450,15 +466,46 @@ export default function PublishingPlansFlow({
                 hint="A working title is fine — you can finalize it later with our editorial team."
                 className="text-base sm:text-[13px]"
               />
-              <Input
-                label="Full legal name"
-                required
-                maxLength={160}
-                value={authorName}
-                onChange={(e) => setAuthorName(e.target.value)}
-                placeholder="Author full name"
-                className="text-base sm:text-[13px]"
-              />
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <label className="text-[13px] font-medium text-[var(--ds-text)]">
+                    Full legal name
+                  </label>
+                  {Boolean(linkedAuthor || (isAdditionalBook && defaultAuthorName.trim())) && (
+                    <span className="inline-flex items-center rounded-full bg-[#EEF3FB] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
+                      Linked to account
+                    </span>
+                  )}
+                </div>
+                <input
+                  required
+                  maxLength={160}
+                  readOnly={Boolean(linkedAuthor || (isAdditionalBook && defaultAuthorName.trim()))}
+                  value={linkedAuthor?.name || (isAdditionalBook && defaultAuthorName.trim() ? defaultAuthorName.trim() : authorName)}
+                  onChange={(e) => {
+                    if (!linkedAuthor && !(isAdditionalBook && defaultAuthorName.trim())) {
+                      setAuthorName(e.target.value);
+                    }
+                  }}
+                  placeholder="Author full name"
+                  className={cn(
+                    'min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] px-3 text-base sm:text-[13px]',
+                    Boolean(linkedAuthor || (isAdditionalBook && defaultAuthorName.trim()))
+                      ? 'cursor-not-allowed bg-[#F8FAFC] text-[#475569]'
+                      : 'bg-white text-[var(--ds-text)]',
+                  )}
+                />
+                {linkedAuthor?.email && (
+                  <p className="text-[12px] text-[var(--ds-text-muted)]">
+                    Verified email: <strong className="font-medium text-[var(--ds-text)]">{linkedAuthor.email}</strong>
+                  </p>
+                )}
+                {Boolean(linkedAuthor || (isAdditionalBook && defaultAuthorName.trim())) && (
+                  <p className="text-[11.5px] text-[var(--ds-text-muted)]">
+                    Linked to your verified author account. Use Pen name below for a different book name, or update in My Profile.
+                  </p>
+                )}
+              </div>
               <div className="space-y-2">
                 <Input
                   label="Language"

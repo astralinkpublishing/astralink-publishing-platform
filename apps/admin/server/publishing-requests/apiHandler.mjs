@@ -270,6 +270,28 @@ export function createPublishingRequestApiHandler({
         return { status: 200, body: { request } };
       }
 
+      // POST /api/v1/publishing-requests/:id/return-to-author
+      const returnMatch = path.match(/^\/api\/v1\/publishing-requests\/([^/]+)\/return-to-author$/);
+      if (method === 'POST' && returnMatch) {
+        const request = await service.returnRequestToAuthor(
+          actor,
+          decodeURIComponent(returnMatch[1]),
+          body ?? {},
+        );
+        return { status: 200, body: { request } };
+      }
+
+      // POST /api/v1/publishing-requests/:id/author-resubmit
+      const resubmitMatch = path.match(/^\/api\/v1\/publishing-requests\/([^/]+)\/author-resubmit$/);
+      if (method === 'POST' && resubmitMatch) {
+        const request = await service.resubmitReturnedRequest(
+          actor,
+          decodeURIComponent(resubmitMatch[1]),
+          body ?? {},
+        );
+        return { status: 200, body: { request } };
+      }
+
       // GET /api/v1/publishing-requests/:id/audit
       const auditMatch = path.match(/^\/api\/v1\/publishing-requests\/([^/]+)\/audit$/);
       if (method === 'GET' && auditMatch) {

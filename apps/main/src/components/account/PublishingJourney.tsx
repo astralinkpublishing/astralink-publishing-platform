@@ -12,6 +12,7 @@ import {
 } from '../../data/publishingData';
 import { PlanPackageIcon } from '../plans/PlanPackageIcon';
 import { AgreementMilestones } from '../publish/AgreementMilestones';
+import { ReturnedRequestNoticeAndResubmit } from '../publish/ReturnedRequestResubmitForm';
 import { AuthorProjectWorkspace } from './AuthorProjectWorkspace';
 import { authorMilestoneProgress } from '../../lib/authorMilestoneProgress';
 import { bookRecordsHref, type BookRecordsTarget } from '../../lib/bookWorkspaceSections';
@@ -1070,6 +1071,14 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
             {entry.request && !entry.workspaceActivated && (
               <div className="mb-4">
                 <AgreementMilestones progress={entry.request.progress} status={entry.request.status} />
+                {entry.request.returnedNote && apiOrigin && (
+                  <ReturnedRequestNoticeAndResubmit
+                    user={user}
+                    target={{ apiUrl: apiOrigin }}
+                    request={entry.request}
+                    onResubmitted={() => setRefreshNonce((n) => n + 1)}
+                  />
+                )}
               </div>
             )}
 

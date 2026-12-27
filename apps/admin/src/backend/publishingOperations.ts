@@ -223,6 +223,12 @@ export class PublishingOperationsAdapter {
   listWebsitePublishingPlans() {
     return this.request<{
       plans: WebsitePublishingPlan[];
+      linkedAuthor?: {
+        authorId: string;
+        name: string;
+        email: string;
+        phone?: string;
+      };
       agreementTemplate?: {
         publisherName: string;
         registeredAddress?: string;

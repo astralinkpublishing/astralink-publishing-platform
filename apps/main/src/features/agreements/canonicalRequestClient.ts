@@ -25,6 +25,19 @@ export interface CanonicalRequestStatus {
  progress?:AgreementProgress;
  isInternalTestRecord?:boolean;
  planId?:string;
+ returnedNote?:string;
+ returnedAt?:string;
+ requestRevision?:number;
+ authorName?:string;
+ authorPhone?:string;
+ customRequirements?:string;
+ identityLocked?:boolean;
+}
+export interface LinkedAuthorIdentity {
+ authorId: string;
+ name: string;
+ email: string;
+ phone?: string;
 }
 export class CanonicalRequestError extends Error {constructor(public code:string,message:string){super(message);}}
 function origin(raw:unknown){
@@ -50,11 +63,26 @@ async function request(target:Pick<CanonicalRequestTarget,'apiUrl'>,token:string
  }
  return data;
 }
-export async function loadCanonicalPlans(target:CanonicalRequestTarget,token:string,fetcher?:typeof fetch):Promise<CanonicalPlan[]>{
+function validateLinkedAuthor(value:unknown):LinkedAuthorIdentity|null{
+ if(!value||typeof value!=='object')return null;
+ const raw=value as Partial<LinkedAuthorIdentity>;
+ if(typeof raw.authorId!=='string'||!raw.authorId||typeof raw.name!=='string'||!raw.name.trim()||typeof raw.email!=='string'||!raw.email.trim())return null;
+ return {
+  authorId:raw.authorId,
+  name:raw.name.trim(),
+  email:raw.email.trim().toLowerCase(),
+  ...(typeof raw.phone==='string'&&raw.phone.trim()?{phone:raw.phone.trim()}:{}),
+ };
+}
+export async function loadCanonicalIntakeConfig(target:CanonicalRequestTarget,token:string,fetcher?:typeof fetch):Promise<{plans:CanonicalPlan[];linkedAuthor:LinkedAuthorIdentity|null}>{
  const result=await request(target,token,'website-publishing-plans',{},fetcher);
  const strings=(value:unknown)=>value===undefined||(Array.isArray(value)&&value.every(item=>typeof item==='string'));
  if(!Array.isArray(result?.plans)||!result.plans.every((p:CanonicalPlan)=>p&&typeof p.planId==='string'&&Boolean(p.planId)&&typeof p.version==='string'&&Boolean(p.version)&&typeof p.planName==='string'&&Boolean(p.planName)&&p.currency==='INR'&&Number.isSafeInteger(p.basePricePaise)&&p.basePricePaise>=0&&strings(p.includedServices)&&strings(p.deliverables)&&(p.includedAuthorCopies===undefined||(Number.isSafeInteger(p.includedAuthorCopies)&&p.includedAuthorCopies>=0))&&(p.royaltyTerms===undefined||typeof p.royaltyTerms==='string')&&(p.publishingTimeline===undefined||typeof p.publishingTimeline==='string'))||new Set(result.plans.map((p:CanonicalPlan)=>p.planId)).size!==result.plans.length)throw new CanonicalRequestError('INVALID_RESPONSE','Current publishing plans are unavailable.');
- return result.plans;
+ return {plans:result.plans,linkedAuthor:validateLinkedAuthor(result.linkedAuthor)};
+}
+export async function loadCanonicalPlans(target:CanonicalRequestTarget,token:string,fetcher?:typeof fetch):Promise<CanonicalPlan[]>{
+ const {plans}=await loadCanonicalIntakeConfig(target,token,fetcher);
+ return plans;
 }
 export async function submitCanonicalRequest(target:CanonicalRequestTarget,token:string,input:CanonicalRequestInput,key:string,fetcher?:typeof fetch):Promise<CanonicalRequestReceipt>{
  const result=await request(target,token,'website-publishing-requests',{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(input)},fetcher);
@@ -78,17 +106,53 @@ export async function loadCanonicalRequestStatuses(target:Pick<CanonicalRequestT
   }
   const {agreementId,bookTitle,planName,status}=row;
   const testMeta={...(row.isInternalTestRecord===true?{isInternalTestRecord:true}:{}),...(typeof row.planId==='string'?{planId:row.planId}:{})};
+  const returnedMeta={
+   ...(typeof row.returnedNote==='string'&&row.returnedNote.trim()?{returnedNote:row.returnedNote.trim()}:{}),
+   ...(typeof row.returnedAt==='string'?{returnedAt:row.returnedAt}:{}),
+   ...(typeof row.requestRevision==='number'&&Number.isSafeInteger(row.requestRevision)?{requestRevision:row.requestRevision}:{}),
+   ...(typeof row.authorName==='string'?{authorName:row.authorName}:{}),
+   ...(typeof row.authorPhone==='string'?{authorPhone:row.authorPhone}:{}),
+   ...(typeof row.customRequirements==='string'?{customRequirements:row.customRequirements}:{}),
+   ...(typeof row.identityLocked==='boolean'?{identityLocked:row.identityLocked}:{}),
+  };
   const progress=row.progress;
   if(progress!==undefined){
    if(!progress||!milestonesByStatus[status].includes(progress.milestone)||
       typeof progress.executionVerified!=='boolean'||(progress.executionVerified!== (progress.milestone==='signed'))||
       (progress.executionVerified&&(status!=='completed'||typeof progress.executionRef!=='string'||!progress.executionRef))||
       (progress.awaitingParty!==undefined&&(progress.milestone!=='signing'||!['author','publisher'].includes(progress.awaitingParty))))throw new CanonicalRequestError('INVALID_RESPONSE','Agreement progress is unavailable.');
-   return {agreementId,bookTitle,planName,status,...testMeta,progress:{milestone:progress.milestone,executionVerified:progress.executionVerified,...(progress.awaitingParty?{awaitingParty:progress.awaitingParty}:{}),...(progress.executionVerified?{executionRef:progress.executionRef}:{})}};
+   return {agreementId,bookTitle,planName,status,...testMeta,...returnedMeta,progress:{milestone:progress.milestone,executionVerified:progress.executionVerified,...(progress.awaitingParty?{awaitingParty:progress.awaitingParty}:{}),...(progress.executionVerified?{executionRef:progress.executionRef}:{})}};
   }
-  return {agreementId,bookTitle,planName,status,...testMeta};
+  return {agreementId,bookTitle,planName,status,...testMeta,...returnedMeta};
  });
  return {requests,truncated:result.truncated};
+}
+
+export async function resubmitReturnedCanonicalRequest(
+ target:Pick<CanonicalRequestTarget,'apiUrl'>,
+ token:string,
+ agreementId:string,
+ input:{
+  expectedRevision:number;
+  bookTitle?:string;
+  authorName?:string;
+  authorPhone?:string;
+  customRequirements?:string;
+  authorReply?:string;
+ },
+ fetcher?:typeof fetch,
+):Promise<{id:string;bookTitle:string;authorName:string;revision:number;stage:string}>{
+ const result=await request(
+  target,
+  token,
+  'publishing-requests/'+encodeURIComponent(agreementId)+'/author-resubmit',
+  {method:'POST',body:JSON.stringify(input)},
+  fetcher,
+ );
+ if(!result?.request||typeof result.request.id!=='string'){
+  throw new CanonicalRequestError('INVALID_RESPONSE','Could not confirm your updated request.');
+ }
+ return result.request;
 }
 
 export interface PromoQuote {

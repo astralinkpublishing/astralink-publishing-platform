@@ -366,3 +366,127 @@ it('public ₹0 Testing Plan (sandbox-zero) loads from canonical plans and submi
     server.close();
   }
 });
+
+it('locks linked CRM author identity on intake and supports return-to-author + resubmit through authorApi', async () => {
+  const docs = new Map<string, unknown>();
+  const snap = (path: string) => ({ exists: docs.has(path), data: () => docs.get(path) });
+  const native = {
+    collection: (collection: string) => {
+      const filters = new Map<string, string>();
+      const query = {
+        where: (key: string, _op: string, value: string) => { filters.set(key, value); return query; },
+        orderBy: () => query,
+        limit: () => query,
+        get: async () => ({
+          docs: [...docs]
+            .filter(([path, data]) => path.startsWith(collection + '/') && [...filters].every(([key, value]) => (data as Record<string, unknown>)[key] === value))
+            .map(([path]) => snap(path)),
+        }),
+      };
+      return query;
+    },
+    doc: (path: string) => ({ path, get: async () => snap(path) }),
+    runTransaction: async (fn: Function) => fn({
+      get: async (ref: { path: string }) => snap(ref.path),
+      create: (ref: { path: string }, value: unknown) => docs.set(ref.path, value),
+      set: (ref: { path: string }, value: unknown, options?: { merge: boolean }) =>
+        docs.set(ref.path, options?.merge ? Object.assign({}, docs.get(ref.path), value) : value),
+    }),
+  };
+  const project = 'demo-identity-lock';
+  docs.set('admins/staff', { active: true, role: 'admin' });
+  docs.set('crm_authors/AUTH-LOCKED', {
+    id: 'AUTH-LOCKED',
+    name: 'Canonical Author Name',
+    email: 'locked@example.test',
+    phone: '9876543210',
+  });
+  docs.set('author_accounts/writer-locked', {
+    firebaseUid: 'writer-locked',
+    authorId: 'AUTH-LOCKED',
+    status: 'active',
+    verifiedEmail: 'locked@example.test',
+    identityProofMethod: 'invitation_acceptance',
+    identityVerifiedAt: '2026-12-20T00:00:00.000Z',
+    linkedPublishingRequestIds: [],
+  });
+  const auth = {
+    verifyIdToken: async (token: string) => ({
+      uid: token === 'staff' ? 'staff' : 'writer-locked',
+      email: token === 'staff' ? 'staff@example.test' : 'locked@example.test',
+      email_verified: true,
+      aud: project,
+      iss: 'https://securetoken.google.com/' + project,
+      exp: Math.floor(Date.now() / 1000) + 600,
+    }),
+  };
+  const app = express();
+  app.use(express.json(), authorApi(native as never, auth as never, project, undefined, false, undefined, true));
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw Error('Missing listener');
+    const base = 'http://127.0.0.1:' + address.port + '/api/v1/';
+    const plansRes = await fetch(base + 'website-publishing-plans', {
+      headers: { Authorization: 'Bearer writer' },
+    });
+    expect(plansRes.status).toBe(200);
+    const plansJson = await plansRes.json();
+    expect(plansJson.linkedAuthor).toMatchObject({
+      authorId: 'AUTH-LOCKED',
+      name: 'Canonical Author Name',
+      email: 'locked@example.test',
+    });
+    const inf = plansJson.plans.find((p: { planId: string }) => p.planId === 'infinity');
+    const submitRes = await fetch(base + 'website-publishing-requests', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer writer',
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'locked-submit-1',
+      },
+      body: JSON.stringify({
+        planId: inf.planId,
+        planVersion: inf.version,
+        authorName: 'Wrong Typed Name',
+        authorPhone: '9876543210',
+        bookTitle: 'Locked Identity Book',
+        language: 'English',
+        pageCount: 120,
+      }),
+    });
+    expect(submitRes.status).toBe(201);
+    const { request: created } = await submitRes.json();
+    const stored = docs.get('publishing_requests/' + created.id) as { authorId: string; authorName: string; revision: number };
+    expect(stored.authorId).toBe('AUTH-LOCKED');
+    expect(stored.authorName).toBe('Canonical Author Name');
+
+    const returnRes = await fetch(base + 'publishing-requests/' + created.id + '/return-to-author', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer staff', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedRevision: stored.revision, note: 'Please clarify subtitle.' }),
+    });
+    expect(returnRes.status).toBe(200);
+    const { request: returned } = await returnRes.json();
+    expect(returned.returnedToAuthor.note).toBe('Please clarify subtitle.');
+
+    const resubmitRes = await fetch(base + 'publishing-requests/' + created.id + '/author-resubmit', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer writer', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        expectedRevision: returned.revision,
+        bookTitle: 'Locked Identity Book Revised',
+        authorName: 'Still Wrong Name',
+        authorReply: 'Clarified.',
+      }),
+    });
+    expect(resubmitRes.status).toBe(200);
+    const { request: resubmitted } = await resubmitRes.json();
+    expect(resubmitted.bookTitle).toBe('Locked Identity Book Revised');
+    expect(resubmitted.authorName).toBe('Canonical Author Name');
+    expect(resubmitted.stage).toBe('request_received');
+  } finally {
+    server.close();
+  }
+});

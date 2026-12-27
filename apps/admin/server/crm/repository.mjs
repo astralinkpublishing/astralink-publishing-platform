@@ -1220,8 +1220,12 @@ export function createCrmService({
       const [authorSnap,mappingSnap]=await Promise.all([tx.get(authorPath),tx.get(mappingPath)]);
       const existing=authorSnap.data(),mapping=mappingSnap.data();
       if((request.authorId||keyedId)&&!existing)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Existing profile cannot be resolved. Contact an administrator.');
-      if(existing&&(normalizeEmail(existing.email)!==email||normalizeTextKey(existing.name)!==normalizeTextKey(request.authorName)))
-        throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Existing author name or email differs. Confirm the correct CRM profile before continuing.');
+      if(existing&&normalizeEmail(existing.email)!==email)
+        throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Existing author email differs. Confirm the correct CRM profile before continuing.');
+      const nameDiffers=Boolean(existing&&normalizeTextKey(existing.name)!==normalizeTextKey(request.authorName));
+      const syncNameToExisting=Boolean(nameDiffers&&input?.syncNameToExistingProfile===true);
+      if(nameDiffers&&!syncNameToExisting)
+        throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT',`Existing author name or email differs. CRM profile "${existing.name}" (${existing.id}) uses this email while the request says "${request.authorName}". Confirm to sync to "${existing.name}" or return the request to the author.`);
       if(mapping?.authorEmail&&normalizeEmail(mapping.authorEmail)!==email)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Identity mapping email differs.');
       const uid=mapping?.firebaseUidVerified?mapping.firebaseUid:null;
       if(uid&&request.authorUid&&request.authorUid!==uid)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Request belongs to a different account.');
@@ -1230,12 +1234,26 @@ export function createCrmService({
       const linked=Boolean(uid&&mapping?.identityProofMethod==='invitation_acceptance'&&account?.firebaseUid===uid&&account.authorId===authorId&&account.verifiedEmail===email&&account.identityProofMethod==='invitation_acceptance'&&account.identityVerifiedAt&&['linked','active'].includes(account.status));
       if(account&&['revoked','suspended'].includes(account.status))throw new BackendHttpError(403,'FORBIDDEN','Author account is suspended or revoked.');
       if(uid&&mapping?.identityProofMethod==='invitation_acceptance'&&!linked)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Verified account requires administrator review.');
-      if(existing&&mapping&&emailSnap.exists&&request.authorId===authorId&&existing.linkedPublishingRequestIds?.includes(requestId)&&(!linked||account.linkedPublishingRequestIds?.includes(requestId)))return request;
+      if(existing&&mapping&&emailSnap.exists&&request.authorId===authorId&&!nameDiffers&&existing.linkedPublishingRequestIds?.includes(requestId)&&(!linked||account.linkedPublishingRequestIds?.includes(requestId)))return request;
       const author=existing?{...existing,linkedPublishingRequestIds:[...new Set([...(existing.linkedPublishingRequestIds??[]),requestId])],revision:(existing.revision??1)+1,updatedAt:ts,updatedByUid:actor.uid}:{
         schemaVersion:'1.0.0',id:authorId,name:request.authorName,email,phone:request.authorPhone??'',whatsapp:request.authorPhone??'',primaryBookTitle:request.bookTitle,penName:'',planName:request.selectedPlanSnapshot.planName,
         sourceLeadId:null,registrationSource:request.source,customerAccountId:null,linkedPublishingRequestIds:[requestId],linkedProjectIds:[],coordinatorUid:actor.uid,coordinatorName:request.coordinatorName||actor.email||'Coordinator',
         status:'onboarding',identityStatus:'unlinked_pending_verification',revision:1,createdAt:ts,createdByUid:actor.uid,updatedAt:ts,updatedByUid:actor.uid};
-      const next={...request,authorId,revision:request.revision+1,updatedAt:ts,updatedByUid:actor.uid};
+      const next={
+        ...request,
+        authorId,
+        ...(syncNameToExisting
+          ? {
+              authorName: existing.name,
+              ...(request.agreementTerms
+                ? { agreementTerms: { ...request.agreementTerms, authorLegalName: existing.name } }
+                : {}),
+            }
+          : {}),
+        revision:request.revision+1,
+        updatedAt:ts,
+        updatedByUid:actor.uid,
+      };
       if(existing)tx.set(authorPath,author);else tx.create(authorPath,author);
       if(!emailSnap.exists)tx.create(emailKey,{authorId,updatedAt:ts});
       if(!nameSnap.exists)tx.create(nameKey,{authorId,updatedAt:ts});
@@ -1243,7 +1261,7 @@ export function createCrmService({
       if(!mapping)tx.create(mappingPath,buildCanonicalIdentityMapping({authorId,authorEmail:email,publishingRequestId:requestId,actorUid:actor.uid,nowIso:ts}));
       if(linked)tx.set(accountPath,{...account,linkedPublishingRequestIds:[...new Set([...(account.linkedPublishingRequestIds??[]),requestId])],updatedAt:ts,updatedByUid:actor.uid});
       tx.set(requestPath,next);
-      appendAuditEventInTransaction(tx,{collection:CRM_AUDIT_COLLECTION,entityType:'crm_author',entityId:authorId,action:'crm_author.agreement_prepared',actor,requestId,occurredAt:ts,metadata:{existingProfile:Boolean(existing),existingLinkedAccount:linked}});
+      appendAuditEventInTransaction(tx,{collection:CRM_AUDIT_COLLECTION,entityType:'crm_author',entityId:authorId,action:'crm_author.agreement_prepared',actor,requestId,occurredAt:ts,metadata:{existingProfile:Boolean(existing),existingLinkedAccount:linked,...(syncNameToExisting?{syncedFromRequestName:request.authorName}:{})}});
       return next;
     });
   }

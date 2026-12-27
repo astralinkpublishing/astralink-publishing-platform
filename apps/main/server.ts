@@ -141,12 +141,21 @@ async function startServer() {
     const dist = path.resolve(serverDir, 'dist');
     const mainEntry = path.join(dist, 'index.html');
     if (existsSync(dist)) {
-      app.use(express.static(dist));
+      app.use(
+        express.static(dist, {
+          setHeaders(res, filePath) {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-store');
+            }
+          },
+        }),
+      );
     }
     app.get('*', (_req, res) => {
       if (!existsSync(mainEntry)) {
         return res.status(503).send('Main frontend bundle is unavailable.');
       }
+      res.setHeader('Cache-Control', 'no-store');
       return res.sendFile(mainEntry);
     });
   }

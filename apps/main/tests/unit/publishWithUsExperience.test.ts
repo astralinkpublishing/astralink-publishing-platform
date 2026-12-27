@@ -30,6 +30,7 @@ describe('Publish With Us minimalist experience', () => {
     expect(html).toContain('Author Account');
     expect(html).toContain('Sign Agreement');
     expect(html).toContain('Publish &amp; Track');
+    expect(html).toMatch(/1\.\s*Author Account[\s\S]*2\.\s*Choose Plan[\s\S]*3\.\s*Sign Agreement[\s\S]*4\.\s*Publish &amp; Track/);
     expect(html).toContain('Start Publishing Online');
     expect(html).toContain('Already started?');
     expect(html).toContain('Continue');

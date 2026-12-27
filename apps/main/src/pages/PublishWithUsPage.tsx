@@ -46,8 +46,8 @@ interface PublishWithUsPageProps {
 type PublishView = 'landing' | 'buy';
 
 const ONLINE_JOURNEY_STEPS = [
-  { step: '1', label: 'Choose Plan', icon: BookOpen },
-  { step: '2', label: 'Author Account', icon: UserCheck },
+  { step: '1', label: 'Author Account', icon: UserCheck },
+  { step: '2', label: 'Choose Plan', icon: BookOpen },
   { step: '3', label: 'Sign Agreement', icon: FileSignature },
   { step: '4', label: 'Publish & Track', icon: Rocket },
 ] as const;
@@ -183,6 +183,18 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
     }
     setSelectedPlanId(resolveSelectedPlanForMode(candidate, 'buy'));
     setView('buy');
+  };
+
+  const handleStartOnlineJourney = () => {
+    if (user) {
+      onNavigate('plans');
+      return;
+    }
+    openAuthModal({
+      initialMode: 'register',
+      reason: 'Create your author account or sign in to choose your publishing plan.',
+      onSuccess: () => onNavigate('plans'),
+    });
   };
 
   const handleContinueApplication = () => {
@@ -363,7 +375,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
           <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-[#EFEAE1] pt-5">
             <button
               type="button"
-              onClick={() => onNavigate('plans')}
+              onClick={handleStartOnlineJourney}
               className="inline-flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#14213D] hover:bg-[#1E3159] px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14213D]"
             >
               <span>Start Publishing Online</span>

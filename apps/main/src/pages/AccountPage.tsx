@@ -28,7 +28,7 @@ import type { CanonicalRequestStatus } from '../features/agreements/canonicalReq
 import { readBookRecordsTarget } from '../lib/bookWorkspaceSections';
 import UnifiedAccountSidebar, { type AccountMenuItem, type AccountMenuId } from '../components/account/UnifiedAccountSidebar';
 import { Sun, Sunrise, Sunset, Moon } from 'lucide-react';
-import { AuthCard } from '../components/auth/AuthModal';
+import { AuthCard, AuthSplitShell } from '../components/auth/AuthModal';
 import {
   extractMobileDigitsFromAuthEmail,
   formatDisplayPhone,
@@ -255,11 +255,12 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
 
   if (!user) {
     return (
-      <section className="astral-auth-main flex flex-1 items-center justify-center px-4 py-6 sm:px-5 sm:py-10 lg:items-start lg:pt-[clamp(12px,3vh,32px)] lg:pb-8">
-        <div className="w-full max-w-[440px] lg:max-w-[860px]">
-          <AuthCard embedded reason={portalNextUrl ? 'Sign in to continue to your publishing workspace.' : undefined} />
-        </div>
-      </section>
+      <AuthSplitShell onBack={() => navigate('home')} backLabel="Home">
+        <AuthCard
+          embedded
+          reason={portalNextUrl ? 'Sign in to continue to your publishing workspace.' : undefined}
+        />
+      </AuthSplitShell>
     );
   }
 

@@ -56,6 +56,8 @@ interface AuthContextValue {
   openAuthModal: (options?: AuthModalOptions) => void;
   closeAuthModal: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  requestEmailSignupOtp: (fullName: string, email: string) => Promise<{ expiresInMinutes: number; resendAfterSeconds: number }>;
+  verifyEmailSignupOtp: (input: { fullName: string; email: string; password: string; code: string }) => Promise<void>;
   signInWithMobile: (mobile: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   completePhoneLogin: () => void;
@@ -200,6 +202,91 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [completePendingCallback],
   );
 
+  const requestEmailSignupOtp = useCallback(async (fullName: string, email: string) => {
+    const cleanedName = fullName.trim().replace(/\s+/g, ' ');
+    const cleanedEmail = email.trim().toLowerCase();
+    if (cleanedName.length < 2) {
+      throw new Error('Please enter your full name.');
+    }
+    if (!isPublicAuthEmail(cleanedEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/email-otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName: cleanedName, email: cleanedEmail }),
+      });
+    } catch {
+      throw new Error('Unable to reach the verification service. Please check your connection and try again.');
+    }
+    const payload = (await response.json().catch(() => null)) as {
+      error?: string;
+      expiresInMinutes?: number;
+      resendAfterSeconds?: number;
+    } | null;
+    if (!response.ok) {
+      throw new Error(payload?.error || 'Could not send a verification code. Please try again.');
+    }
+    return {
+      expiresInMinutes: payload?.expiresInMinutes ?? 10,
+      resendAfterSeconds: payload?.resendAfterSeconds ?? 60,
+    };
+  }, []);
+
+  const verifyEmailSignupOtp = useCallback(
+    async (input: { fullName: string; email: string; password: string; code: string }) => {
+      const cleanedName = input.fullName.trim().replace(/\s+/g, ' ');
+      const cleanedEmail = input.email.trim().toLowerCase();
+      const cleanedCode = input.code.replace(/\D/g, '').slice(0, 6);
+      if (cleanedName.length < 2) {
+        throw new Error('Please enter your full name.');
+      }
+      if (!isPublicAuthEmail(cleanedEmail)) {
+        throw new Error('Please enter a valid email address.');
+      }
+      if (!input.password || input.password.length < 6) {
+        throw new Error('Please choose a password (at least 6 characters).');
+      }
+      if (cleanedCode.length !== 6) {
+        throw new Error('Enter the 6-digit verification code sent to your email.');
+      }
+      let response: Response;
+      try {
+        response = await fetch('/api/auth/email-otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: cleanedName,
+            email: cleanedEmail,
+            password: input.password,
+            code: cleanedCode,
+          }),
+        });
+      } catch {
+        throw new Error('Unable to reach the verification service. Please check your connection and try again.');
+      }
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Verification failed. Please check the code and try again.');
+      }
+      try {
+        const credential = await signInWithEmailAndPassword(auth, cleanedEmail, input.password);
+        await ensureUserProfileDocument({
+          uid: credential.user.uid,
+          authMethod: 'email',
+          displayName: cleanedName,
+          email: cleanedEmail,
+        }).catch(() => {});
+        completePendingCallback();
+      } catch (err) {
+        throw new Error(mapFirebaseAuthError(err, 'email'));
+      }
+    },
+    [completePendingCallback],
+  );
+
   const signInWithMobile = useCallback(
     async (mobile: string, password: string) => {
       const authEmail = mobileToAuthEmail(mobile);
@@ -311,6 +398,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       openAuthModal,
       closeAuthModal,
       signInWithEmail,
+      requestEmailSignupOtp,
+      verifyEmailSignupOtp,
       signInWithMobile,
       signInWithGoogle,
       signInWithApple,
@@ -328,6 +417,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       openAuthModal,
       closeAuthModal,
       signInWithEmail,
+      requestEmailSignupOtp,
+      verifyEmailSignupOtp,
       signInWithMobile,
       signInWithGoogle,
       signInWithApple,

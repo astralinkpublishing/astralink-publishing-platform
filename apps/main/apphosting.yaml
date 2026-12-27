@@ -3,7 +3,7 @@ scripts:
   runCommand: node apps/main/server-hosting.mjs
 env:
   - variable: VITE_ASTRALINK_PHONE_OTP_ENABLED
-    value: "true"
+    value: "false"
     availability: [BUILD]
   - variable: VITE_ASTRALINK_APPLE_SIGN_IN_ENABLED
     value: "true"
@@ -11,6 +11,13 @@ env:
   - variable: NODE_ENV
     value: production
     availability: [RUNTIME]
+  # Optional Resend Email OTP delivery (enable after storing secret in Secret Manager):
+  # - variable: ASTRALINK_RESEND_API_KEY
+  #   secret: ASTRALINK_RESEND_API_KEY
+  #   availability: [RUNTIME]
+  # - variable: ASTRALINK_EMAIL_FROM
+  #   value: "no-reply@astralink.in"
+  #   availability: [RUNTIME]
   # Safe non-secret Firebase defaults (derived from existing config)
   - variable: FIREBASE_PROJECT_ID
     value: spartan-monument-v7cdj

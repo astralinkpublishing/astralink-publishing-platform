@@ -321,6 +321,7 @@ export default function App() {
   const accountName = user ? (userProfile?.displayName || user.displayName || 'Account').trim().split(/\s+/)[0] || 'Account' : undefined;
   const isSignInPage = currentPage === 'account' && !user;
   const isUnifiedAccount = currentPage === 'account' && Boolean(user);
+  const isAuthScreen = isSignInPage || authModalOpen;
   useEffect(() => {
     if (isSignInPage || isUnifiedAccount || authModalOpen) { setFooterVisible(false); return; }
     const footer = document.getElementById('site-footer');
@@ -567,9 +568,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className={`min-h-screen bg-white text-[#0A2A66] flex flex-col selection:bg-[#CE6C2F] selection:text-white ${isDesktopNav || isUnifiedAccount ? '' : 'pb-[calc(66px+env(safe-area-inset-bottom))]'}`}
+        className={`min-h-screen bg-white text-[#0A2A66] flex flex-col selection:bg-[#CE6C2F] selection:text-white ${isDesktopNav || isUnifiedAccount || isAuthScreen ? '' : 'pb-[calc(66px+env(safe-area-inset-bottom))]'}`}
       >
-      {!isUnifiedAccount && (
+      {!isUnifiedAccount && !isAuthScreen && (
         <SiteHeader
           accountName={accountName}
           currentPage={currentPage}
@@ -595,7 +596,7 @@ export default function App() {
         className={
           authModalOpen
             ? 'hidden'
-            : isUnifiedAccount
+            : isUnifiedAccount || isSignInPage
               ? 'flex flex-1 flex-col'
               : currentPage === 'account'
                 ? 'flex flex-1 flex-col pt-[65px] min-[900px]:pt-[73px]'
@@ -963,13 +964,13 @@ export default function App() {
       </main>
 
       {/* 9. EDITORIAL FOOTER (DEEP MATTE NAVY #0D1B33) */}
-      {!isUnifiedAccount && <SiteFooter currentPage={currentPage} onNavigate={navigateTo} />}
+      {!isUnifiedAccount && !isAuthScreen && <SiteFooter currentPage={currentPage} onNavigate={navigateTo} />}
 
       {/* 10. SCROLL-ACTIVATED EDITORIAL WHATSAPP BUTTON */}
       <WhatsAppButton visible={!isSignInPage && !isUnifiedAccount && currentPage !== 'publish' && !authModalOpen && showWhatsAppFab && !footerVisible && !mobileMenuOpen && !consultationOpen && !legalDoc} isDesktopNav={isDesktopNav} />
 
       {/* 11. MOBILE BOTTOM NAVIGATION BAR & SLIDE-UP MENU (HIDDEN IN DESKTOP MODE & AUTHOR STUDIO) */}
-      {!isUnifiedAccount && (
+      {!isUnifiedAccount && !isAuthScreen && (
         <MobileBottomNav
           signedIn={Boolean(user)}
           currentPage={currentPage}

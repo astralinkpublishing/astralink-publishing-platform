@@ -8,6 +8,7 @@ import { createBucketFileAdapter } from '../admin/server/submissions/private-fil
 import { authorFiles } from './server/author-files';
 import { authorApi } from './server/author-api';
 import { createAccountRouter } from './server/account/router';
+import { createEmailOtpRouter } from './server/auth/emailOtpRouter';
 import { DurableIntentStore } from './server/purchase-intents/durable';
 import {assertIsolatedMain} from './server/isolatedGuard';
 import express from 'express';
@@ -86,6 +87,7 @@ async function startServer() {
     app.use(authorApi(db,auth,target.projectId,privateStorage,acceptance,renderer,staffWorkspace));
   }
   app.use('/api/account', apiSecurityHeaders, createAccountRouter(auth, db));
+  app.use('/api/auth/email-otp', apiSecurityHeaders, createEmailOtpRouter(auth, db));
   // Only the original publishing database has the legacy public roster.
   const feed = createReviewCatalogueFeed({ db, auth, allowPublicProfiles:
     target === production && process.env.ASTRALINK_ISOLATED_SANDBOX !== 'true' });

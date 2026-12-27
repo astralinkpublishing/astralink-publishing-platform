@@ -11,10 +11,11 @@ env:
   - variable: NODE_ENV
     value: production
     availability: [RUNTIME]
-  # Optional Resend Email OTP delivery (enable after storing secret in Secret Manager):
-  # - variable: ASTRALINK_RESEND_API_KEY
-  #   secret: ASTRALINK_RESEND_API_KEY
-  #   availability: [RUNTIME]
+  # Resend Email OTP delivery (uses onboarding@resend.dev until custom domain is verified)
+  - variable: ASTRALINK_RESEND_API_KEY
+    secret: ASTRALINK_RESEND_API_KEY
+    availability: [RUNTIME]
+  # Uncomment after verifying your custom domain in Resend:
   # - variable: ASTRALINK_EMAIL_FROM
   #   value: "no-reply@astralink.in"
   #   availability: [RUNTIME]

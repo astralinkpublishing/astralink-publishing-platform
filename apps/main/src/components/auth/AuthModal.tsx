@@ -544,8 +544,8 @@ export const AuthSplitShell: React.FC<AuthSplitShellProps> = ({
         <img
           src={AUTH_LOGIN_ARTWORK_SRC}
           alt=""
-          width={1122}
-          height={1402}
+          width={960}
+          height={1200}
           decoding="async"
         />
       </div>
@@ -564,8 +564,8 @@ export const AuthSplitShell: React.FC<AuthSplitShellProps> = ({
         <img
           src={AUTH_LOGIN_ARTWORK_SRC}
           alt=""
-          width={1122}
-          height={1402}
+          width={960}
+          height={1200}
           loading="eager"
           decoding="async"
         />

@@ -141,7 +141,7 @@ export function createEmailOtpRouter(
         return res.status(503).json({
           code: 'EMAIL_OTP_NOT_CONFIGURED',
           error:
-            'Email verification codes are not configured on this server yet. Please sign up with Google or Apple, or ask the administrator to connect Resend.',
+            'Email verification is temporarily unavailable. Please continue with Google or Apple.',
         });
       }
 

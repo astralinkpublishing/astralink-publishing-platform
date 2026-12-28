@@ -319,7 +319,7 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
         {selected ? <Button className="min-h-11" size="sm" variant="ghost" disabled={busy} onClick={()=>{setSelected('');setReview(null);setNotice('');setError('');void loadList();}}>Back to agreements</Button> :
         <div className="min-w-0">
           {standalone&&<p className="text-xs font-medium text-[var(--ds-text-muted)]">Astralink Publishing</p>}
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Agreements</h1>
+          <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">Agreements</h1>
         </div>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" className="min-h-11" variant="ghost" disabled={loading||busy} onClick={()=>{if(selected)void openReview(selected);else void loadList();}}>Refresh</Button>

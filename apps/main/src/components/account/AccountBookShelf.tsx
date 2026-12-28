@@ -158,7 +158,7 @@ export function AccountBookCover({
       </div>
 
       <div className="relative space-y-1 pl-1">
-        <div className="line-clamp-3 text-[15px] font-semibold leading-[1.2] tracking-[-0.015em] text-white [overflow-wrap:anywhere] sm:text-[16px]">
+        <div className="line-clamp-3 text-[15px] font-bold leading-[1.25] tracking-[-0.015em] text-white [overflow-wrap:anywhere]">
           {title}
         </div>
         {subtitle && (
@@ -169,7 +169,7 @@ export function AccountBookCover({
       </div>
 
       <div className="relative pl-1">
-        <span className="text-[8.5px] font-semibold tracking-[0.14em] text-white/60">
+        <span className="text-[9px] font-semibold tracking-[0.14em] text-white/60">
           ASTRALINK
         </span>
       </div>
@@ -198,8 +198,8 @@ export function AccountBookShelf({
 
   const actionClasses = (tone: AccountBookStatusTone) =>
     tone === 'action'
-      ? 'inline-flex min-h-9 w-full items-center justify-center rounded-lg bg-[#0A2A66] px-3 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] disabled:opacity-50 cursor-pointer'
-      : 'inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1.5 text-[12.5px] font-semibold text-[#0A2A66] transition-colors hover:border-[#0A2A66] hover:bg-[#EFF4FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] disabled:opacity-50 cursor-pointer';
+      ? 'inline-flex min-h-9 w-full items-center justify-center rounded-lg bg-[#0A2A66] px-3 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] disabled:opacity-50 cursor-pointer'
+      : 'inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-1.5 text-[13px] font-semibold text-[#0A2A66] transition-colors hover:border-[#0A2A66] hover:bg-[#EFF4FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] disabled:opacity-50 cursor-pointer';
 
   const newBookInner = (
     <>
@@ -211,7 +211,7 @@ export function AccountBookShelf({
         <span className="grid size-10 place-items-center rounded-full bg-[#EEF2FF] text-[#0A2A66] transition-colors group-hover:bg-[#0A2A66] group-hover:text-white">
           <Plus className="size-5" strokeWidth={2.2} aria-hidden="true" />
         </span>
-        <span className="text-[13.5px] font-semibold text-[#111827]">
+        <span className="text-[14px] font-semibold text-[#1D1E20]">
           {newBookLabel}
         </span>
       </div>
@@ -301,14 +301,14 @@ export function AccountBookShelf({
                 )}
               </div>
 
-              <div className="hidden items-center justify-between gap-1 text-[10.5px] text-[#6B7280] sm:flex">
+              <div className="hidden items-center justify-between gap-1 text-[11px] text-[#727586] sm:flex">
                 {item.stepLabels.map((label, idx) => {
                   const isHighlighted =
                     item.stepIndex === 3 ? idx === 2 : idx === item.stepIndex;
                   return (
                     <span
                       key={`${item.id}-label-${idx}`}
-                      className={'truncate ' + (isHighlighted ? 'font-semibold text-[#111827]' : '')}
+                      className={'truncate ' + (isHighlighted ? 'font-semibold text-[#1D1E20]' : '')}
                     >
                       {label}
                     </span>

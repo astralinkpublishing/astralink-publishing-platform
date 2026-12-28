@@ -52,18 +52,18 @@ export function AccountDocumentsLibrary({search="",onSearch,user,apiOrigin,porta
  }
  return <section aria-labelledby="account-documents-title" className="space-y-4">
   <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-   <div><h2 id="account-documents-title" className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Documents</h2></div>
-   <label className="text-xs font-medium text-[#6B7280]"><span className="sr-only">Filter documents</span><select value={filter} onChange={event=>onFilter(event.target.value as DocumentFilter)} className="min-h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#111827]">{Object.entries(DOCUMENT_FILTERS).filter(([key])=>key!=='invoice'||isActivatedAuthor).map(([key,label])=><option key={key} value={key}>{key==='payment' && !isActivatedAuthor ? 'Payment records' : label}</option>)}</select></label>
+   <div><h2 id="account-documents-title" className="text-[26px] font-semibold tracking-tight text-[#0A2A66]">Documents</h2><p className="mt-1 text-sm text-[#53647C]">Agreements, receipts, GST invoices and royalty statements.</p></div>
+   <label className="text-xs font-medium text-[#53647C]"><span className="sr-only">Filter documents</span><select value={filter} onChange={event=>onFilter(event.target.value as DocumentFilter)} className="min-h-11 w-full rounded-xl border border-[#E2E6EC] bg-white px-3 text-sm text-[#0A2A66]">{Object.entries(DOCUMENT_FILTERS).filter(([key])=>key!=='invoice'||isActivatedAuthor).map(([key,label])=><option key={key} value={key}>{key==='payment' && !isActivatedAuthor ? 'Payment records' : label}</option>)}</select></label>
   </div>
-  {notice&&<p role="alert" className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-sm text-[#AD5528]">{notice}</p>}
-  {onSearch&&<input type="search" aria-label="Search documents" placeholder="Search documents" value={search} onChange={event=>onSearch(event.target.value)} className="min-h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#111827]"/>}
-  {filter!=='invoice'&&agreementState==='unavailable'&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#6B7280]"><span>Could not refresh your agreements.</span><button type="button" className={buttonClass} onClick={onRetryAgreements}>Try again</button></div>}
-  {hasPublishing&&(!apiOrigin||relevantIssues.length>0)&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white p-3 text-sm text-[#6B7280]"><span>Some {relevantIssues.length?relevantIssues.map(kind=>labels[kind]).join(', '):'records'} could not be loaded.</span><button type="button" className={buttonClass} onClick={()=>setRetry(value=>value+1)}>Refresh</button></div>}
+  {notice&&<p role="alert" className="rounded-xl border border-[#E2E6EC] p-3 text-sm text-[#AD5528]">{notice}</p>}
+  {onSearch&&<input type="search" aria-label="Search documents" placeholder="Book title, document type or date" value={search} onChange={event=>onSearch(event.target.value)} className="min-h-11 w-full rounded-xl border border-[#E2E6EC] px-4 text-sm"/>}
+  {filter!=='invoice'&&agreementState==='unavailable'&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#53647C]"><span>Could not refresh your agreements.</span><button type="button" className={buttonClass} onClick={onRetryAgreements}>Try again</button></div>}
+  {hasPublishing&&(!apiOrigin||relevantIssues.length>0)&&<div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E6EC] p-3 text-sm text-[#53647C]"><span>Some {relevantIssues.length?relevantIssues.map(kind=>labels[kind]).join(', '):'publishing records'} could not be loaded completely.</span><button type="button" className={buttonClass} onClick={()=>setRetry(value=>value+1)}>Refresh records</button></div>}
   {includesKind('invoice') && relevantIssues.includes('invoice') && <a className={buttonClass} href={publishingSectionHref(portalHref,'payments')}>
     View shared GST invoices in Payments <ExternalLink size={13} aria-hidden="true"/>
   </a>}
-  {pending&&<AstralinkLoader label="Loading documents…" />}
-  {visible.length>0&&<ul className="divide-y divide-[#F3F4F6] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+  {pending&&<AstralinkLoader label="Checking your documents…" />}
+  {visible.length>0&&<ul className="divide-y divide-[#ECEFF4]">
    {visible.map(item=>{
     const href=publishingSectionHref(portalHref,item.kind==='agreement'?(item.canonical?'agreements':'documents'):(item.kind==='payment'||item.kind==='invoice')?'payments':item.kind==='royalty'?'royalties':'documents');
     const Icon=item.kind==='agreement'?FileCheck2:item.kind==='payment'?Receipt:item.kind==='royalty'?Wallet:FileText;
@@ -73,7 +73,7 @@ export function AccountDocumentsLibrary({search="",onSearch,user,apiOrigin,porta
     </>}/>;
    })}
   </ul>}
-  {!pending&&!failed&&!visible.length&&<div className="rounded-xl border border-[#E5E7EB] bg-white py-10 text-center"><FileText size={26} className="mx-auto text-[#9CA3AF]" aria-hidden="true"/><p className="mt-2.5 text-sm font-semibold text-[#111827]">{search.trim()?'No matching documents':'No documents yet'}</p><p className="mt-1 text-xs text-[#6B7280]">{search.trim()?'Try a different search.':'Documents will appear here once ready.'}</p></div>}
-  {hasPublishing&&filter!=='invoice'&&<a className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[#4B5563] hover:text-[#0A2A66] hover:underline" href={publishingSectionHref(portalHref,'documents')}>Additional publishing records <ExternalLink size={14} aria-hidden="true"/></a>}
+  {!pending&&!failed&&!visible.length&&<div className="rounded-xl border border-[#E2E6EC] py-9 text-center"><FileText size={28} className="mx-auto text-[#53647C]" aria-hidden="true"/><p className="mt-3 text-sm font-semibold text-[#0A2A66]">{search.trim()?'No matching documents':'No documents in this category yet'}</p><p className="mt-1 text-xs text-[#53647C]">{search.trim()?'Try a different title or date.':'Signed agreements, payment records and published statements appear here as they become available.'}</p></div>}
+  {hasPublishing&&filter!=='invoice'&&<a className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[#53647C] hover:text-[#0A2A66] hover:underline" href={publishingSectionHref(portalHref,'documents')}>Additional publishing records <ExternalLink size={14} aria-hidden="true"/></a>}
  </section>;
 }

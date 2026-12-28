@@ -46,9 +46,9 @@ function Progress({step}:{step:number}){
 export function AgreementInbox({user}:{user:User}){
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-3">
-   <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Agreements</h1>
-   <a className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A]" href="/plans">
-    <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true"/>
+   <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">Agreements</h1>
+   <a className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A2A66] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#14377A]" href="/plans">
+    <Plus className="size-4" strokeWidth={2.2} aria-hidden="true"/>
     <span>New book</span>
    </a>
   </div>
@@ -73,7 +73,7 @@ function SignedCopy({user,id,origin}:{user:User;id:string;origin:string}){
   finally{setBusy(false);}
  }
  return <div>
-  <button type="button" className="inline-flex min-h-8 w-full items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11.5px] font-semibold text-[#0A2A66] hover:border-[#0A2A66] disabled:opacity-50 cursor-pointer" onClick={()=>void download()} disabled={busy}>
+  <button type="button" className="inline-flex min-h-8 w-full items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[12px] font-semibold text-[#0A2A66] hover:border-[#0A2A66] disabled:opacity-50 cursor-pointer" onClick={()=>void download()} disabled={busy}>
    {busy?'Checking…':'Download signed PDF'}
   </button>
   {failed&&<p role="alert" className="mt-1 text-[11px] text-[#B42318]">PDF unavailable.</p>}
@@ -137,7 +137,7 @@ function RequestStatuses({user,target}:{user:User;target:CanonicalRequestTarget}
 
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-2">
-   <span className="text-[13px] font-medium text-[#6B7280]">{loading?'':`${shelfItems.length} ${shelfItems.length===1?'agreement':'agreements'}`}</span>
+   <span className="text-[13px] font-medium text-[#727586]">{loading?'':`${shelfItems.length} ${shelfItems.length===1?'agreement':'agreements'}`}</span>
    <button type="button" className={ghostButton} disabled={loading} onClick={()=>setRefresh(value=>value+1)}>Refresh</button>
   </div>
   {loading&&<AstralinkLoader label="Loading agreements" />}

@@ -131,7 +131,7 @@ export default function BookShelfGrid({
                 )}
               </div>
 
-              <div className="hidden items-center justify-between gap-1 text-[10.5px] text-[#6B7280] sm:flex">
+              <div className="hidden items-center justify-between gap-1 text-[11px] text-[#727586] sm:flex">
                 {item.stepLabels.map((label, idx) => {
                   const isHighlighted = item.stepIndex === 3 ? idx === 2 : idx === item.stepIndex;
                   return (
@@ -139,7 +139,7 @@ export default function BookShelfGrid({
                       key={`${item.id}-label-${idx}`}
                       className={cn(
                         'truncate',
-                        isHighlighted && 'font-semibold text-[#111827]',
+                        isHighlighted && 'font-semibold text-[#1D1E20]',
                       )}
                     >
                       {label}
@@ -150,7 +150,7 @@ export default function BookShelfGrid({
 
               <span
                 className={cn(
-                  'mt-auto inline-flex min-h-9 w-full items-center justify-center rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors',
+                  'mt-auto inline-flex min-h-9 w-full items-center justify-center rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors',
                   item.statusTone === 'action'
                     ? 'bg-[#0A2A66] text-white group-hover:bg-[#14377A]'
                     : 'border border-[#E5E7EB] bg-[#F8FAFC] text-[#0A2A66] group-hover:border-[#0A2A66] group-hover:bg-[#EFF4FF]',
@@ -178,7 +178,7 @@ export default function BookShelfGrid({
             <span className="grid size-10 place-items-center rounded-full bg-[#EEF2FF] text-[#0A2A66] transition-colors group-hover:bg-[#0A2A66] group-hover:text-white">
               <Plus className="size-5" strokeWidth={2.2} aria-hidden="true" />
             </span>
-            <span className="text-[13.5px] font-semibold text-[#111827]">
+            <span className="text-[14px] font-semibold text-[#1D1E20]">
               {newBookLabel}
             </span>
           </div>
@@ -186,7 +186,7 @@ export default function BookShelfGrid({
           <div aria-hidden="true" className="w-full space-y-2 opacity-0 select-none">
             <div className="h-1" />
             <div className="text-[12px] leading-tight">&nbsp;</div>
-            <div className="hidden text-[10.5px] sm:block">&nbsp;</div>
+            <div className="hidden text-[11px] sm:block">&nbsp;</div>
             <div className="min-h-9" />
           </div>
         </button>

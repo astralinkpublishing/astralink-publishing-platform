@@ -29,10 +29,11 @@ export function websitePlans() {
     : PUBLISHING_PLANS;
   return Object.fromEntries(catalogPlans.map(plan=>{
     const isPublicZeroTest = ENABLE_PUBLIC_ZERO_TEST_PLAN && plan.id === PUBLIC_ZERO_TEST_PLAN.id && plan.priceNumeric === 0;
+    const sanitizeCurrency = (value: string) => value.replace(/₹\s*/g, 'INR ');
     const terms={
       planId:plan.id,planName:plan.name,active:true,currency:'INR',
-      basePricePaise:plan.priceNumeric*100,royaltyTerms:plan.royalty,
-      includedServices:plan.features,deliverables:[],publishingTimeline:isPublicZeroTest?'Live testing workflow':'',
+      basePricePaise:plan.priceNumeric*100,royaltyTerms:sanitizeCurrency(plan.royalty),
+      includedServices:plan.features.map(sanitizeCurrency),deliverables:[],publishingTimeline:isPublicZeroTest?'Live testing workflow':'',
       includedAuthorCopies:Number.parseInt(plan.comparison.authorCopies,10)||0,
       ...(isPublicZeroTest?{isInternalTestPlan:true,excludeFromCommercialReporting:true}:{}),
     };

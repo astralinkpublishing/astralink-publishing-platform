@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
-import {Check,ChevronDown,MessageSquare,Package,Send,UserCheck,FileText,Clock,CheckCircle2,Download,ArrowLeft,FileSignature,LockKeyhole} from 'lucide-react';
+import {ChevronDown,MessageSquare,Send,UserCheck,Clock,CheckCircle2,Download,ArrowLeft,FileSignature,LockKeyhole} from 'lucide-react';
 import {AstralinkLoader} from '../../../../main/src/components/common/AstralinkLoader';
 import {AgreementMilestones} from '../../../../main/src/components/publish/AgreementMilestones';
 import {Button,Dialog,Input,Section} from '../../design-system';
@@ -11,6 +11,8 @@ import type {
   AgreementReviewSummary,
   PublishingOperationsAdapter,
 } from '../../backend/publishingOperations';
+import AgreementPdfPreview from '../agreements/AgreementPdfPreview';
+import type {CanonicalAgreementPdfInput} from '../agreements/agreementPdf';
 import SignaturePadCanvas from '../agreements/SignaturePadCanvas';
 import {normalizeSignatureAppearance} from '../agreements/signatureAppearance';
 import {
@@ -102,11 +104,28 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const [openSection,setOpenSection]=useState({plan:true,terms:false,planCustom:false,agreementCustom:false});
+  const [openSection,setOpenSection]=useState({discussion:false});
+  const [verifiedBlob,setVerifiedBlob]=useState<Blob|null>(null);
+  const [verifiedLoading,setVerifiedLoading]=useState(false);
+  const [verifiedError,setVerifiedError]=useState('');
   const requested=useRef(initialAgreementId);
   const generation=useRef(0);
   const signHeadingRef=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(signOpen)signHeadingRef.current?.focus();},[signOpen]);
+
+  useEffect(()=>{
+    let cancelled=false;
+    if(!review?.executed||!review.pdfAvailable||typeof api.fetchAgreementPdfBlob!=='function'){
+      setVerifiedBlob(null);setVerifiedLoading(false);setVerifiedError('');
+      return;
+    }
+    setVerifiedLoading(true);setVerifiedError('');
+    void api.fetchAgreementPdfBlob(review.agreementId,review.approvedRevision)
+      .then(({blob})=>{if(!cancelled)setVerifiedBlob(blob);})
+      .catch(err=>{if(!cancelled)setVerifiedError(err instanceof Error?err.message:'Unable to load executed PDF.');})
+      .finally(()=>{if(!cancelled)setVerifiedLoading(false);});
+    return ()=>{cancelled=true;};
+  },[api,review?.agreementId,review?.approvedRevision,review?.executed,review?.pdfAvailable]);
 
   async function loadList() {
     const gen=++generation.current;
@@ -138,7 +157,7 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
     setSelected(id);setReview(null);setError('');setNotice('');setLoading(true);
     setTypedName('');setConsent(false);setIncludeVisual(false);setVisualMark('');
     setChangeOpen(false);setSignOpen(false);setPlanNote('');
-    setOpenSection({plan:true,terms:false,planCustom:false,agreementCustom:false});
+    setOpenSection({discussion:false});setVerifiedBlob(null);setVerifiedError('');
     try{
       const result=await api.getAgreementReview(id);
       if(gen===generation.current){
@@ -222,56 +241,61 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
     finally{setBusy(false);}
   }
 
+  const reviewPdfInput = useMemo<CanonicalAgreementPdfInput | null>(() => {
+    if (!review) return null;
+    const plan = review.contract.selectedPlanSnapshot;
+    const negotiated = review.contract.negotiatedTerms;
+    const variations: Array<[string, string]> = [];
+    if (negotiated.negotiatedDiscountPaise) {
+      variations.push(['Negotiated Discount', money(negotiated.negotiatedDiscountPaise)]);
+    }
+    for (const svc of negotiated.additionalServices ?? []) {
+      variations.push(['Additional Service', `${svc.name} · ${money(svc.pricePaise)}`]);
+    }
+    for (const item of review.contract.acceptedRequestedChanges ?? []) {
+      variations.push(['Approved Change', [item.summary, item.decisionNote].filter(Boolean).join(' · ')]);
+    }
+    return {
+      agreementId: review.agreementId,
+      revision: review.approvedRevision,
+      bookTitle: review.contract.bookTitle,
+      authorName: review.contract.authorName,
+      planName: plan.planName,
+      basePricePaise: plan.basePricePaise,
+      agreedAmountPaise: negotiated.agreedAmountPaise,
+      includedAuthorCopies: negotiated.includedAuthorCopies,
+      royaltyTerms: negotiated.royaltyTerms,
+      publishingTimeline: negotiated.publishingTimeline,
+      paymentScheduleSummary: negotiated.flexiblePaymentSchedule?.summary,
+      installments: negotiated.flexiblePaymentSchedule?.installments,
+      includedServices: plan.includedServices,
+      deliverables: negotiated.customizedDeliverables?.length ? negotiated.customizedDeliverables : plan.deliverables,
+      customRequirements: review.contract.customRequirements,
+      specialConditions: negotiated.specialConditions,
+      variations,
+      legalText: review.contract.legalDocument?.text ?? '',
+      executed: review.executed,
+      publisherSignature: review.publisherSignature
+        ? {
+            typedName: review.publisherSignature.typedName,
+            signedAt: review.publisherSignature.signedAt,
+          }
+        : null,
+      authorSignature: review.authorSignature
+        ? {
+            typedName: review.authorSignature.typedName,
+            signedAt: review.authorSignature.signedAt,
+          }
+        : null,
+    };
+  }, [review]);
+
   async function downloadDraftPdf() {
-    if(busy||!review)return;
+    if(busy||!reviewPdfInput)return;
     setBusy(true);setError('');
     try {
       const { downloadCanonicalAgreementDraftPdf } = await import('../agreements/agreementPdf');
-      const plan = review.contract.selectedPlanSnapshot;
-      const negotiated = review.contract.negotiatedTerms;
-      const variations: Array<[string, string]> = [];
-      if (negotiated.negotiatedDiscountPaise) {
-        variations.push(['Negotiated Discount', money(negotiated.negotiatedDiscountPaise)]);
-      }
-      for (const svc of negotiated.additionalServices ?? []) {
-        variations.push(['Additional Service', `${svc.name} · ${money(svc.pricePaise)}`]);
-      }
-      for (const item of review.contract.acceptedRequestedChanges ?? []) {
-        variations.push(['Approved Change', [item.summary, item.decisionNote].filter(Boolean).join(' · ')]);
-      }
-      await downloadCanonicalAgreementDraftPdf({
-        agreementId: review.agreementId,
-        revision: review.approvedRevision,
-        bookTitle: review.contract.bookTitle,
-        authorName: review.contract.authorName,
-        planName: plan.planName,
-        basePricePaise: plan.basePricePaise,
-        agreedAmountPaise: negotiated.agreedAmountPaise,
-        includedAuthorCopies: negotiated.includedAuthorCopies,
-        royaltyTerms: negotiated.royaltyTerms,
-        publishingTimeline: negotiated.publishingTimeline,
-        paymentScheduleSummary: negotiated.flexiblePaymentSchedule?.summary,
-        installments: negotiated.flexiblePaymentSchedule?.installments,
-        includedServices: plan.includedServices,
-        deliverables: negotiated.customizedDeliverables?.length ? negotiated.customizedDeliverables : plan.deliverables,
-        customRequirements: review.contract.customRequirements,
-        specialConditions: negotiated.specialConditions,
-        variations,
-        legalText: review.contract.legalDocument?.text ?? '',
-        executed: review.executed,
-        publisherSignature: review.publisherSignature
-          ? {
-              typedName: review.publisherSignature.typedName,
-              signedAt: review.publisherSignature.signedAt,
-            }
-          : null,
-        authorSignature: review.authorSignature
-          ? {
-              typedName: review.authorSignature.typedName,
-              signedAt: review.authorSignature.signedAt,
-            }
-          : null,
-      });
+      await downloadCanonicalAgreementDraftPdf(reviewPdfInput);
     } catch(e){setError(e instanceof Error?e.message:'Unable to generate draft PDF.');}
     finally{setBusy(false);}
   }
@@ -286,16 +310,15 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
   const needsInvitation=Boolean(!loading&&items.length===0&&(requests.length===0||invitationPending));
   const planThread=review?.planCustomizationThread??[];
   const agreementThread=review?.agreementCustomizationThread??[];
-  const hasUnsentPlanDraft=planNote.trim().length>0;
-  const hasUnsentAgreementDraft=note.trim().length>0;
+  const totalDiscussionCount=planThread.length+agreementThread.length;
 
   return (
-    <div className="mx-auto w-full max-w-[820px] min-w-0 space-y-6">
+    <div className="mx-auto w-full max-w-[900px] min-w-0 space-y-6">
       {!signOpen&&<div className="flex flex-wrap items-center justify-between gap-2">
         {selected ? <Button className="min-h-11" size="sm" variant="ghost" disabled={busy} onClick={()=>{setSelected('');setReview(null);setNotice('');setError('');void loadList();}}>Back to agreements</Button> :
         <div className="min-w-0">
           {standalone&&<p className="text-xs font-medium text-[var(--ds-text-muted)]">Astralink Publishing</p>}
-          <h1 className="text-[28px] font-semibold tracking-tight text-[var(--ds-navy)]">Publishing agreement</h1>
+          <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[30px]">Publishing agreement</h1>
         </div>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" className="min-h-11" variant="ghost" disabled={loading||busy} onClick={()=>{if(selected)void openReview(selected);else void loadList();}}>Refresh</Button>
@@ -310,8 +333,8 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
         {loading&&items.length===0&&requests.length===0?<AstralinkLoader label="Loading agreements" />:<>
           {items.map(item=><button key={item.agreementId} type="button" disabled={loading||busy} onClick={()=>void openReview(item.agreementId)} className="w-full text-left rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-1.5 hover:bg-[var(--ds-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--ds-navy)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-base break-words">{item.bookTitle}</strong>
-              <span className="text-xs font-medium text-[var(--ds-navy)]">{item.executed?'Agreement signed':'Review agreement'}</span>
+              <strong className="text-base break-words text-[#0A2A66]">{item.bookTitle}</strong>
+              <span className="text-xs font-semibold text-[var(--ds-navy)]">{item.executed?'Agreement signed':'Review & sign'}</span>
             </div>
             <p className="text-sm text-[var(--ds-text-muted)] break-words">{item.planName} · Version {item.approvedRevision}</p>
           </button>)}
@@ -336,203 +359,169 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
 
       {selected&&<div className="space-y-4 min-w-0">
         {loading&&!review&&<AstralinkLoader label="Loading agreement" />}
-        {review&&<div className="space-y-4 min-w-0">
-          {!signOpen&&<div className="space-y-4 min-w-0 text-sm">
-            <div className="space-y-1">
-              <h1 className="font-serif text-[24px] leading-tight font-semibold break-words text-[var(--ds-navy)]">{review.contract.bookTitle}</h1>
-              <p className="text-sm text-[var(--ds-text-muted)] break-words">{review.contract.authorName} · {review.contract.selectedPlanSnapshot.planName}</p>
-            </div>
-              <AgreementMilestones progress={review.progress} status={review.executed?'completed':pendingChanges?'changes_requested':'ready'}/>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span role="status" className="font-medium text-[var(--ds-navy)]">{review.executed ? (review.progress?.executionVerified ? 'Signed by both parties' : 'Execution verification required') : pendingChanges ? 'Changes requested' : review.authorSignature ? 'Awaiting publisher signature' : canAuthorSign ? 'Ready for your review' : 'Agreement review'}</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[var(--ds-text-muted)]">Version {review.approvedRevision}</span>
-                  {!review.executed && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon={<Download size={14} />}
-                      disabled={busy}
-                      onClick={() => void downloadDraftPdf()}
-                    >
-                      Download Draft PDF
-                    </Button>
-                  )}
+        {review&&<div className="space-y-5 min-w-0">
+          {!signOpen&&<div className="space-y-5 min-w-0 text-sm">
+            {/* Editorial Agreement Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#CE6C2F]">
+                  {review.contract.selectedPlanSnapshot.planName} · Version {review.approvedRevision}
+                </div>
+                <h1 className="font-serif text-[26px] leading-tight font-semibold break-words text-[#0A2A66] lg:text-[30px]">
+                  {review.contract.bookTitle}
+                </h1>
+                <p className="text-[13.5px] text-[#53647C] break-words">
+                  {review.contract.authorName}
+                  {review.publisherSignature ? ` · Signed by Astralink (${review.publisherSignature.typedName})` : ''}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#DCE5F2] bg-[#F5F8FC] px-4 py-2.5 text-right shrink-0">
+                <div className="text-[11px] text-[#53647C]">Agreed total</div>
+                <div className="text-[19px] font-semibold tabular-nums text-[#0A2A66]">
+                  {money(review.contract.negotiatedTerms.agreedAmountPaise)}
                 </div>
               </div>
-              {review.publisherSignature&&<p className="font-medium text-[var(--ds-text)]">Signed by Astralink Publishing · {review.publisherSignature.typedName}</p>}
+            </div>
 
-              {(!review.executed || !review.pdfAvailable) && <div className="overflow-hidden rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)] divide-y divide-[var(--ds-border-subtle)]">
-              {/* SECTION 01: YOUR PUBLISHING PLAN */}
-              <div className="min-w-0">
-                <button type="button" aria-expanded={openSection.plan} onClick={()=>setOpenSection(s=>({...s,plan:!s.plan}))} className="w-full min-h-[60px] flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-[var(--ds-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ds-navy)]">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Package className="size-5 shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/>
-                    <div className="min-w-0">
-                      <span className="block font-semibold">Your publishing plan</span>
-                      <span className="block text-xs text-[var(--ds-text-muted)] tabular-nums break-words">
-                        {review.contract.selectedPlanSnapshot.planName} · {money(review.contract.negotiatedTerms.agreedAmountPaise)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <ChevronDown className={'size-4 text-[var(--ds-text-muted)] transition-transform '+(openSection.plan?'rotate-180':'')}/>
-                  </div>
-                </button>
-                {openSection.plan&&<div className="border-t border-[var(--ds-border-subtle)] px-4 py-4 space-y-4 text-sm">
-                  <div className="grid grid-cols-2 gap-5 pb-4 border-b border-[var(--ds-border-subtle)]">
-                    <div className="min-w-0">
-                      <span className="block text-[11px] text-[var(--ds-text-muted)]">Selected plan</span>
-                      <strong className="mt-1 block break-words text-xl text-[var(--ds-navy)]">{review.contract.selectedPlanSnapshot.planName}</strong>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-[11px] text-[var(--ds-text-muted)]">Agreed total</span>
-                      <strong className="mt-1 block tabular-nums text-xl text-[var(--ds-navy)]">{money(review.contract.negotiatedTerms.agreedAmountPaise)}</strong>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-[11px] text-[var(--ds-text-muted)]">Author copies</span>
-                      <strong className="mt-0.5 block tabular-nums">{review.contract.negotiatedTerms.includedAuthorCopies} complimentary</strong>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-[11px] text-[var(--ds-text-muted)]">Royalty terms</span>
-                      <strong className="mt-0.5 block break-words">{review.contract.negotiatedTerms.royaltyTerms}</strong>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {review.contract.selectedPlanSnapshot.includedServices.length>0&&<div className="space-y-1.5">
-                      <div className="text-xs font-semibold text-[var(--ds-text-muted)]">Included services</div>
-                      <ul className="space-y-1 text-[13px]">
-                        {review.contract.selectedPlanSnapshot.includedServices.map((svc:string,i:number)=><li key={i} className="flex items-start gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/><span className="break-words">{svc}</span></li>)}
-                      </ul>
-                    </div>}
-                    {review.contract.negotiatedTerms.customizedDeliverables.length>0&&<div className="space-y-1.5">
-                      <div className="text-xs font-semibold text-[var(--ds-text-muted)]">Deliverables</div>
-                      <ul className="space-y-1 text-[13px]">
-                        {review.contract.negotiatedTerms.customizedDeliverables.map((d:string,i:number)=><li key={i} className="flex items-start gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-[var(--ds-copper)]" aria-hidden="true"/><span className="break-words">{d}</span></li>)}
-                      </ul>
-                    </div>}
-                  </div>
-                  <dl className="grid grid-cols-1 gap-2 border-t border-[var(--ds-border-subtle)] pt-3 text-xs sm:grid-cols-2">
-                    <div><dt className="text-[var(--ds-text-muted)]">Timeline</dt><dd className="font-medium text-[var(--ds-text)]">{review.contract.negotiatedTerms.publishingTimeline}</dd></div>
-                    <div><dt className="text-[var(--ds-text-muted)]">Upcoming payments</dt><dd className="font-medium text-[var(--ds-text)]">{review.contract.negotiatedTerms.flexiblePaymentSchedule.summary}</dd></div>
-                  </dl>
-                </div>}
+            <AgreementMilestones progress={review.progress} status={review.executed?'completed':pendingChanges?'changes_requested':'ready'}/>
+
+            {/* Post-Execution Confirmation Card */}
+            {review.executed&&<div className="rounded-2xl border border-[#B7DFC7] bg-[#ECF8F1] p-4 space-y-2.5">
+              <p role="status" className={'flex items-center gap-2 font-semibold '+(review.progress?.executionVerified?'text-[#145B3A]':'text-[var(--ds-text-muted)]')}>
+                {review.progress?.executionVerified?<CheckCircle2 size={20} aria-hidden="true"/>:<Clock size={20} aria-hidden="true"/>}
+                {review.progress?.executionVerified?'Agreement executed — signed by both parties':'Agreement execution requires verification'}
+              </p>
+              {review.authorSignature && <p className="text-[13px] text-[#145B3A]/90">{review.authorSignature.typedName} · {formatDateTime(review.authorSignature.signedAt)}</p>}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {review.pdfAvailable ? (
+                  <Button variant="primary" size="sm" leadingIcon={<Download size={15}/>} disabled={busy} onClick={()=>void downloadPdf()}>
+                    Download Executed PDF
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" leadingIcon={<Download size={15}/>} disabled={busy} onClick={()=>void downloadDraftPdf()}>
+                    Download Agreement Copy (PDF)
+                  </Button>
+                )}
+                {review.progress?.executionVerified&&onOpenProfile&&<Button variant="secondary" size="sm" leadingIcon={<UserCheck size={14}/>} onClick={onOpenProfile}>Complete profile</Button>}
               </div>
+            </div>}
 
-              {/* SECTION 02: PUBLISHING TERMS */}
-              <div className="min-w-0">
-                <button type="button" aria-expanded={openSection.terms} onClick={()=>setOpenSection(s=>({...s,terms:!s.terms}))} className="w-full min-h-[60px] flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-[var(--ds-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ds-navy)]">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <FileText className="size-5 shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/>
-                    <div className="min-w-0">
-                      <span className="block font-semibold">Publishing terms</span>
-                      <span className="block text-xs text-[var(--ds-text-muted)]">Copyright, royalties, and responsibilities</span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <ChevronDown className={'size-4 text-[var(--ds-text-muted)] transition-transform '+(openSection.terms?'rotate-180':'')}/>
-                  </div>
-                </button>
-                {openSection.terms&&<div className="border-t border-[var(--ds-border-subtle)] px-4 py-4">
-                  <div className="mx-auto max-w-[68ch] whitespace-pre-wrap break-words font-serif text-[15px] leading-[1.85] text-[var(--ds-text)]">{review.contract.legalDocument?.text??''}</div>
-                </div>}
-              </div>
+            {/* Centerpiece Live Agreement PDF Viewer */}
+            <AgreementPdfPreview
+              pdfInput={review.executed && review.pdfAvailable ? null : reviewPdfInput}
+              verifiedBlob={review.executed && review.pdfAvailable ? verifiedBlob : null}
+              loadingExternal={review.executed && review.pdfAvailable ? verifiedLoading : false}
+              externalError={review.executed && review.pdfAvailable ? verifiedError : ''}
+              title={review.executed ? 'Executed Publishing Agreement' : 'Publishing Agreement'}
+              subtitle={`${review.contract.selectedPlanSnapshot.planName} · ${review.contract.bookTitle} · Rev ${review.approvedRevision}`}
+              statusLabel={
+                review.executed
+                  ? review.progress?.executionVerified ? 'Executed' : 'Pending verification'
+                  : pendingChanges
+                    ? 'Changes requested'
+                    : review.publisherSignature
+                      ? 'Publisher signed · Ready for you'
+                      : review.authorSignature
+                        ? 'Awaiting publisher'
+                        : 'Ready for review'
+              }
+              statusTone={review.executed ? 'executed' : review.publisherSignature || review.authorSignature ? 'signed' : 'draft'}
+              downloading={busy}
+              downloadLabel={review.executed && review.pdfAvailable ? 'Download Executed PDF' : 'Download Draft PDF'}
+              onDownload={() => void (review.executed && review.pdfAvailable ? downloadPdf() : downloadDraftPdf())}
+            />
 
-              {/* SECTION 03: CHANGES TO YOUR PLAN */}
-              <div className="min-w-0">
-                <button type="button" aria-expanded={openSection.planCustom} onClick={()=>setOpenSection(s=>({...s,planCustom:!s.planCustom}))} className="w-full min-h-[60px] flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-[var(--ds-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ds-navy)]">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <MessageSquare className="size-5 shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/>
-                    <div className="min-w-0">
-                      <span className="block font-semibold">Changes to your plan</span>
-                      <span className="block text-xs text-[var(--ds-text-muted)]">
-                        Optional requests and custom services
-                        {planThread.length>0?` · ${planThread.length} saved note${planThread.length===1?'':'s'}`:''}
-                        {hasUnsentPlanDraft?' · Unsent draft':''}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <ChevronDown className={'size-4 text-[var(--ds-text-muted)] transition-transform '+(openSection.planCustom?'rotate-180':'')}/>
-                  </div>
-                </button>
-                {openSection.planCustom&&<div className="border-t border-[var(--ds-border-subtle)] px-4 py-3.5 space-y-3">
-                  <AuthorThreadList entries={planThread}/>
-                  {!review.executed&&<div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ds-text-muted)]">
-                      <label htmlFor={`canonical-plan-note-${review.agreementId}`} className="font-medium text-[var(--ds-slate)]">Add a note about your plan</label>
-                      {hasUnsentPlanDraft&&<span className="font-medium text-[var(--ds-copper-shadow)]">Unsent draft</span>}
-                    </div>
-                    <textarea id={`canonical-plan-note-${review.agreementId}`} aria-label="Changes to your plan" rows={3} maxLength={1500} className="w-full rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-2 focus-visible:outline-[var(--ds-navy)]" value={planNote} onChange={e=>setPlanNote(e.target.value)} disabled={busy} placeholder={PLAN_CUSTOMIZATION_PLACEHOLDER}/>
-                    {typeof api.addCustomizationComment==='function'&&hasUnsentPlanDraft&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ds-text-muted)]">Send now as a comment, or include when you click Request changes.</span><Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('plan')}>Add comment</Button></div>}
-                  </div>}
-                  {review.executed&&planThread.length===0&&<p className="text-xs text-[var(--ds-text-muted)]">Plan terms locked in signed agreement.</p>}
-                </div>}
-              </div>
+            {/* Status notes */}
+            {review.authorSignature&&!review.executed&&<p className="rounded-xl border border-[#C8D8F0] bg-[#EEF3FB] px-4 py-3 text-[13.5px] font-medium text-[#0A2A66]">Your signature is recorded ({review.authorSignature.typedName}). Awaiting publisher countersignature.</p>}
+            {pendingChanges&&!review.executed&&<p className="rounded-xl border border-[#E6C5AE] bg-[#FDF5EF] px-4 py-3 text-[13.5px] text-[#7C3A16]">Changes requested. Astralink Publishing will share an updated agreement PDF shortly.</p>}
 
-              {/* SECTION 04: CHANGES TO YOUR AGREEMENT */}
-              <div className="min-w-0">
-                <button type="button" aria-expanded={openSection.agreementCustom} onClick={()=>setOpenSection(s=>({...s,agreementCustom:!s.agreementCustom}))} className="w-full min-h-[60px] flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-[var(--ds-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ds-navy)]">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <MessageSquare className="size-5 shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/>
-                    <div className="min-w-0">
-                      <span className="block font-semibold">Changes to your agreement</span>
-                      <span className="block text-xs text-[var(--ds-text-muted)]">
-                        Discuss any terms with our team
-                        {agreementThread.length>0?` · ${agreementThread.length} saved note${agreementThread.length===1?'':'s'}`:''}
-                        {hasUnsentAgreementDraft?' · Unsent draft':''}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <ChevronDown className={'size-4 text-[var(--ds-text-muted)] transition-transform '+(openSection.agreementCustom?'rotate-180':'')}/>
-                  </div>
-                </button>
-                {openSection.agreementCustom&&<div className="border-t border-[var(--ds-border-subtle)] px-4 py-3.5 space-y-3">
-                  <AuthorThreadList entries={agreementThread}/>
-                  {review.authorReview?.note&&agreementThread.length===0&&<p className="text-xs text-[var(--ds-text-muted)]">Last request: {review.authorReview.note}</p>}
-                  {!review.executed&&<div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ds-text-muted)]">
-                      <label htmlFor={`canonical-terms-note-${review.agreementId}`} className="font-medium text-[var(--ds-slate)]">Add a note about agreement terms</label>
-                      {hasUnsentAgreementDraft&&<span className="font-medium text-[var(--ds-copper-shadow)]">Unsent draft</span>}
-                    </div>
-                    <textarea id={`canonical-terms-note-${review.agreementId}`} aria-label="Changes to your agreement" rows={3} maxLength={1500} className="w-full rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-3 text-base sm:text-sm leading-relaxed focus-visible:outline-2 focus-visible:outline-[var(--ds-navy)]" value={note} onChange={e=>setNote(e.target.value)} disabled={busy} placeholder={AGREEMENT_CUSTOMIZATION_PLACEHOLDER}/>
-                    {typeof api.addCustomizationComment==='function'&&hasUnsentAgreementDraft&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ds-text-muted)]">Send now as a comment, or include when you click Request changes.</span><Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('agreement')}>Add comment</Button></div>}
-                  </div>}
-                  {review.executed&&agreementThread.length===0&&<p className="text-xs text-[var(--ds-text-muted)]">Legal terms locked in signed agreement.</p>}
-                </div>}
-              </div>
-
-              </div>}
-
-              {review.executed&&<div className="rounded-xl border border-[var(--ds-border)] p-4 space-y-3">
-                <p role="status" className={'flex items-center gap-2 font-semibold '+(review.progress?.executionVerified?'text-[var(--ds-success-text)]':'text-[var(--ds-text-muted)]')}>{review.progress?.executionVerified?<CheckCircle2 size={20} aria-hidden="true"/>:<Clock size={20} aria-hidden="true"/>}{review.progress?.executionVerified?'Signed by both parties':'Agreement execution requires verification'}</p>
-                {review.authorSignature && <p className="text-sm">{review.authorSignature.typedName} · {formatDateTime(review.authorSignature.signedAt)}</p>}
-                <div className="flex flex-wrap gap-2">
-                  {review.pdfAvailable ? (
-                    <Button variant="primary" leadingIcon={<Download size={16}/>} disabled={busy} onClick={()=>void downloadPdf()}>
-                      Download Executed Agreement (PDF)
+            {/* Focused Signing & Action Bar */}
+            {canRequestChanges&&<div className="rounded-2xl border border-[#DCE5F2] bg-white p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-[14.5px] font-semibold text-[#0A2A66]">
+                    {canAuthorSign ? 'Ready to sign your agreement?' : 'Review complete?'}
+                  </p>
+                  <p className="flex items-center gap-1.5 text-[12.5px] text-[#53647C]">
+                    <LockKeyhole size={13} aria-hidden="true"/> No payment is collected at this step.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                  <Button className="min-h-11 flex-1 sm:flex-none" variant="secondary" disabled={busy} onClick={()=>setChangeOpen(true)}>
+                    Request Changes
+                  </Button>
+                  {canAuthorSign ? (
+                    <Button className="min-h-11 flex-1 sm:flex-none px-6" variant="primary" disabled={busy} onClick={()=>{setTypedName(review.contract.authorName??'');setConsent(false);setIncludeVisual(false);setVisualMark('');setError('');setSignOpen(true);}}>
+                      Review &amp; Sign Agreement
                     </Button>
                   ) : (
-                    <Button variant="secondary" leadingIcon={<Download size={16}/>} disabled={busy} onClick={()=>void downloadDraftPdf()}>
-                      Download Agreement Copy (PDF)
-                    </Button>
+                    <span className="text-xs text-[var(--ds-text-muted)]">Awaiting publisher signature before you can sign.</span>
                   )}
-                  {review.progress?.executionVerified&&onOpenProfile&&<Button variant="secondary" leadingIcon={<UserCheck size={14}/>} onClick={onOpenProfile}>Complete profile</Button>}
                 </div>
-              </div>}
+              </div>
+            </div>}
 
-              {review.executed && review.progress?.executionVerified === true && standalone && <AgreementPaymentSummaryPanel
-                key={review.agreementId} load={() => api.getAgreementPaymentSummary(review.agreementId)} sandboxApi={api} />}
+            {/* Optional Collapsed Customization Discussion History */}
+            {(totalDiscussionCount > 0 || !review.executed) && (
+              <section className="overflow-hidden rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)]">
+                <button
+                  type="button"
+                  aria-expanded={openSection.discussion}
+                  onClick={()=>setOpenSection(s=>({...s,discussion:!s.discussion}))}
+                  className="flex min-h-[50px] w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--ds-surface-hover)]"
+                >
+                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-[#0A2A66]">
+                    <MessageSquare className="size-4 shrink-0" aria-hidden="true"/>
+                    <span>
+                      {totalDiscussionCount > 0
+                        ? `View customization discussion (${totalDiscussionCount})`
+                        : 'Add a note or question for our team'}
+                    </span>
+                  </div>
+                  <ChevronDown className={'size-4 text-[var(--ds-text-muted)] transition-transform '+(openSection.discussion?'rotate-180':'')}/>
+                </button>
+                {openSection.discussion && (
+                  <div className="border-t border-[var(--ds-border-subtle)] px-4 py-4 space-y-4">
+                    {planThread.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#53647C]">Plan notes</div>
+                        <AuthorThreadList entries={planThread}/>
+                      </div>
+                    )}
+                    {agreementThread.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#53647C]">Agreement notes</div>
+                        <AuthorThreadList entries={agreementThread}/>
+                      </div>
+                    )}
+                    {review.authorReview?.note && agreementThread.length === 0 && (
+                      <p className="text-xs text-[var(--ds-text-muted)]">Last request: {review.authorReview.note}</p>
+                    )}
+                    {!review.executed && (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label htmlFor={`canonical-plan-note-${review.agreementId}`} className="text-xs font-medium text-[var(--ds-slate)]">Note about plan</label>
+                          <textarea id={`canonical-plan-note-${review.agreementId}`} aria-label="Changes to your plan" rows={2} maxLength={1500} className="w-full rounded-lg border border-[var(--ds-border)] bg-white p-2.5 text-sm" value={planNote} onChange={e=>setPlanNote(e.target.value)} disabled={busy} placeholder={PLAN_CUSTOMIZATION_PLACEHOLDER}/>
+                          {typeof api.addCustomizationComment==='function' && planNote.trim() && (
+                            <Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('plan')}>Send plan note</Button>
+                          )}
+                        </div>
+                        <div className="space-y-1.5">
+                          <label htmlFor={`canonical-terms-note-${review.agreementId}`} className="text-xs font-medium text-[var(--ds-slate)]">Note about agreement</label>
+                          <textarea id={`canonical-terms-note-${review.agreementId}`} aria-label="Changes to your agreement" rows={2} maxLength={1500} className="w-full rounded-lg border border-[var(--ds-border)] bg-white p-2.5 text-sm" value={note} onChange={e=>setNote(e.target.value)} disabled={busy} placeholder={AGREEMENT_CUSTOMIZATION_PLACEHOLDER}/>
+                          {typeof api.addCustomizationComment==='function' && note.trim() && (
+                            <Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('agreement')}>Send agreement note</Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
 
-              {review.authorSignature&&!review.executed&&<p className="font-medium">Your signature is recorded ({review.authorSignature.typedName}). Awaiting publisher signature.</p>}
-              {pendingChanges&&!review.executed&&<p className="text-[var(--ds-text-muted)]">Changes requested. Astralink Publishing will share an updated agreement.</p>}
-
-              {canRequestChanges&&<div className="mx-auto grid w-full max-w-[420px] gap-3 pt-2">
-                {canAuthorSign?<Button className="min-h-12" variant="primary" disabled={busy} onClick={()=>{setTypedName(review.contract.authorName??'');setConsent(false);setIncludeVisual(false);setVisualMark('');setSignOpen(true);}}>Review &amp; sign</Button>:<p className="text-sm text-center">You can request changes now. Signing is not available yet.</p>}
-                <Button className="min-h-12" variant="secondary" disabled={busy} onClick={()=>setChangeOpen(true)}>Request changes</Button>
-                <p className="flex items-center justify-center gap-1.5 text-center text-xs text-[var(--ds-text-muted)]"><LockKeyhole size={13} aria-hidden="true"/> No payment is collected at this step.</p>
-              </div>}
+            {review.executed && review.progress?.executionVerified === true && standalone && <AgreementPaymentSummaryPanel
+              key={review.agreementId} load={() => api.getAgreementPaymentSummary(review.agreementId)} sandboxApi={api} />}
           </div>}
 
           <Dialog open={changeOpen} onOpenChange={open=>{if(!busy)setChangeOpen(open);}} title="Request changes" maxWidth="sm">

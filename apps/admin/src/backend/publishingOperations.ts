@@ -1,5 +1,5 @@
 import {previewBlob} from '../domain/privatePreview.ts';
-import {saveSignedAgreement,type SignedAgreementPdf} from '../domain/signedAgreementPdf.ts';
+import {saveSignedAgreement,verifiedAgreementBlob,type SignedAgreementPdf} from '../domain/signedAgreementPdf.ts';
 import { publishingOrigin } from '../domain/publishingOrigin.ts';
 import {fetchConnectedJson} from './repositories';
 import type {SignatureAppearance} from '../features/agreements/signatureAppearance';
@@ -324,6 +324,11 @@ export class PublishingOperationsAdapter {
     return this.request<{agreement:AgreementReview}>('/publishing-requests/'+encodeURIComponent(view.agreementId)+'/author-signature','POST',{
       expectedRevision:view.requestRevision,approvedRevision:view.approvedRevision,approvedCanonicalSha256:view.approvedCanonicalSha256,typedName,consent,consentVersion:'1.0.0',appearance,...(view.signatureOrder==='publisher_first'?{acceptReview:true}:{}),
     });
+  }
+  async fetchAgreementPdfBlob(id:string,revision:number): Promise<{blob:Blob;name:string}> {
+    const file=await this.request<SignedAgreementPdf>('/publishing-requests/'+encodeURIComponent(id)+'/agreement-pdf/'+revision);
+    const blob=await verifiedAgreementBlob(file,id,revision);
+    return {blob,name:file.name};
   }
   async downloadAgreementPdf(id:string,revision:number){
     const file=await this.request<SignedAgreementPdf>('/publishing-requests/'+encodeURIComponent(id)+'/agreement-pdf/'+revision);

@@ -1438,7 +1438,7 @@ export default function AuthorPortal({
             {nav === 'agreement' && (
               <div className="space-y-6" data-testid="portal-agreement-view">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
+                  <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
                     Publishing Agreement
                   </h1>
                   <Button

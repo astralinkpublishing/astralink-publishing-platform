@@ -27,6 +27,9 @@ import AgreementClauseReview from './AgreementClauseReview';
 import type {ClauseDecision} from '../../../backend/contracts';
 import {fetchConnectedJson} from '../../../backend/repositories';
 import SignaturePadCanvas from '../../agreements/SignaturePadCanvas';
+import AgreementPdfPreview from '../../agreements/AgreementPdfPreview';
+import type {CanonicalAgreementPdfInput} from '../../agreements/agreementPdf';
+import {verifiedAgreementBlob,type SignedAgreementPdf} from '../../../domain/signedAgreementPdf';
 import {normalizeSignatureAppearance} from '../../agreements/signatureAppearance';
 import AgreementEmailDelivery from './AgreementEmailDelivery';
 import AgreementPaymentSummaryPanel from './AgreementPaymentSummaryPanel';
@@ -283,6 +286,29 @@ export default function ConnectedPublishingRequestsView({
     return ()=>{current=false;window.clearInterval(timer);window.removeEventListener('focus',focus);};
   },[active?.id,active?.revision,active?.agreementExecuted,active?.executionMethod,apiBaseUrl,getBearerToken,financeLinkBusy]);
 
+  // Fetch verified executed PDF archive automatically for inline preview.
+  useEffect(()=>{
+    let current=true;
+    if(!active?.agreementExecuted||active.executionMethod!=='first_party_electronic_acceptance'||!active.approvedRevision){
+      setExecutedPdfBlob(null);setExecutedPdfLoading(false);setExecutedPdfError('');
+      return;
+    }
+    const id=active.id,rev=active.approvedRevision;
+    setExecutedPdfLoading(true);setExecutedPdfError('');
+    void fetchConnectedJson<SignedAgreementPdf>(
+      apiBaseUrl?.trim().replace(/\/+$/,'')||null,
+      getBearerToken??(async()=>null),
+      'Agreement archive',
+      '/api/v1/publishing-requests/'+encodeURIComponent(id)+'/agreement-pdf/'+rev,
+      {method:'GET'},
+    )
+      .then(async file=>verifiedAgreementBlob(file,id,rev))
+      .then(blob=>{if(current)setExecutedPdfBlob(blob);})
+      .catch(err=>{if(current)setExecutedPdfError(err instanceof Error?err.message:'Unable to load executed PDF.');})
+      .finally(()=>{if(current)setExecutedPdfLoading(false);});
+    return ()=>{current=false;};
+  },[active?.id,active?.approvedRevision,active?.agreementExecuted,active?.executionMethod,apiBaseUrl,getBearerToken]);
+
   // Synced edit drafts
   const [draftSyncKey, setDraftSyncKey] = useState('');
   const [editBookTitle, setEditBookTitle] = useState('');
@@ -322,6 +348,10 @@ export default function ConnectedPublishingRequestsView({
   const [publisherMark,setPublisherMark]=useState('');
   const [signingBusy,setSigningBusy]=useState(false);
   const [signError,setSignError]=useState('');
+  const [executedPdfBlob,setExecutedPdfBlob]=useState<Blob|null>(null);
+  const [executedPdfLoading,setExecutedPdfLoading]=useState(false);
+  const [executedPdfError,setExecutedPdfError]=useState('');
+  const [customizeOpen,setCustomizeOpen]=useState(false);
 
   // Inline forms
   const [newChangeSummary, setNewChangeSummary] = useState('');
@@ -332,7 +362,7 @@ export default function ConnectedPublishingRequestsView({
   const [msgVisibility, setMsgVisibility] = useState<'author_visible' | 'internal_only'>('author_visible');
   const [msgBody, setMsgBody] = useState('');
 
-  // Unified Four-Section Agreement Studio state
+  // Unified Four-Section Agreement Studio state (kept tucked behind Customize toggle by default)
   const [openSections, setOpenSections] = useState({
     plan: false,
     terms: true,
@@ -861,58 +891,68 @@ export default function ConnectedPublishingRequestsView({
     finally{setSigningBusy(false);}
   }
 
+  const adminPdfInput = useMemo<CanonicalAgreementPdfInput | null>(() => {
+    if (!active) return null;
+    const plan = active.selectedPlanSnapshot;
+    const t = active.agreementTerms;
+    const variations: Array<[string, string]> = [];
+    if (t?.negotiatedDiscountPaise) {
+      variations.push(['Negotiated Discount', `INR ${(t.negotiatedDiscountPaise / 100).toFixed(2)}`]);
+    }
+    for (const svc of t?.additionalServices ?? []) {
+      variations.push(['Additional Service', `${svc.name} · INR ${(svc.pricePaise / 100).toFixed(2)}`]);
+    }
+    for (const item of active.requestedChanges ?? []) {
+      if (item.status === 'accepted') {
+        variations.push(['Approved Change', [item.summary, item.decisionNote].filter(Boolean).join(' · ')]);
+      }
+    }
+    const docText = (editableDraft ? legalText : active.approvedLegalText || legalText) || masterDraft(active, publisher);
+    return {
+      agreementId: active.id,
+      revision: active.approvedRevision || active.revision || 1,
+      bookTitle: active.bookTitle,
+      authorName: active.authorName,
+      authorEmail: active.authorEmail,
+      penName: active.penName,
+      billingAddress: active.billingAddress,
+      planName: plan.planName,
+      basePricePaise: plan.basePricePaise,
+      agreedAmountPaise: active.agreedTotalPaise,
+      includedAuthorCopies: t?.includedAuthorCopies ?? plan.includedAuthorCopies,
+      royaltyTerms: t?.royaltyTerms ?? plan.royaltyTerms,
+      publishingTimeline: t?.publishingTimeline ?? plan.publishingTimeline,
+      paymentScheduleSummary: t?.flexiblePaymentSchedule?.summary,
+      installments: t?.flexiblePaymentSchedule?.installments,
+      includedServices: plan.includedServices,
+      deliverables: t?.customizedDeliverables?.length ? t.customizedDeliverables : plan.deliverables,
+      customRequirements: active.customRequirements,
+      specialConditions: t?.specialConditions,
+      variations,
+      legalText: docText,
+      executed: Boolean(active.agreementExecuted),
+      publisherSignature: active.firstPartyPublisherSignature
+        ? {
+            typedName: active.firstPartyPublisherSignature.typedName,
+            signedAt: active.firstPartyPublisherSignature.signedAt,
+          }
+        : null,
+      authorSignature: active.firstPartyAuthorSignature
+        ? {
+            typedName: active.firstPartyAuthorSignature.typedName,
+            signedAt: active.firstPartyAuthorSignature.signedAt,
+          }
+        : null,
+      settings: publisher,
+    };
+  }, [active, editableDraft, legalText, publisher]);
+
   async function handleDownloadDraftPdf(){
-    if(!active||signingBusy)return;
+    if(!adminPdfInput||signingBusy)return;
     setSigningBusy(true);backend.setError('');
     try{
       const { downloadCanonicalAgreementDraftPdf } = await import('../../agreements/agreementPdf');
-      const plan = active.selectedPlanSnapshot;
-      const t = active.agreementTerms;
-      const variations: Array<[string, string]> = [];
-      if (t?.negotiatedDiscountPaise) {
-        variations.push(['Negotiated Discount', `INR ${(t.negotiatedDiscountPaise / 100).toFixed(2)}`]);
-      }
-      for (const svc of t?.additionalServices ?? []) {
-        variations.push(['Additional Service', `${svc.name} · INR ${(svc.pricePaise / 100).toFixed(2)}`]);
-      }
-      const docText = (editableDraft ? legalText : active.approvedLegalText || legalText) || masterDraft(active, publisher);
-      await downloadCanonicalAgreementDraftPdf({
-        agreementId: active.id,
-        revision: active.approvedRevision || active.revision || 1,
-        bookTitle: active.bookTitle,
-        authorName: active.authorName,
-        authorEmail: active.authorEmail,
-        penName: active.penName,
-        billingAddress: active.billingAddress,
-        planName: plan.planName,
-        basePricePaise: plan.basePricePaise,
-        agreedAmountPaise: active.agreedTotalPaise,
-        includedAuthorCopies: t?.includedAuthorCopies ?? plan.includedAuthorCopies,
-        royaltyTerms: t?.royaltyTerms ?? plan.royaltyTerms,
-        publishingTimeline: t?.publishingTimeline ?? plan.publishingTimeline,
-        paymentScheduleSummary: t?.flexiblePaymentSchedule?.summary,
-        installments: t?.flexiblePaymentSchedule?.installments,
-        includedServices: plan.includedServices,
-        deliverables: t?.customizedDeliverables?.length ? t.customizedDeliverables : plan.deliverables,
-        customRequirements: active.customRequirements,
-        specialConditions: t?.specialConditions,
-        variations,
-        legalText: docText,
-        executed: Boolean(active.agreementExecuted),
-        publisherSignature: active.firstPartyPublisherSignature
-          ? {
-              typedName: active.firstPartyPublisherSignature.typedName,
-              signedAt: active.firstPartyPublisherSignature.signedAt,
-            }
-          : null,
-        authorSignature: active.firstPartyAuthorSignature
-          ? {
-              typedName: active.firstPartyAuthorSignature.typedName,
-              signedAt: active.firstPartyAuthorSignature.signedAt,
-            }
-          : null,
-        settings: publisher,
-      });
+      await downloadCanonicalAgreementDraftPdf(adminPdfInput);
     }catch(err){backend.setError(err instanceof Error?err.message:'Unable to generate draft PDF.');}
     finally{setSigningBusy(false);}
   }
@@ -1036,11 +1076,11 @@ export default function ConnectedPublishingRequestsView({
   const selectRequest=(row:PublishingRequestDocumentV1)=>{
     if(draftStatus!=='saved'&&row.id!==active?.id)return;
     setSelectedId(row.id);setNotice('');backend.setError('');setDetailTab('document');
-    setAdvancedOpen(false);setEditing(false);setProfileConflict(false);
+    setAdvancedOpen(false);setEditing(false);setProfileConflict(false);setCustomizeOpen(false);
   };
   const returnToDirectory=()=>{
     if(draftStatus!=='saved'||backend.saving||signingBusy||deliveryBusy||financeLinkBusy)return;
-    setSelectedId('');setEditing(false);setAdvancedOpen(false);setDelivery(null);setFinanceLink(null);setProfileConflict(false);
+    setSelectedId('');setEditing(false);setAdvancedOpen(false);setDelivery(null);setFinanceLink(null);setProfileConflict(false);setCustomizeOpen(false);
   };
   const prepareAgreement=async()=>{
     if(!active||backend.saving||!editableDraft)return;
@@ -1051,7 +1091,7 @@ export default function ConnectedPublishingRequestsView({
         current=await backend.updateReview(current.id,{expectedRevision:current.revision,stage:'consultation'});
       }
       current=await backend.prepareStudioAuthor(current.id,current.revision);
-      setEditing(true);setDetailTab('document');
+      setEditing(true);setDetailTab('document');setOpenSections(s=>({...s,terms:true}));setCustomizeOpen(true);
     }catch(err){
       const msg=err instanceof Error?err.message:'';
       if(msg.includes('Existing author name or email differs'))setProfileConflict(true);
@@ -1067,7 +1107,7 @@ export default function ConnectedPublishingRequestsView({
       }
       current=await backend.prepareStudioAuthor(current.id,current.revision,{syncNameToExistingProfile:true});
       setProfileConflict(false);
-      setEditing(true);setDetailTab('document');
+      setEditing(true);setDetailTab('document');setOpenSections(s=>({...s,terms:true}));setCustomizeOpen(true);
       setNotice(`Author name synced to existing CRM profile (${current.authorName}).`);
     }catch{/* backend reports error */}
   };
@@ -1286,8 +1326,187 @@ export default function ConnectedPublishingRequestsView({
               </div>
             )}
 
-            {/* UNIFIED THREE-SECTION AGREEMENT STUDIO */}
+            {/* DOCUMENT-FIRST AGREEMENT PREVIEW & PRIMARY ACTION STRIP */}
             <div className="space-y-3 min-w-0" aria-label="Publishing agreement">
+              {/* Primary Execution Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface-subtle)] px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-[12.5px] font-semibold text-[#0A2A66] tabular-nums">
+                    {active.selectedPlanSnapshot.planName} · {formatPaise(active.agreedTotalPaise)}
+                  </span>
+                  {active.approvedRevision && (
+                    <span className="rounded-full border border-[#DCE5F2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#53647C]">
+                      Rev {active.approvedRevision}
+                    </span>
+                  )}
+                  {pendingClauses.length > 0 && (
+                    <Status inline tone="warning" label={`${pendingClauses.length} clause proposal${pendingClauses.length === 1 ? '' : 's'}`} />
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!editing && editableDraft && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={backend.saving}
+                        onClick={() => void prepareAgreement()}
+                      >
+                        Prepare Agreement
+                      </Button>
+                      {!isTerminal && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={backend.saving}
+                          onClick={() => setReturnOpen(true)}
+                        >
+                          Suggest changes &amp; send back
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {editing && editableDraft && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={
+                        backend.saving ||
+                        draftStatus !== 'saved' ||
+                        (Boolean(fixedTerms) && !particulars.trim()) ||
+                        legalText.trim().length < 100 ||
+                        hasReviewMarker ||
+                        !allowedTransitions.includes('awaiting_signature')
+                      }
+                      onClick={openSignDialog}
+                    >
+                      Sign &amp; Send
+                    </Button>
+                  )}
+                  {active.stage === 'approved' && !active.agreementExecuted && (
+                    <Button size="sm" variant="primary" onClick={openSignDialog}>
+                      Sign &amp; Send
+                    </Button>
+                  )}
+                  {!editableDraft && !active.agreementExecuted && !isTerminal && pendingClauses.length === 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={backend.saving}
+                      onClick={() => {
+                        if (active.authorAgreementReview?.decision === 'changes_requested') {
+                          setRevisionReason('Author requested changes');
+                        }
+                        setRevisionOpen(true);
+                      }}
+                    >
+                      Edit Agreement
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant={customizeOpen ? 'secondary' : 'ghost'}
+                    leadingIcon={<SlidersHorizontal size={13} />}
+                    onClick={() => {
+                      setCustomizeOpen((open) => !open);
+                      if (!customizeOpen) setOpenSections((s) => ({ ...s, terms: true }));
+                    }}
+                  >
+                    {customizeOpen ? 'Hide editor' : 'Customize Plan & Terms'}
+                  </Button>
+                </div>
+              </div>
+
+              {editing && editableDraft && signBlockReason && !backend.saving && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6C5AE] bg-[#FDF5EF] px-3 py-2 text-xs text-[#7C3A16]"
+                >
+                  <span>{signBlockReason}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {draftStatus === 'unsaved' && (
+                      <Button size="sm" variant="secondary" onClick={() => void saveDraft()}>
+                        Save draft now
+                      </Button>
+                    )}
+                    {hasLicencePlaceholder && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setLegalText((prev) =>
+                            prev.replace(
+                              /\[REVIEW:\s*Confirm licence scope\]/i,
+                              'Non-exclusive, worldwide print and digital (eBook) rights as per Annexure A & Annexure B; Author retains 100% copyright.',
+                            ),
+                          );
+                          setDraftStatus('unsaved');
+                          setDraftError('');
+                        }}
+                      >
+                        Apply standard licence scope
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Centerpiece Live Agreement PDF Preview */}
+              <AgreementPdfPreview
+                pdfInput={
+                  active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? null
+                    : adminPdfInput
+                }
+                verifiedBlob={
+                  active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? executedPdfBlob
+                    : null
+                }
+                loadingExternal={
+                  active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? executedPdfLoading
+                    : false
+                }
+                externalError={
+                  active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? executedPdfError
+                    : ''
+                }
+                title={active.agreementExecuted ? 'Executed Publishing Agreement' : 'Publishing Agreement Preview'}
+                subtitle={`${active.authorName} · ${active.bookTitle} · ${active.selectedPlanSnapshot.planName}`}
+                statusLabel={friendlyStatus(active)}
+                statusTone={
+                  active.agreementExecuted
+                    ? 'executed'
+                    : active.firstPartyPublisherSignature || active.firstPartyAuthorSignature
+                      ? 'signed'
+                      : 'draft'
+                }
+                downloading={signingBusy}
+                downloadLabel={
+                  active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? 'Download Executed PDF'
+                    : 'Download Draft PDF'
+                }
+                onDownload={() =>
+                  void (active.agreementExecuted && active.executionMethod === 'first_party_electronic_acceptance'
+                    ? handleDownloadExecutedPdf()
+                    : handleDownloadDraftPdf())
+                }
+              />
+
+              {/* Background Annexure A / B / C Editor & Execution Details */}
+              <div className={
+                (customizeOpen ||
+                  pendingClauses.length > 0 ||
+                  draftStatus === 'error' ||
+                  active.agreementExecuted ||
+                  (active.stage === 'awaiting_signature' && active.approvedExecutionMode === 'first_party') ||
+                  Boolean(active.returnedToAuthor && !active.returnedToAuthor.resolvedAt))
+                  ? 'space-y-3 min-w-0'
+                  : 'hidden'
+              }>
               {/* SECTION 01 — PUBLISHING PLAN */}
               <section className="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] min-w-0">
                 <button
@@ -2206,6 +2425,7 @@ export default function ConnectedPublishingRequestsView({
               </section>
                 </div>
               </details>
+              </div>
             </div>
 
             <details id="agreement-options" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)} className="min-w-0 border-t border-[var(--ds-border-subtle)] pt-3">

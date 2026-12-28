@@ -1,6 +1,7 @@
 import {redirectAuthorEntry, redirectPublishingSignIn} from './server/redirectAuthorEntry';
 import {mountAdmin} from './server/mountAdmin';
 import {createUnicodeAgreementPdfRenderer} from '../admin/server/publishing-requests/unicode-agreement-pdf.mjs';
+import {createNodeUnicodeAgreementPdfRenderer} from '../admin/server/publishing-requests/node-unicode-pdf.mjs';
 import {receiptRouter} from './server/author-receipts.mjs';
 import {createPublishingDbAdapter} from '../admin/server/foundation/firebase.mjs';
 import { getStorage } from 'firebase-admin/storage';
@@ -88,8 +89,10 @@ async function startServer() {
     const acceptance=process.env.ASTRALINK_AUTHOR_ACCEPTANCE==='true'&&Boolean(privateStorage);
     const {ASTRALINK_PDF_LATIN_FONT:latinFontPath,ASTRALINK_PDF_DEVANAGARI_FONT:devanagariFontPath}=process.env;
     const pdfOptions={latinFontPath,devanagariFontPath,chromiumSandbox:true};
-    const renderer=acceptance&&(latinFontPath||devanagariFontPath)
-      ? createUnicodeAgreementPdfRenderer(pdfOptions)
+    const renderer = acceptance
+      ? (latinFontPath || devanagariFontPath)
+        ? createUnicodeAgreementPdfRenderer(pdfOptions)
+        : createNodeUnicodeAgreementPdfRenderer()
       : undefined;
     app.use(authorApi(db,auth,target.projectId,privateStorage,acceptance,renderer,staffWorkspace));
   }

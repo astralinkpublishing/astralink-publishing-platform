@@ -127,7 +127,7 @@ export const PUBLIC_ZERO_TEST_PLAN: PublishingPlan = {
   badgeText: 'Test Mode',
   features: [
     'Agreement & Digital Signing Flow',
-    'Instant ₹0 Workspace Activation',
+    'Instant INR 0 Workspace Activation',
     'Full Author Portal Access',
   ],
   comparison: {

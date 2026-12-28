@@ -1204,6 +1204,13 @@ export async function buildCanonicalAgreementPdfDocument(
   return doc;
 }
 
+export async function buildCanonicalAgreementPdfBlob(
+  input: CanonicalAgreementPdfInput,
+): Promise<Blob> {
+  const doc = await buildCanonicalAgreementPdfDocument(input);
+  return doc.output('blob');
+}
+
 export async function downloadCanonicalAgreementDraftPdf(
   input: CanonicalAgreementPdfInput,
 ) {

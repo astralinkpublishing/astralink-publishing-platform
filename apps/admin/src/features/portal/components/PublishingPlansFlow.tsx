@@ -3,11 +3,13 @@ import { AstralinkLoader } from '../../../../../main/src/components/common/Astra
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { canonicalDraftKey, canonicalTabStorage, readCanonicalSessionDraft, writeCanonicalSessionDraft, clearCanonicalSessionDraft } from '../../../../../main/src/features/agreements/canonicalSessionDraft';
 import type { FormEvent } from 'react';
-import { ArrowLeft, Check, ChevronDown, Download, MessageSquare, Package, Scale, Send } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, MessageSquare, Send } from 'lucide-react';
 import type {
   PublishingOperationsAdapter,
   WebsitePublishingPlan,
 } from '../../../backend/publishingOperations';
+import AgreementPdfPreview from '../../agreements/AgreementPdfPreview';
+import type { CanonicalAgreementPdfInput } from '../../agreements/agreementPdf';
 import {
   AGREEMENT_CUSTOMIZATION_PLACEHOLDER,
   AGREEMENT_PREAMBLE_TEXT,
@@ -166,9 +168,8 @@ export default function PublishingPlansFlow({
   },[draftKey,rememberDraft,selectedPlanId,authorName,authorPhone,bookTitle,language,genre,pages,requirements,usesPenName,penName,planComment,agreementComment]);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [openSections, setOpenSections] = useState({
-    plan: true,
-    terms: true,
-    customNotes: true,
+    plan: false,
+    customNotes: false,
   });
 
   const [submitting, setSubmitting] = useState(false);
@@ -267,52 +268,72 @@ export default function PublishingPlansFlow({
     return [pubHeader, AGREEMENT_PREAMBLE_TEXT, clauses].filter(Boolean).join('\n\n');
   }, [selectedPlan, agreementTemplate, activeClauses]);
 
+  const samplePdfInput = useMemo<CanonicalAgreementPdfInput | null>(() => {
+    if (!selectedPlan) return null;
+    const variations: Array<[string, string]> = [];
+    if (planComment.trim()) variations.push(['Plan Customization Request', planComment.trim()]);
+    if (agreementComment.trim()) variations.push(['Agreement Terms Request', agreementComment.trim()]);
+    return {
+      agreementId: 'SAMPLE-AGREEMENT',
+      revision: 1,
+      bookTitle: bookTitle.trim() || 'Untitled Book',
+      authorName: (linkedAuthor?.name || authorName.trim() || defaultAuthorName || 'Author'),
+      penName: usesPenName ? penName.trim() : undefined,
+      billingAddress: billingAddress.trim() || undefined,
+      planName: selectedPlan.planName,
+      basePricePaise: selectedPlan.basePricePaise,
+      agreedAmountPaise: selectedPlan.basePricePaise,
+      includedAuthorCopies: selectedPlan.includedAuthorCopies,
+      royaltyTerms: selectedPlan.royaltyTerms,
+      publishingTimeline: selectedPlan.publishingTimeline,
+      includedServices: selectedPlan.includedServices,
+      deliverables: selectedPlan.deliverables,
+      customRequirements: requirements.trim() || undefined,
+      variations,
+      legalText: generatedTerms,
+      executed: false,
+      settings: agreementTemplate
+        ? {
+            publisherName: agreementTemplate.publisherName,
+            registeredAddress: agreementTemplate.registeredAddress,
+            gstin: agreementTemplate.gstin,
+            publisherEmail: agreementTemplate.publisherEmail,
+            publisherPhone: agreementTemplate.publisherPhone,
+            publisherWebsite: agreementTemplate.publisherWebsite,
+            jurisdiction: agreementTemplate.jurisdiction,
+            publisherTagline: '',
+            signatoryName: 'Authorized Signatory',
+            signatoryDesignation: 'Authorized Signatory',
+            adminSignatureDataUrl: '',
+            defaultTermsSections: activeClauses.map((c) => ({ ...c })),
+            defaultTermsVersion: agreementTemplate.termsVersion,
+          }
+        : undefined,
+    };
+  }, [
+    selectedPlan,
+    planComment,
+    agreementComment,
+    bookTitle,
+    linkedAuthor?.name,
+    authorName,
+    defaultAuthorName,
+    usesPenName,
+    penName,
+    billingAddress,
+    requirements,
+    generatedTerms,
+    agreementTemplate,
+    activeClauses,
+  ]);
+
   async function handleDownloadDraftPdf() {
-    if (!selectedPlan || downloadingDraft) return;
+    if (!samplePdfInput || downloadingDraft) return;
     setDownloadingDraft(true);
     setSubmitError('');
     try {
       const { downloadCanonicalAgreementDraftPdf } = await import('../../agreements/agreementPdf');
-      const variations: Array<[string, string]> = [];
-      if (planComment.trim()) variations.push(['Plan Customization Request', planComment.trim()]);
-      if (agreementComment.trim()) variations.push(['Agreement Terms Request', agreementComment.trim()]);
-      await downloadCanonicalAgreementDraftPdf({
-        agreementId: 'DRAFT-REQUEST',
-        revision: 1,
-        bookTitle: bookTitle.trim() || 'Untitled Book',
-        authorName: authorName.trim() || defaultAuthorName || 'Author',
-        penName: usesPenName ? penName.trim() : undefined,
-        billingAddress: billingAddress.trim() || undefined,
-        planName: selectedPlan.planName,
-        basePricePaise: selectedPlan.basePricePaise,
-        agreedAmountPaise: selectedPlan.basePricePaise,
-        includedAuthorCopies: selectedPlan.includedAuthorCopies,
-        royaltyTerms: selectedPlan.royaltyTerms,
-        publishingTimeline: selectedPlan.publishingTimeline,
-        includedServices: selectedPlan.includedServices,
-        deliverables: selectedPlan.deliverables,
-        customRequirements: requirements.trim() || undefined,
-        variations,
-        legalText: generatedTerms,
-        executed: false,
-        settings: agreementTemplate
-          ? {
-              publisherName: agreementTemplate.publisherName,
-              registeredAddress: agreementTemplate.registeredAddress,
-              gstin: agreementTemplate.gstin,
-              publisherEmail: agreementTemplate.publisherEmail,
-              publisherPhone: agreementTemplate.publisherPhone,
-              publisherWebsite: agreementTemplate.publisherWebsite,
-              jurisdiction: agreementTemplate.jurisdiction,
-              publisherTagline: '',
-              signatoryName: 'Authorized Signatory',
-              signatoryDesignation: 'Authorized Signatory',
-              adminSignatureDataUrl: '',
-              defaultTermsSections: activeClauses.map((c) => ({ ...c })),
-              defaultTermsVersion: agreementTemplate.termsVersion,
-            }
-          : undefined,
-      });
+      await downloadCanonicalAgreementDraftPdf(samplePdfInput);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to generate draft PDF.');
     } finally {
@@ -411,10 +432,10 @@ export default function PublishingPlansFlow({
     }
   }
 
-  /* Step 2: Four-Section Agreement Submission (after selecting a plan) */
+  /* Step 2: Plan Selected + Book Details + Live Sample Agreement PDF Preview */
   if (selectedPlan) {
     return (
-      <div className="mx-auto max-w-[820px] space-y-6" data-testid="portal-four-section-request">
+      <div className="mx-auto max-w-[880px] space-y-6" data-testid="portal-four-section-request">
         <div className="space-y-3">
           <button
             type="button"
@@ -423,34 +444,136 @@ export default function PublishingPlansFlow({
               setSubmitError('');
               setConfirmCancel(false);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>Publishing plans</span>
+            <span>Change plan</span>
           </button>
 
           <div className="space-y-1">
-            <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
+            <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
               Review your publishing agreement
             </h1>
-            <p className="text-[14px] leading-[1.6] text-[var(--ds-slate)] tabular-nums">
-              {selectedPlan.planName} · {selectedPlan.priceLabel} · Draft
-            </p>
-            <p className="max-w-2xl text-sm leading-6 text-[var(--ds-slate)]">
-              Add your book details and tell us what you’d like to change. Sending a request does not sign the agreement or collect a payment.
+            <p className="max-w-2xl text-[14px] leading-relaxed text-[#53647C]">
+              Confirm your book details, preview your formatted sample agreement PDF below, and send it to our team to prepare for signing. No payment is collected at this step.
             </p>
           </div>
         </div>
 
         {submitError && <InlineFeedback tone="danger" message={submitError} />}
         {submitted && <p role="status">Request sent for review. Your agreement will appear when your account refreshes.</p>}
-        {selectedPlan.planId === 'internal_test_v1' && <p role="status" className="text-sm">Internal Test Plan (₹0, non-production only). Admin review, both signatures and zero-due test settlement are required. Excluded from commercial billing and GST invoices.</p>}
+        {selectedPlan.planId === 'internal_test_v1' && <p role="status" className="rounded-lg border border-[#C8D8F0] bg-[#F5F8FC] px-3.5 py-2.5 text-sm text-[#0A2A66]">Internal Test Plan (₹0, non-production only). Admin review, both signatures, and zero-due test settlement are required.</p>}
 
-        <form onSubmit={(e) => void handleSubmitAgreementRequest(e)} className="space-y-4">
+        {/* Compact Selected Plan Bar */}
+        <section className="overflow-hidden rounded-2xl border border-[#DCE5F2] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-[#F5F8FC]/70 border-b border-[#E6EDF6]">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white border border-[#DCE5F2] shadow-xs">
+                <PlanPackageIcon
+                  planId={selectedPlan.planId.toLowerCase().replace(/^starlight$/, 'starlite')}
+                  size={34}
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#CE6C2F]">
+                  Plan Selected
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h2 className="font-serif text-[20px] font-semibold text-[#0A2A66]">
+                    {selectedPlan.planName}
+                  </h2>
+                  <span className="text-[16px] font-semibold tabular-nums text-[#0A2A66]">
+                    {selectedPlan.priceLabel}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPlanId(null);
+                setSubmitError('');
+                setConfirmCancel(false);
+              }}
+              className="text-[13px] font-medium text-[#0A2A66] underline-offset-4 hover:underline"
+            >
+              Switch plan
+            </button>
+          </div>
+          <div className="px-5 py-3.5 space-y-3">
+            <dl className="grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
+              <div>
+                <dt className="text-[11.5px] text-[#53647C]">Package fee</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-[#0A2A66]">{selectedPlan.priceLabel}</dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] text-[#53647C]">Author copies</dt>
+                <dd className="mt-0.5 font-semibold tabular-nums text-[#0A2A66]">{selectedPlan.includedAuthorCopies} complimentary</dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] text-[#53647C]">Royalty</dt>
+                <dd className="mt-0.5 font-semibold text-[#0A2A66]">{selectedPlan.royaltyTerms}</dd>
+              </div>
+              <div>
+                <dt className="text-[11.5px] text-[#53647C]">Timeline</dt>
+                <dd className="mt-0.5 font-semibold text-[#0A2A66]">{selectedPlan.publishingTimeline || 'Standard schedule'}</dd>
+              </div>
+            </dl>
+            {selectedPlan.includedServices.length > 0 && (
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={openSections.plan}
+                  onClick={() => setOpenSections((s) => ({ ...s, plan: !s.plan }))}
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0A2A66] hover:underline"
+                >
+                  <span>{openSections.plan ? 'Hide included services' : 'View included services & deliverables'}</span>
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform duration-[var(--motion-fast)]',
+                      openSections.plan && 'rotate-180',
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+                {openSections.plan && (
+                  <div className="mt-3 grid grid-cols-1 gap-4 border-t border-[#E6EDF6] pt-3 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <div className="text-[12px] font-semibold text-[#0A2A66]">Included services</div>
+                      <ul className="space-y-1 text-[13px] text-[#53647C]">
+                        {selectedPlan.includedServices.map((svc) => (
+                          <li key={svc} className="flex items-start gap-2">
+                            <Check className="mt-1 size-3.5 shrink-0 text-[#0A2A66]" aria-hidden="true" />
+                            <span>{svc}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    {selectedPlan.deliverables.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[12px] font-semibold text-[#0A2A66]">Deliverables</div>
+                        <ul className="space-y-1 text-[13px] text-[#53647C]">
+                          {selectedPlan.deliverables.map((item) => (
+                            <li key={item} className="flex items-start gap-2">
+                              <Check className="mt-1 size-3.5 shrink-0 text-[#CE6C2F]" aria-hidden="true" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <form onSubmit={(e) => void handleSubmitAgreementRequest(e)} className="space-y-5">
           {/* Book & Author Identification */}
-          <section className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
-            <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--ds-text)]">
-              Book details
+          <section className="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
+            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#0A2A66]">
+              Book &amp; author details
             </h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
@@ -555,193 +678,52 @@ export default function PublishingPlansFlow({
               <Input label="Estimated pages (optional)" type="number" min={1} max={10000} value={pages} onChange={e=>setPages(e.target.value)}/>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={usesPenName} onChange={e=>setUsesPenName(e.target.checked)}/> I publish under a pen name</label>
               {usesPenName&&<Input label="Pen name" required maxLength={120} value={penName} onChange={e=>setPenName(e.target.value)}/>}
-              <label className="space-y-1 text-sm sm:col-span-2"><span>Billing address (optional)</span><textarea className="w-full rounded-lg border border-[var(--ds-border)] p-3" rows={3} maxLength={400} value={billingAddress} onChange={e=>setBillingAddress(e.target.value)}/></label>
-              <label className="space-y-1 text-sm sm:col-span-2"><span>Other requirements (optional)</span><textarea className="w-full rounded-lg border border-[var(--ds-border)] p-3" rows={3} maxLength={1500} value={requirements} onChange={e=>setRequirements(e.target.value)}/></label>
+              <label className="space-y-1 text-sm sm:col-span-2"><span>Billing address (optional)</span><textarea className="w-full rounded-lg border border-[var(--ds-border)] p-3" rows={2} maxLength={400} value={billingAddress} onChange={e=>setBillingAddress(e.target.value)}/></label>
+              <label className="space-y-1 text-sm sm:col-span-2"><span>Other requirements (optional)</span><textarea className="w-full rounded-lg border border-[var(--ds-border)] p-3" rows={2} maxLength={1500} value={requirements} onChange={e=>setRequirements(e.target.value)}/></label>
               {draftKey&&<label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={rememberDraft} onChange={e=>setRememberDraft(e.target.checked)}/> Remember this draft in this browser tab for up to two hours (excludes billing address). Avoid on shared devices.</label>}
               {restored&&<p className="text-sm sm:col-span-2">Draft restored. Review current plan details and re-enter billing address if needed.</p>}
               {draftStorageFailed&&<p role="status" className="text-sm sm:col-span-2">This browser could not save the draft.</p>}
             </div>
           </section>
 
-          {/* SECTION 01: YOUR PUBLISHING PLAN */}
-          <section className="overflow-hidden rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)]">
-            <button
-              type="button"
-              aria-expanded={openSections.plan}
-              onClick={() => setOpenSections((s) => ({ ...s, plan: !s.plan }))}
-              className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--ds-surface-hover)]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--ds-navy-tint)] font-mono text-[12px] font-semibold text-[var(--ds-navy)]">
-                  01
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[16px] font-semibold text-[var(--ds-text)]">
-                    Your publishing plan
-                  </div>
-                  <div className="truncate text-[13px] tabular-nums text-[var(--ds-text-muted)]">
-                    Services, price, and included benefits · {selectedPlan.planName} ·{' '}
-                    {selectedPlan.priceLabel}
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Package className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
-                <ChevronDown
-                  className={cn(
-                    'size-4 text-[var(--ds-text-muted)] transition-transform duration-[var(--motion-fast)]',
-                    openSections.plan && 'rotate-180',
-                  )}
-                  aria-hidden="true"
-                />
-              </div>
-            </button>
-            {openSections.plan && (
-              <div className="space-y-4 border-t border-[var(--ds-border-subtle)] p-5">
-                <dl className="grid grid-cols-2 gap-4 text-[14px] sm:grid-cols-4">
-                  <div>
-                    <dt className="text-[12px] text-[var(--ds-text-muted)]">Plan</dt>
-                    <dd className="mt-0.5 font-semibold text-[var(--ds-text)]">
-                      {selectedPlan.planName}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[12px] text-[var(--ds-text-muted)]">Package fee</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-[var(--ds-text)]">
-                      {selectedPlan.priceLabel}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[12px] text-[var(--ds-text-muted)]">Author copies</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-[var(--ds-text)]">
-                      {selectedPlan.includedAuthorCopies} complimentary
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[12px] text-[var(--ds-text-muted)]">Royalty</dt>
-                    <dd className="mt-0.5 font-semibold text-[var(--ds-text)]">
-                      {selectedPlan.royaltyTerms}
-                    </dd>
-                  </div>
-                </dl>
+          {/* Live Branded Sample Agreement PDF Preview (Annexure A + B auto-merged) */}
+          <AgreementPdfPreview
+            pdfInput={samplePdfInput}
+            title="Sample Publishing Agreement"
+            subtitle={`${selectedPlan.planName} · ${bookTitle.trim() || 'Untitled Book'}${agreementTemplate ? ` · Terms v${agreementTemplate.termsVersion}` : ''}`}
+            statusLabel="Sample · Draft"
+            statusTone="draft"
+            downloading={downloadingDraft}
+            downloadLabel="Download Sample PDF"
+            onDownload={() => void handleDownloadDraftPdf()}
+          />
 
-                {selectedPlan.includedServices.length > 0 && (
-                  <div className="grid grid-cols-1 gap-4 border-t border-[var(--ds-border-subtle)] pt-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <div className="text-[13px] font-semibold text-[var(--ds-text)]">
-                        Included services
-                      </div>
-                      <ul className="space-y-1.5 text-[14px] text-[var(--ds-slate)]">
-                        {selectedPlan.includedServices.map((svc) => (
-                          <li key={svc} className="flex items-start gap-2">
-                            <Check
-                              className="mt-1 size-3.5 shrink-0 text-[var(--ds-navy)]"
-                              aria-hidden="true"
-                            />
-                            <span>{svc}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    {selectedPlan.deliverables.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="text-[13px] font-semibold text-[var(--ds-text)]">
-                          Deliverables
-                        </div>
-                        <ul className="space-y-1.5 text-[14px] text-[var(--ds-slate)]">
-                          {selectedPlan.deliverables.map((item) => (
-                            <li key={item} className="flex items-start gap-2">
-                              <Check
-                                className="mt-1 size-3.5 shrink-0 text-[var(--ds-copper)]"
-                                aria-hidden="true"
-                              />
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* SECTION 02: PUBLISHING TERMS */}
-          <section className="overflow-hidden rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)]">
-            <button
-              type="button"
-              aria-expanded={openSections.terms}
-              onClick={() => setOpenSections((s) => ({ ...s, terms: !s.terms }))}
-              className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--ds-surface-hover)]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--ds-navy-tint)] font-mono text-[12px] font-semibold text-[var(--ds-navy)]">
-                  02
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[16px] font-semibold text-[var(--ds-text)]">
-                    Annexure B · Publishing terms
-                  </div>
-                  <div className="truncate text-[13px] text-[var(--ds-text-muted)]">
-                    {agreementTemplate
-                      ? `Standard terms v${agreementTemplate.termsVersion} · ${activeClauses.length} sections`
-                      : `Copyright, royalties, and responsibilities · ${activeClauses.length} sections`}
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Scale className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
-                <ChevronDown
-                  className={cn(
-                    'size-4 text-[var(--ds-text-muted)] transition-transform duration-[var(--motion-fast)]',
-                    openSections.terms && 'rotate-180',
-                  )}
-                  aria-hidden="true"
-                />
-              </div>
-            </button>
-            {openSections.terms && (
-              <div className="border-t border-[var(--ds-border-subtle)] p-5">
-                <div className="mx-auto max-w-[68ch] whitespace-pre-wrap break-words font-serif text-[15px] leading-[1.85] text-[var(--ds-text)]">
-                  {generatedTerms}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* SECTION 03: CUSTOMIZATION NOTES (OPTIONAL) */}
-          <section className="overflow-hidden rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)]">
+          {/* Optional Customization Disclosure (collapsed by default) */}
+          <section className="overflow-hidden rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)]">
             <button
               type="button"
               aria-expanded={openSections.customNotes}
               onClick={() => setOpenSections((s) => ({ ...s, customNotes: !s.customNotes }))}
-              className="flex min-h-[60px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--ds-surface-hover)]"
+              className="flex min-h-[54px] w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-[var(--ds-surface-hover)]"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--ds-navy-tint)] font-mono text-[12px] font-semibold text-[var(--ds-navy)]">
-                  03
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MessageSquare className="size-4 shrink-0 text-[#0A2A66]" aria-hidden="true" />
+                <span className="text-[14px] font-medium text-[#0A2A66]">
+                  Want any customization in plan or agreement? (optional)
                 </span>
-                <div className="min-w-0">
-                  <div className="text-[16px] font-semibold text-[var(--ds-text)]">
-                    Customization notes (optional)
-                  </div>
-                  <div className="text-[13px] text-[var(--ds-text-muted)]">
-                    Request plan adjustments or agreement changes before review
-                    {planComment.trim() || agreementComment.trim() ? ' · Notes added' : ''}
-                  </div>
-                </div>
+                {(planComment.trim() || agreementComment.trim()) && (
+                  <span className="rounded-full bg-[#EEF3FB] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
+                    Notes added
+                  </span>
+                )}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <MessageSquare className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
-                <ChevronDown
-                  className={cn(
-                    'size-4 text-[var(--ds-text-muted)] transition-transform duration-[var(--motion-fast)]',
-                    openSections.customNotes && 'rotate-180',
-                  )}
-                  aria-hidden="true"
-                />
-              </div>
+              <ChevronDown
+                className={cn(
+                  'size-4 shrink-0 text-[var(--ds-text-muted)] transition-transform duration-[var(--motion-fast)]',
+                  openSections.customNotes && 'rotate-180',
+                )}
+                aria-hidden="true"
+              />
             </button>
             {openSections.customNotes && (
               <div className="grid grid-cols-1 gap-4 border-t border-[var(--ds-border-subtle)] p-5 md:grid-cols-2">
@@ -781,23 +763,12 @@ export default function PublishingPlansFlow({
             )}
           </section>
 
-          <div className="space-y-3 rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5">
+          <div className="space-y-3 rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[14px] text-[var(--ds-slate)]">
-                After our review, you can check the updated terms in Agreement before signing.
+              <p className="text-[13.5px] text-[#53647C]">
+                Our team reviews your details and shares the final agreement for electronic signing.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  loading={downloadingDraft}
-                  disabled={submitting || downloadingDraft}
-                  leadingIcon={<Download className="size-4" />}
-                  className="min-h-[46px] px-4 text-[14px]"
-                  onClick={() => void handleDownloadDraftPdf()}
-                >
-                  Download Draft PDF
-                </Button>
                 {onCancel && !confirmCancel && (
                   <Button
                     variant="secondary"
@@ -813,9 +784,9 @@ export default function PublishingPlansFlow({
                   loading={submitting}
                   disabled={submitted}
                   leadingIcon={<Send className="size-4" />}
-                  className="min-h-[46px] px-5 text-[14px]"
+                  className="min-h-[46px] px-6 text-[14px]"
                 >
-                  Send for review
+                  Continue &amp; Request Agreement
                 </Button>
               </div>
             </div>
@@ -870,7 +841,7 @@ export default function PublishingPlansFlow({
               <span>Back</span>
             </button>
           )}
-          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
+          <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
             {isAdditionalBook ? 'Publish a book' : 'Choose your plan'}
           </h1>
         </div>

@@ -1,3 +1,4 @@
+import { DashboardBooks, type DashboardBook } from './DashboardBooks';
 import { SignedCopy } from '../publish/CanonicalPublishingRequestFlow';
 import { PublishingTracker } from '../publish/PublishingTracker';
 import { publishingToken } from '../../features/account/publishingToken';
@@ -5,7 +6,7 @@ import { bookRoyaltySummary } from '../../features/account/accountDocumentsClien
 import { nextInstallment } from '../../lib/nextInstallment';
 import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { BookOpen, ChevronDown, Wallet } from 'lucide-react';
+import { BookOpen, ChevronDown } from 'lucide-react';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN,
@@ -492,7 +493,7 @@ export function buildProjectJourneyCards(input: {
   return entries;
 }
 
-export function PublishingJourney({ user, selectedPlanId, plans, orders, continuePublishing, onActivity, onAuthorStatus, onExecutedAgreements, onAgreementReadState, agreementRetry = 0, showDetailedWorkspace = true, recordsTarget = null }: {
+export function PublishingJourney({ shelf, user, selectedPlanId, plans, orders, continuePublishing, onActivity, onAuthorStatus, onExecutedAgreements, onAgreementReadState, agreementRetry = 0, showDetailedWorkspace = true, recordsTarget = null }: {
   user: User;
   selectedPlanId?: string;
   plans: PublishingPlan[];
@@ -503,6 +504,13 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
   onExecutedAgreements?: (agreements: CanonicalRequestStatus[]) => void;
   onAgreementReadState?: (state: 'loading' | 'ready' | 'unavailable') => void;
   agreementRetry?: number;
+  shelf?: {
+    selected: string | null;
+    select: (key: string | null) => void;
+    loading: boolean;
+    newBook: () => void;
+    drafts: DashboardBook[];
+  };
   showDetailedWorkspace?: boolean;
   recordsTarget?: BookRecordsTarget | null;
 }) {
@@ -664,6 +672,32 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
   const visibleCards = recordsTarget && showDetailedWorkspace ? cards.filter(entry=>entry.workspaceActivated&&entry.project?.id===recordsTarget.projectId) : cards;
   if(recordsTarget&&showDetailedWorkspace&&!visibleCards.length){return <div className="space-y-2 rounded-xl border border-[#E2E6EC] bg-white p-4 text-sm text-[#53647C]"><p role="status">The selected book records are loading or unavailable.</p><a className="font-medium text-[#0A2A66] underline" href="/account?accountTab=publishing">View all publishing records</a></div>;}
 
+  const selectedBook = shelf && visibleCards.find(entry => entry.key === shelf.selected);
+  if (shelf && !selectedBook) {
+    const books: DashboardBook[] = visibleCards.map(entry => {
+      const progress = authorMilestoneProgress(entry.workspaceActivated ? entry.project?.milestones : undefined);
+      const match = entry.project?.bookId
+        ? coverCatalogue?.books.find(book => book.id === entry.project?.bookId) : undefined;
+      const status = entry.workspaceActivated
+        ? progress.summary || entry.project?.stage?.replace(/_/g, ' ') || entry.statusText
+        : entry.signReady ? 'Ready to sign' : entry.statusText;
+      return {
+        key: entry.key,
+        title: entry.bookTitle || entry.heading,
+        cover: authorImage(match?.cover || '') || undefined,
+        status,
+        progress: progress.rows.length ? Math.round(100 * progress.completed / progress.rows.length) : undefined,
+        open: () => shelf.select(entry.key),
+      };
+    });
+    return <>
+      {unavailable && <p role="status">Publishing status is temporarily unavailable.</p>}
+      {(!shelf.loading || books.length > 0 || shelf.drafts.length > 0) &&
+        <DashboardBooks books={[...books, ...shelf.drafts]} onNewBook={shelf.newBook} />}
+      {entitlement && !cards.length && portalAction}
+    </>;
+  }
+
   if (entitlement && cards.length === 0) {
     return (
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
@@ -689,158 +723,11 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
     ) : null;
   }
 
-  const totalProjects = visibleCards.length;
-  const activeWorkspaces = visibleCards.filter((c) => c.workspaceActivated).length;
-  const inSetupCount = totalProjects - activeWorkspaces;
-  const balanceCards = visibleCards.filter(
-    (c) => c.balance?.paidPaise != null && c.balance?.outstandingPaise != null,
-  );
-  const totalAgreedPaise = balanceCards.reduce((sum, c) => sum + (c.balance?.agreedTotalPaise ?? 0), 0);
-  const totalPaidPaise = balanceCards.reduce((sum, c) => sum + (c.balance?.paidPaise ?? 0), 0);
-  const totalDuePaise = balanceCards.reduce((sum, c) => sum + (c.balance?.outstandingPaise ?? 0), 0);
-  const paidRatio =
-    totalAgreedPaise > 0
-      ? Math.min(100, Math.round((totalPaidPaise / totalAgreedPaise) * 100))
-      : balanceCards.length > 0
-        ? 100
-        : 0;
-
-  let progressSum = 0;
-  let totalPendingActions = 0;
-  for (const card of visibleCards) {
-    if (card.project) {
-      totalPendingActions += (workspace?.actionRequired ?? []).filter(
-        (a) => a.projectId === card.project!.id,
-      ).length;
-    }
-    const cardProgress = authorMilestoneProgress(
-      card.workspaceActivated ? card.project?.milestones : undefined,
-    );
-    if (card.workspaceActivated && cardProgress.rows.length > 0) {
-      progressSum += (cardProgress.completed / cardProgress.rows.length) * 100;
-    } else {
-      progressSum += Math.min(100, Math.max(0, ((card.stage + 1) / 5) * 100));
-    }
-  }
-  const overallProgressPct = totalProjects > 0 ? Math.round(progressSum / totalProjects) : 0;
-
   return (
     <div className="space-y-4">
-      {visibleCards.length > 0 && !showDetailedWorkspace && (
-        <div
-          className="mb-2 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
-          aria-label="Publishing overview"
-        >
-          {/* Card 1 — Book Projects */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[#64748B]">Book projects</span>
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-[#EEF3FB] text-[#0A2A66]">
-                <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="space-y-2.5">
-              <div className="text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#0F172A]">
-                {totalProjects}
-              </div>
-              <div
-                className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#EEF1F6]"
-                role="img"
-                aria-label={`${activeWorkspaces} active, ${inSetupCount} in setup`}
-              >
-                {activeWorkspaces > 0 && (
-                  <span
-                    className="h-full rounded-full bg-[#0A2A66]"
-                    style={{ width: `${(activeWorkspaces / totalProjects) * 100}%` }}
-                  />
-                )}
-                {inSetupCount > 0 && (
-                  <span
-                    className="h-full rounded-full bg-[#CE6C2F]"
-                    style={{ width: `${(inSetupCount / totalProjects) * 100}%` }}
-                  />
-                )}
-              </div>
-              <p className="text-[12px] text-[#64748B] tabular-nums">
-                {inSetupCount === 0
-                  ? `${activeWorkspaces} active workspace${activeWorkspaces === 1 ? '' : 's'}`
-                  : `${activeWorkspaces} active · ${inSetupCount} in setup`}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 2 — Balance Due */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[#64748B]">Balance due</span>
-              <span
-                className={
-                  'grid size-[34px] shrink-0 place-items-center rounded-[10px] ' +
-                  (totalDuePaise > 0
-                    ? 'bg-[#FFF4EC] text-[#AD5528]'
-                    : 'bg-[#ECFDF5] text-[#15803D]')
-                }
-              >
-                <Wallet size={16} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="space-y-2.5">
-              <div
-                className={
-                  'text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums ' +
-                  (totalDuePaise > 0 ? 'text-[#AD5528]' : 'text-[#0F172A]')
-                }
-              >
-                {balanceCards.length > 0 ? money.format(totalDuePaise / 100) : '—'}
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EEF1F6]">
-                {balanceCards.length > 0 && (
-                  <span
-                    className={
-                      'block h-full rounded-full ' +
-                      (totalDuePaise === 0 ? 'bg-[#15803D]' : 'bg-[#0A2A66]')
-                    }
-                    style={{ width: `${paidRatio}%` }}
-                  />
-                )}
-              </div>
-              <p className="text-[12px] text-[#64748B] tabular-nums">
-                {balanceCards.length === 0
-                  ? 'Shown once agreement is signed'
-                  : totalDuePaise > 0
-                    ? `${money.format(totalPaidPaise / 100)} paid of ${money.format(totalAgreedPaise / 100)}`
-                    : totalAgreedPaise === 0
-                      ? '₹0 testing plan · settled'
-                      : 'All settled'}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 3 — Overall Progress */}
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="min-w-0 space-y-2">
-              <span className="block text-[12.5px] font-medium text-[#64748B]">Overall progress</span>
-              <div className="text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#0F172A]">
-                {overallProgressPct}%
-              </div>
-              <p className="text-[12px] text-[#64748B]">
-                {totalPendingActions > 0
-                  ? `${totalPendingActions} action needed`
-                  : activeWorkspaces > 0
-                    ? 'On track with editorial team'
-                    : 'In progress'}
-              </p>
-            </div>
-            <ProgressRing
-              percent={overallProgressPct}
-              size={54}
-              tone={overallProgressPct === 100 ? 'green' : 'navy'}
-            />
-          </div>
-        </div>
-      )}
-
-      {visibleCards.map((entry) => {
+      {shelf && <button type="button" className="min-h-11 text-sm font-semibold text-[#14213D]"
+        onClick={() => shelf.select(null)}>← Back to Dashboard</button>}
+      {(selectedBook ? [selectedBook] : visibleCards).map((entry) => {
         const testCheckout = entry.verifiedExecution && entry.request && entry.agreementId === entry.request.agreementId
           ? entry.balance?.testCheckout : undefined;
         const royalty = entry.workspaceActivated && entry.project && workspace && !showDetailedWorkspace

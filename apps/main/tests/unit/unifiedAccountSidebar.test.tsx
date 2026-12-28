@@ -9,9 +9,9 @@ const base: AccountMenuItem[] = [
  { id: 'support', href: '/contact' }, { id: 'profile', href: '/account?accountTab=profile' }
 ];
 describe('approved grouped account navigation', () => {
- it('shows plans without retail or restricted author sections', () => {
+ it('keeps plans off the desktop rail and preserves the mobile new-book action', () => {
    const html = renderToStaticMarkup(<UnifiedAccountSidebar active="home" items={[...base, { id: 'plans', href: '/plans' }]} />);
-   expect(html).not.toMatch(/Shopping|Wishlist|Orders/); expect(html).toContain('Publishing Plans'); expect(html).toContain('My Profile');
+   expect(html).not.toMatch(/Shopping|Wishlist|Orders/); expect(html.split('</aside>')[0]).not.toContain('Publishing Plans'); expect(html).toContain('My Profile');
    expect(html).not.toContain('Royalties'); expect(html).not.toContain('My Books');
    expect(html).toContain('aria-current="page"');
    expect(html).toContain('/assets/identity/astralink-horizontal.svg');
@@ -19,9 +19,12 @@ describe('approved grouped account navigation', () => {
  });
  it('renders eligible author entries in the approved order', () => {
    const html = renderToStaticMarkup(<UnifiedAccountSidebar active="books" items={[...base, { id: 'royalties', href: '/account/publishing/?section=royalties' }, { id: 'books', href: '/account/publishing/?section=projects' }, { id: 'payments', href: '/account/publishing/?section=payments' }]} />);
-   const nav = html.slice(html.indexOf('<nav'));
+   const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
    expect(nav).not.toMatch(/Shopping|Wishlist|Orders/);
-   expect(nav.indexOf('My Books')).toBeLessThan(nav.indexOf('Payments'));
+   expect(nav).not.toMatch(/My Books|Agreements|Publishing Plans/);
+   expect(nav).toContain('Dashboard');
+   expect(html).toContain('Pin sidebar');
+   expect(nav.indexOf('Dashboard')).toBeLessThan(nav.indexOf('Payments'));
    expect(nav.indexOf('Payments')).toBeLessThan(nav.indexOf('Royalties'));
    expect(html).toContain('aria-label="More sections"');
    expect(html).toContain('aria-expanded="false"');

@@ -99,7 +99,7 @@ import type {
 import PortalAdaptiveSidebar from './components/PortalAdaptiveSidebar';
 import UnifiedAccountSidebar, { type AccountMenuItem } from '../../../../main/src/components/account/UnifiedAccountSidebar';
 import { ACCOUNT_PUBLISHING_PATH, publishingSectionHref, readPublishingAgreement } from '../../../../main/src/lib/unifiedAccountRoutes';
-import PortalBookCover from './components/PortalBookCover';
+import BookShelfGrid, { type BookShelfItem } from './components/BookShelfGrid';
 import PortalBookWorkspace from './components/PortalBookWorkspace';
 import PortalDashboardHome from './components/PortalDashboardHome';
 import PortalDocumentsView from './components/PortalDocumentsView';
@@ -1455,6 +1455,7 @@ export default function AuthorPortal({
                     initialAgreementId={requestedAgreement}
                     api={publishingApi}
                     onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
+                    onStartNewBook={handleStartNewBook}
                   />
                 ) : agreements.some((a) => a.authorId === effectiveAuthor.id) ? (
                   <div className="space-y-4">
@@ -1567,218 +1568,259 @@ export default function AuthorPortal({
                 <div className="space-y-6" data-testid="portal-books-directory">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-baseline gap-2.5">
-                      <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-[#0F172A] sm:text-[28px]">My Books</h1>
-                      {directory.length > 0 && (
+                      <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] sm:text-[30px]">My Books</h1>
+                      {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length > 0 && (
                         <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
-                          {directory.length} {directory.length === 1 ? 'book' : 'books'}
+                          {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length}{' '}
+                          {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length === 1 ? 'book' : 'books'}
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleStartNewBook}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
-                    >
-                      <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
-                      <span>Publish another book</span>
-                    </button>
                   </div>
 
-                  {/* Book Directory Categories: All / In Progress / Published */}
-                  {directory.length > 1 && <input type="search" aria-label="Search my books" placeholder="Search by title"
-                    className="min-h-11 w-full max-w-md rounded-xl border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
-                    value={bookSearch} onChange={event => setBookSearch(event.target.value)} />}
-                  {directory.length > 0 && (
-                    <div
-                      role="tablist"
-                      aria-label="Book categories"
-                      className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E5E9F0] bg-white p-1"
-                    >
-                      {(
-                        [
-                          { id: 'all', label: 'All', count: directory.length },
-                          { id: 'attention', label: 'Needs your review', count: directory.filter(card => card.pendingCount > 0).length },
-                          { id: 'in_progress', label: 'In progress', count: inProgressBooksCount },
-                          { id: 'published', label: 'Published', count: publishedBooksCount },
-                        ] as const
-                      ).map((cat) => {
-                        const selected = bookCategory === cat.id;
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={selected}
-                            onClick={() => setBookCategory(cat.id)}
-                            className={cn(
-                              'inline-flex min-h-[40px] items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]',
-                              selected
-                                ? 'bg-[#EEF3FB] font-semibold text-[#0A2A66]'
-                                : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]',
-                            )}
-                          >
-                            <span>{cat.label}</span>
-                            <span
-                              className={cn(
-                                'rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums',
-                                selected
-                                  ? 'text-[#0A2A66]'
-                                  : 'text-[#64748B]',
-                              )}
-                            >
-                              {cat.count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  {(() => {
+                    const activeConnectedReqs = connectedRequests.filter(
+                      (r) => r.status !== 'completed' && r.status !== 'closed',
+                    );
+                    const totalShelfCount =
+                      directory.length +
+                      standaloneNewBookAgreements.length +
+                      activeConnectedReqs.length;
+                    const q = bookSearch.trim().toLowerCase();
+                    const matchesSearch = (title: string) =>
+                      !q || title.toLowerCase().includes(q);
+                    const includeAgreements =
+                      bookCategory === 'all' || bookCategory === 'attention';
 
-                  {directory.length === 0 ? (
-                    <EmptyState
-                      title="No books yet"
-                      description="Your publishing projects appear here once activated."
-                      action={
-                        <Button
-                          variant="primary"
-                          className="min-h-[46px]"
-                          onClick={handleStartNewBook}
-                        >
-                          View publishing plans
-                        </Button>
-                      }
-                    />
-                  ) : filteredDirectory.length === 0 ? (
-                    <EmptyState
-                      title={
-                        bookSearch.trim() ? 'No matching titles' : bookCategory === 'attention' ? 'No reviews pending' : bookCategory === 'published'
-                          ? 'No published books yet'
-                          : 'No books in progress'
-                      }
-                      description={
-                        bookSearch.trim() ? 'Try another title or show all books.' : bookCategory === 'attention' ? 'Books that need your approval will appear here.' : bookCategory === 'published'
-                          ? 'Completed titles appear here once publication is live.'
-                          : 'Active publishing titles appear here while in production.'
-                      }
-                      action={
-                        <Button
-                          variant="secondary"
-                          className="min-h-[44px]"
-                          onClick={() => { setBookSearch(''); setBookCategory('all'); }}
-                        >
-                          Show all books
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3.5">
-                      {filteredDirectory.map((card) => {
-                        const finance = authorFinanceRecords.find((f) => f.projectId === card.projectId);
-                        const completionPct =
-                          card.totalStages > 0 ? Math.round((card.completedStages / card.totalStages) * 100) : 0;
-                        return (
-                          <article key={card.projectId} className="relative flex min-w-0 items-center gap-3.5 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-within:ring-2 focus-within:ring-[#0A2A66] sm:gap-5 sm:p-5">
-                              <PortalBookCover title={card.title} authorName={card.authorName} coverUrl={card.coverUrl} size="md" className="!w-[68px] sm:!w-[80px]" />
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
-                                  {card.planName && <span className="text-[#64748B]">{card.planName} Plan</span>}
-                                  {card.planName && <span className="text-[#CBD5E1]" aria-hidden="true">·</span>}
-                                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold', card.published ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-[#EEF3FB] text-[#0A2A66]')}>
-                                    {card.published ? 'Published' : card.currentStageLabel}
-                                  </span>
-                                  {finance && (
-                                    <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums', finance.outstandingPaise > 0 ? 'bg-[#FFF4EC] text-[#AD5528]' : 'bg-[#ECFDF5] text-[#15803D]')}>
-                                      {finance.outstandingPaise > 0 ? `${formatInrPaise(finance.outstandingPaise)} due` : 'Settled'}
-                                    </span>
-                                  )}
-                                </div>
-                                <h2 className="break-words text-[17px] font-semibold tracking-[-0.02em] text-[#0F172A] sm:text-[19px]">
-                                  <button type="button" onClick={() => handleOpenBookWorkspace(card.projectId, bookCategory === 'attention' ? card.pendingActionSection ?? 'progress' : 'progress')} className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']" aria-label={`Open ${card.title}`}>{card.title}</button>
-                                </h2>
-                                {card.totalStages > 0 && (
-                                  <div className="flex items-center gap-2.5 pt-0.5">
-                                    <span className="flex flex-1 gap-1" role="img" aria-label={`${card.completedStages} of ${card.totalStages} publishing stages complete`}>
-                                      {card.stages.map(stage => <span key={stage.id} title={stage.label} className={cn('h-1.5 min-w-0 flex-1 rounded-full', stage.state === 'done' ? 'bg-[#0A2A66]' : stage.state === 'current' || stage.state === 'attention' ? 'bg-[#CE6C2F]' : 'bg-[#E5E9F0]')} />)}
-                                    </span>
-                                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#0F172A]">{completionPct}%</span>
-                                  </div>
-                                )}
-                                {card.pendingActionLabel && <span className="block break-words text-xs font-medium text-[#AD5528]">{card.pendingActionLabel}</span>}
-                                {card.totalStages > 0 && !card.pendingActionLabel && <span className="block text-xs text-[#64748B] tabular-nums">{card.completedStages} of {card.totalStages} stages complete</span>}
-                              </div>
-                              <ArrowRight size={17} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
+                    const productionShelfItems: BookShelfItem[] = filteredDirectory.map((card) => {
+                      const finance = authorFinanceRecords.find((f) => f.projectId === card.projectId);
+                      const viewListings =
+                        card.published && !card.pendingActionSection && card.liveStoreCount > 0;
+                      const targetSection =
+                        bookCategory === 'attention'
+                          ? card.pendingActionSection ?? 'progress'
+                          : card.pendingActionSection ?? (viewListings ? 'links' : 'progress');
+                      return {
+                        id: card.projectId,
+                        title: card.title,
+                        authorName: card.authorName,
+                        planLabel: card.planName ? `${card.planName} Plan` : undefined,
+                        coverUrl: card.coverUrl,
+                        stepIndex: card.published ? 3 : 1,
+                        stepLabels: ['Agreement', 'Production', 'Published'],
+                        statusLabel: card.published
+                          ? 'Published'
+                          : card.pendingActionLabel || card.currentStageLabel || 'In production',
+                        statusTone: card.published
+                          ? 'done'
+                          : card.pendingActionLabel
+                            ? 'action'
+                            : 'progress',
+                        badgeLabel: card.published
+                          ? 'Live'
+                          : card.pendingActionLabel
+                            ? 'Review'
+                            : undefined,
+                        dueLabel:
+                          finance && finance.outstandingPaise > 0
+                            ? `${formatInrPaise(finance.outstandingPaise)} due`
+                            : undefined,
+                        onOpen: () => handleOpenBookWorkspace(card.projectId, targetSection),
+                      };
+                    });
 
-                  {eligibility.canStartAdditionalBook && <Button variant="secondary" className="min-h-[46px] w-full" leadingIcon={<Plus className="size-4" />} onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}>Publish another book</Button>}
-
-                  {/* Existing author's independent new-book agreement requests */}
-                  {(standaloneNewBookAgreements.length > 0 ||
-                    connectedRequests.some((r) => r.status !== 'completed' && r.status !== 'closed')) && (
-                    <section className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-[18px] font-semibold text-[var(--ds-text)]">
-                          New book agreements in progress
-                        </h2>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="min-h-[44px]"
-                          onClick={() => navigatePortal('agreement')}
-                        >
-                          Open agreements
-                        </Button>
-                      </div>
-                      <div className="divide-y divide-[var(--ds-border-subtle)]">
-                        {standaloneNewBookAgreements.map((ag) => (
-                          <div
-                            key={ag.id}
-                            className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                          >
-                            <div>
-                              <div className="text-[15px] font-semibold text-[var(--ds-text)]">
-                                {ag.snapshot.title}
-                              </div>
-                              <div className="text-[13px] text-[var(--ds-text-muted)]">
-                                {ag.snapshot.plan} Plan · Version {ag.snapshot.revision}
-                              </div>
-                            </div>
-                            <Status
-                              tone={ag.status === 'signed_and_executed' ? 'success' : 'info'}
-                              label={
+                    const agreementShelfItems: BookShelfItem[] = includeAgreements
+                      ? [
+                          ...standaloneNewBookAgreements
+                            .filter((ag) => matchesSearch(ag.snapshot.title))
+                            .filter((ag) =>
+                              bookCategory === 'attention'
+                                ? ag.status === 'approved_by_admin'
+                                : true,
+                            )
+                            .map((ag): BookShelfItem => ({
+                              id: `ag-${ag.id}`,
+                              title: ag.snapshot.title,
+                              authorName: effectiveAuthor.name,
+                              planLabel: `${ag.snapshot.plan} Plan · v${ag.snapshot.revision}`,
+                              stepIndex:
+                                ag.status === 'signed_and_executed'
+                                  ? 3
+                                  : ag.status === 'approved_by_admin'
+                                    ? 1
+                                    : 0,
+                              stepLabels: ['Submitted', 'Sign', 'Signed'],
+                              statusLabel:
                                 ag.status === 'signed_and_executed'
                                   ? 'Agreement signed'
                                   : ag.status === 'approved_by_admin'
                                     ? 'Ready to sign'
-                                    : 'In review'
-                              }
+                                    : 'In review',
+                              statusTone:
+                                ag.status === 'signed_and_executed'
+                                  ? 'done'
+                                  : ag.status === 'approved_by_admin'
+                                    ? 'action'
+                                    : 'progress',
+                              badgeLabel:
+                                ag.status === 'signed_and_executed'
+                                  ? 'Signed'
+                                  : ag.status === 'approved_by_admin'
+                                    ? 'Sign'
+                                    : undefined,
+                              onOpen: () => navigatePortal('agreement'),
+                            })),
+                          ...activeConnectedReqs
+                            .filter((req) => matchesSearch(req.bookTitle))
+                            .filter((req) =>
+                              bookCategory === 'attention'
+                                ? req.status === 'ready' || req.status === 'invitation_required'
+                                : true,
+                            )
+                            .map((req): BookShelfItem => {
+                              const needsSign =
+                                req.status === 'ready' || req.status === 'invitation_required';
+                              return {
+                                id: `req-${req.agreementId}`,
+                                title: req.bookTitle,
+                                authorName: effectiveAuthor.name,
+                                planLabel: req.planName,
+                                stepIndex: needsSign ? 1 : 0,
+                                stepLabels: ['Submitted', 'Sign', 'Signed'],
+                                statusLabel:
+                                  req.status === 'ready'
+                                    ? 'Ready to sign'
+                                    : req.status === 'invitation_required'
+                                      ? 'Accept invitation'
+                                      : req.status === 'changes_requested'
+                                        ? 'Changes requested'
+                                        : 'Preparing agreement',
+                                statusTone: needsSign ? 'action' : 'progress',
+                                badgeLabel: needsSign ? 'Sign' : undefined,
+                                onOpen: () => {
+                                  if (unifiedShell) {
+                                    window.location.assign(
+                                      publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'agreements', undefined, req.agreementId),
+                                    );
+                                  } else {
+                                    navigatePortal('agreement');
+                                  }
+                                },
+                              };
+                            }),
+                        ]
+                      : [];
+
+                    const shelfItems = [...productionShelfItems, ...agreementShelfItems];
+                    const attentionCount =
+                      directory.filter((card) => card.pendingCount > 0).length +
+                      standaloneNewBookAgreements.filter((ag) => ag.status === 'approved_by_admin')
+                        .length +
+                      activeConnectedReqs.filter(
+                        (r) => r.status === 'ready' || r.status === 'invitation_required',
+                      ).length;
+
+                    return (
+                      <>
+                        {totalShelfCount > 1 && (
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div
+                              role="tablist"
+                              aria-label="Book categories"
+                              className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#E5E9F0] bg-white p-1"
+                            >
+                              {(
+                                [
+                                  { id: 'all', label: 'All', count: totalShelfCount },
+                                  { id: 'attention', label: 'Action needed', count: attentionCount },
+                                  { id: 'in_progress', label: 'In progress', count: inProgressBooksCount },
+                                  { id: 'published', label: 'Published', count: publishedBooksCount },
+                                ] as const
+                              ).map((cat) => {
+                                const selected = bookCategory === cat.id;
+                                return (
+                                  <button
+                                    key={cat.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={selected}
+                                    onClick={() => setBookCategory(cat.id)}
+                                    className={cn(
+                                      'inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer',
+                                      selected
+                                        ? 'bg-[#0A2A66] text-white'
+                                        : 'text-[#53647C] hover:bg-[#F5F8FC] hover:text-[#0A2A66]',
+                                    )}
+                                  >
+                                    <span>{cat.label}</span>
+                                    <span
+                                      className={cn(
+                                        'text-[11px] font-semibold tabular-nums',
+                                        selected ? 'text-white/80' : 'text-[#94A3B8]',
+                                      )}
+                                    >
+                                      {cat.count}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <input
+                              type="search"
+                              aria-label="Search my books"
+                              placeholder="Search by title"
+                              className="min-h-10 w-full max-w-xs rounded-full border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
+                              value={bookSearch}
+                              onChange={(event) => setBookSearch(event.target.value)}
                             />
                           </div>
-                        ))}
-                        {connectedRequests
-                          .filter((r) => r.status !== 'completed' && r.status !== 'closed')
-                          .map((req) => (
-                            <div
-                              key={req.agreementId}
-                              className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                            >
-                              <div>
-                                <div className="text-[15px] font-semibold text-[var(--ds-text)]">
-                                  {req.bookTitle}
-                                </div>
-                                <div className="text-[13px] text-[var(--ds-text-muted)]">
-                                  {req.planName}
-                                </div>
-                              </div>
-                              <Status tone="info" label={req.status.replace(/_/g, ' ')} />
-                            </div>
-                          ))}
-                      </div>
-                    </section>
-                  )}
+                        )}
+
+                        {shelfItems.length === 0 && totalShelfCount > 0 ? (
+                          <EmptyState
+                            title={
+                              bookSearch.trim()
+                                ? 'No matching titles'
+                                : bookCategory === 'attention'
+                                  ? 'No actions pending'
+                                  : bookCategory === 'published'
+                                    ? 'No published books yet'
+                                    : 'No books in progress'
+                            }
+                            description={
+                              bookSearch.trim()
+                                ? 'Try another title or show all books.'
+                                : bookCategory === 'attention'
+                                  ? 'Books that need your review or signature will appear here.'
+                                  : bookCategory === 'published'
+                                    ? 'Completed titles appear here once live.'
+                                    : 'Active publishing titles appear here while in production.'
+                            }
+                            action={
+                              <Button
+                                variant="secondary"
+                                className="min-h-[44px]"
+                                onClick={() => {
+                                  setBookSearch('');
+                                  setBookCategory('all');
+                                }}
+                              >
+                                Show all books
+                              </Button>
+                            }
+                          />
+                        ) : (
+                          <BookShelfGrid
+                            ariaLabel="Your books"
+                            items={shelfItems}
+                            onNewBook={handleStartNewBook}
+                            showNewBookTile
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               ))}
 

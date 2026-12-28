@@ -13,6 +13,7 @@ import type {
 } from '../../backend/publishingOperations';
 import AgreementPdfPreview from '../agreements/AgreementPdfPreview';
 import type {CanonicalAgreementPdfInput} from '../agreements/agreementPdf';
+import BookShelfGrid, {type BookShelfItem} from './components/BookShelfGrid';
 import SignaturePadCanvas from '../agreements/SignaturePadCanvas';
 import {normalizeSignatureAppearance} from '../agreements/signatureAppearance';
 import {
@@ -81,9 +82,9 @@ function AuthorThreadList({entries}:{entries:AgreementCustomizationCommentV1[]})
   );
 }
 
-export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,standalone=false,initialAgreementId}:{
+export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,onStartNewBook,standalone=false,initialAgreementId}:{
   initialAgreementId?:string;
-  api:PublishingOperationsAdapter;onSignOut?:()=>void;onOpenProfile?:()=>void;standalone?:boolean;
+  api:PublishingOperationsAdapter;onSignOut?:()=>void;onOpenProfile?:()=>void;onStartNewBook?:()=>void;standalone?:boolean;
 }) {
   const [items,setItems]=useState<AgreementReviewSummary[]>([]);
   const [requests,setRequests]=useState<AgreementRequestStatus[]>([]);
@@ -329,25 +330,64 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,st
       {error&&!inviteOpen&&!signOpen&&!changeOpen&&<div role="alert" className="min-w-0 break-words rounded-lg border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] p-3 text-sm text-[var(--ds-danger-text)]">{error}</div>}
       {notice&&<p role="status" className="text-sm font-medium text-[var(--ds-success-text)] break-words">{notice}</p>}
 
-      {!selected&&<div className="space-y-4 min-w-0">
+      {!selected&&<div className="space-y-5 min-w-0">
         {loading&&items.length===0&&requests.length===0?<AstralinkLoader label="Loading agreements" />:<>
-          {items.map(item=><button key={item.agreementId} type="button" disabled={loading||busy} onClick={()=>void openReview(item.agreementId)} className="w-full text-left rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-1.5 hover:bg-[var(--ds-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--ds-navy)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-base break-words text-[#0A2A66]">{item.bookTitle}</strong>
-              <span className="text-xs font-semibold text-[var(--ds-navy)]">{item.executed?'Agreement signed':'Review & sign'}</span>
-            </div>
-            <p className="text-sm text-[var(--ds-text-muted)] break-words">{item.planName} · Version {item.approvedRevision}</p>
-          </button>)}
-
-          {waitingRequests.map(row=><Section key={row.agreementId} title={row.bookTitle} description={row.planName} className="min-w-0">
-            <div className="space-y-2 text-sm">
-              <AgreementMilestones progress={row.progress} status={row.status}/>
-              <div className="flex items-center gap-2"><Clock size={18} className="shrink-0 text-[var(--ds-navy)]" aria-hidden="true"/><p className="font-semibold">{row.status==='completed'&&!row.progress?.executionVerified?'Execution verification required':REQUEST_STATUS_LABELS[row.status]}</p></div>
-              {row.status==='invitation_required'
-                ? <div className="pt-2"><Button size="sm" variant="primary" onClick={()=>setInviteOpen(true)}>Accept invitation</Button></div>
-                : <p className="text-[var(--ds-text-muted)]">{row.status==='closed'?'This request is closed.':row.status==='completed'?(row.progress?.executionVerified?'Agreement signed.':'Execution verification required.'):row.status==='ready'?'Your agreement is ready for review.':'Your agreement is under publisher review.'}</p>}
-            </div>
-          </Section>)}
+          {(items.length>0||waitingRequests.length>0)&&(
+            <BookShelfGrid
+              ariaLabel="Your publishing agreements"
+              onNewBook={onStartNewBook}
+              showNewBookTile={Boolean(onStartNewBook)}
+              items={[
+                ...items.map((item):BookShelfItem=>({
+                  id:'review-'+item.agreementId,
+                  title:item.bookTitle,
+                  authorName:item.planName,
+                  planLabel:`${item.planName} · v${item.approvedRevision}`,
+                  stepIndex:item.executed?3:1,
+                  stepLabels:['Submitted','Sign','Signed'],
+                  statusLabel:item.executed?'Signed':'Ready to sign',
+                  statusTone:item.executed?'done':'action',
+                  badgeLabel:item.executed?'Signed':'Sign',
+                  onOpen:()=>void openReview(item.agreementId),
+                })),
+                ...waitingRequests.map((row):BookShelfItem=>{
+                  const isClosed=row.status==='closed';
+                  const isComplete=row.status==='completed';
+                  const isInvite=row.status==='invitation_required';
+                  const isReady=row.status==='ready';
+                  const stepIndex:BookShelfItem['stepIndex']=isComplete&&row.progress?.executionVerified
+                    ?3
+                    :isReady||isInvite||isComplete
+                      ?1
+                      :0;
+                  return {
+                    id:'request-'+row.agreementId,
+                    title:row.bookTitle,
+                    authorName:row.planName,
+                    planLabel:row.planName,
+                    stepIndex,
+                    stepLabels:['Submitted','Sign','Signed'],
+                    statusLabel:isComplete&&!row.progress?.executionVerified
+                      ?'Verification needed'
+                      :REQUEST_STATUS_LABELS[row.status],
+                    statusTone:isClosed
+                      ?'muted'
+                      :isComplete&&row.progress?.executionVerified
+                        ?'done'
+                        :isInvite||isReady
+                          ?'action'
+                          :'progress',
+                    badgeLabel:isInvite?'Invite':isReady?'Sign':isClosed?'Closed':undefined,
+                    onOpen:()=>{
+                      if(isInvite){setInviteOpen(true);return;}
+                      if(isComplete||isReady){void openReview(row.agreementId);return;}
+                      setNotice(`${row.bookTitle}: ${REQUEST_STATUS_LABELS[row.status]}. Our team is preparing your agreement.`);
+                    },
+                  };
+                }),
+              ]}
+            />
+          )}
 
           {needsInvitation&&!invitationPending&&<Section title="Check your email for the invitation" className="min-w-0">
             <p className="text-sm text-[var(--ds-text-muted)]">Open the invitation link sent to your email, or enter your invitation code below.</p>

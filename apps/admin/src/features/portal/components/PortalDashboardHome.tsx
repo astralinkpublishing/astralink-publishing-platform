@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   BookOpen,
-  BookPlus,
   Check,
   CheckCircle2,
   Clock,
@@ -15,7 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { AstralIcon } from '@/components/icons';
-import { Button, SegmentedProgress } from '@/design-system';
+import { Button } from '@/design-system';
 import { cn } from '@/lib/utils';
 import { money } from '../../../domain/workspace';
 import { formatInrPaise } from '../../finance/financeModel';
@@ -31,7 +30,7 @@ import type {
   PortalNavId,
 } from '../authorAccountModel';
 import { getHomeActionIconName } from '../authorAccountModel';
-import PortalBookCover from './PortalBookCover';
+import BookShelfGrid, { type BookShelfItem } from './BookShelfGrid';
 
 export interface PortalDashboardHomeProps {
   greeting: string;
@@ -437,190 +436,64 @@ export default function PortalDashboardHome({
         </section>
       )}
 
-      {/* 4. My Books — Book-Centric Minimalist Presentation */}
+      {/* 4. My Books — Apple Books–Style Visual Bookshelf */}
       {eligibility.state === 'activated_author' && directory.length > 0 && (
         <section aria-label="Your books" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-baseline gap-2.5">
-              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#0F172A]">
+              <h2 className="font-serif text-[20px] font-semibold tracking-[-0.015em] text-[#0A2A66]">
                 My Books
               </h2>
               <span className="text-[12.5px] font-medium tabular-nums text-[#64748B]">
                 {directory.length} {directory.length === 1 ? 'book' : 'books'}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleStartNewBook}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[#0A2A66] transition-colors hover:bg-[#0A2A66]/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
-              >
-                <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
-                <span>New book</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('books')}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-[#475569] transition-colors hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
-              >
-                <span>View all</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            className={cn(
-              'grid grid-cols-1 gap-4',
-              directory.length > 1 && 'lg:grid-cols-2',
-            )}
-          >
-            {directory.slice(0, 4).map((card) => {
-              const viewListings = card.published && !card.pendingActionSection && card.liveStoreCount > 0;
-              const targetSection = card.pendingActionSection ?? (viewListings ? 'links' : 'progress');
-              const finance = authorFinanceRecords.find((r) => r.projectId === card.projectId);
-              const completionPct =
-                card.totalStages > 0 ? Math.round((card.completedStages / card.totalStages) * 100) : 0;
-              return (
-                <article
-                  key={card.projectId}
-                  className="group flex flex-col justify-between rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-[border-color,box-shadow] duration-200 hover:border-[#CBD5E1] hover:shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]"
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-4">
-                      <button
-                        type="button"
-                        onClick={() => onOpenBookWorkspace(card.projectId, targetSection)}
-                        aria-label={`Open ${card.title}`}
-                        className="shrink-0 rounded-[10px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2"
-                      >
-                        <PortalBookCover
-                          title={card.title}
-                          authorName={card.authorName}
-                          coverUrl={card.coverUrl}
-                          size="md"
-                          className="transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
-                      </button>
-
-                      <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium">
-                          {card.planName && <span className="text-[#64748B]">{card.planName} Plan</span>}
-                          {card.planName && <span className="text-[#CBD5E1]" aria-hidden="true">·</span>}
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                              card.published
-                                ? 'bg-[#ECFDF5] text-[#15803D]'
-                                : 'bg-[#EEF3FB] text-[#0A2A66]',
-                            )}
-                          >
-                            {card.published ? 'Published' : card.currentStageLabel}
-                          </span>
-                          {finance && (
-                            <span
-                              className={cn(
-                                'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
-                                finance.outstandingPaise > 0
-                                  ? 'bg-[#FFF4EC] text-[#AD5528]'
-                                  : 'bg-[#ECFDF5] text-[#15803D]',
-                              )}
-                            >
-                              {finance.outstandingPaise > 0
-                                ? `${formatInrPaise(finance.outstandingPaise)} due`
-                                : 'Settled'}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="text-[17.5px] font-semibold leading-snug tracking-[-0.02em] text-[#0F172A] sm:text-[18.5px]">
-                          <button
-                            type="button"
-                            onClick={() => onOpenBookWorkspace(card.projectId, targetSection)}
-                            className="max-w-full text-left [overflow-wrap:anywhere] transition-colors hover:text-[#0A2A66] focus-visible:outline-none focus-visible:underline cursor-pointer"
-                          >
-                            {card.title}
-                          </button>
-                        </h3>
-
-                        {card.pendingActionLabel ? (
-                          <div className="inline-flex items-center gap-1.5 pt-0.5 text-[12.5px] font-medium text-[#AD5528]">
-                            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span>{card.pendingActionLabel}</span>
-                          </div>
-                        ) : card.published ? (
-                          <p className="text-[12.5px] text-[#64748B]">
-                            {card.liveStoreCount > 0
-                              ? `${card.liveStoreCount} live store link${card.liveStoreCount === 1 ? '' : 's'}`
-                              : 'Publication complete'}
-                          </p>
-                        ) : (
-                          <p className="text-[12.5px] text-[#64748B]">
-                            In production with editorial team
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {card.totalStages > 0 && (
-                      <div className="space-y-1.5 border-t border-[#F1F5F9] pt-3.5">
-                        <div className="flex items-center justify-between text-[12px]">
-                          <span className="text-[#64748B]">Stage progress</span>
-                          <span className="font-semibold tabular-nums text-[#0F172A]">{completionPct}%</span>
-                        </div>
-                        <SegmentedProgress
-                          stages={card.stages}
-                          ariaLabel={`${card.title} publishing progress`}
-                          currentStageLabel={card.currentStageLabel}
-                          completionLabel="Published"
-                          showCheckmarks={false}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-end border-t border-[#F1F5F9] pt-2.5">
-                    <Button
-                      variant={card.pendingActionLabel ? 'secondary' : 'ghost'}
-                      size="sm"
-                      className={cn(
-                        'min-h-[38px] rounded-[10px] px-3.5 text-[13px]',
-                        !card.pendingActionLabel && 'text-[#0A2A66]',
-                      )}
-                      trailingIcon={<ArrowRight className="size-3.5" />}
-                      onClick={() => onOpenBookWorkspace(card.projectId, targetSection)}
-                    >
-                      {card.pendingActionCta ?? (viewListings ? 'View listings' : card.totalStages ? 'View progress' : 'Open book')}
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-white/80 p-4 transition-colors hover:border-[#0A2A66]/40 hover:bg-white sm:p-5">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span className="grid size-[38px] shrink-0 place-items-center rounded-[11px] bg-[#EEF3FB] text-[#0A2A66]">
-                <BookPlus className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
-                  Start your next book
-                </h3>
-                <p className="text-[13px] text-[#64748B]">
-                  Choose a publishing plan to begin a new book project.
-                </p>
-              </div>
-            </div>
             <button
               type="button"
-              onClick={handleStartNewBook}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
+              onClick={() => onNavigate('books')}
+              className="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-[#475569] transition-colors hover:text-[#0A2A66] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
             >
-              <span>Publish another book</span>
+              <span>View all</span>
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
+
+          <BookShelfGrid
+            ariaLabel="Your books"
+            onNewBook={handleStartNewBook}
+            items={directory.slice(0, 7).map((card): BookShelfItem => {
+              const viewListings = card.published && !card.pendingActionSection && card.liveStoreCount > 0;
+              const targetSection = card.pendingActionSection ?? (viewListings ? 'links' : 'progress');
+              const finance = authorFinanceRecords.find((r) => r.projectId === card.projectId);
+              return {
+                id: card.projectId,
+                title: card.title,
+                authorName: card.authorName,
+                planLabel: card.planName ? `${card.planName} Plan` : undefined,
+                coverUrl: card.coverUrl,
+                stepIndex: card.published ? 3 : 1,
+                stepLabels: ['Agreement', 'Production', 'Published'],
+                statusLabel: card.published
+                  ? 'Published'
+                  : card.pendingActionLabel || card.currentStageLabel || 'In production',
+                statusTone: card.published
+                  ? 'done'
+                  : card.pendingActionLabel
+                    ? 'action'
+                    : 'progress',
+                badgeLabel: card.published
+                  ? 'Live'
+                  : card.pendingActionLabel
+                    ? 'Review'
+                    : undefined,
+                dueLabel:
+                  finance && finance.outstandingPaise > 0
+                    ? `${formatInrPaise(finance.outstandingPaise)} due`
+                    : undefined,
+                onOpen: () => onOpenBookWorkspace(card.projectId, targetSection),
+              };
+            })}
+          />
         </section>
       )}
 

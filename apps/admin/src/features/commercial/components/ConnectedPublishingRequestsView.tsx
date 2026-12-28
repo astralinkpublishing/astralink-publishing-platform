@@ -1334,6 +1334,41 @@ export default function ConnectedPublishingRequestsView({
                   <span className="text-[12.5px] font-semibold text-[#0A2A66] tabular-nums">
                     {active.selectedPlanSnapshot.planName} · {formatPaise(active.agreedTotalPaise)}
                   </span>
+                  {(() => {
+                    const step: 0 | 1 | 3 = active.agreementExecuted
+                      ? 3
+                      : active.stage === 'approved' || active.stage === 'awaiting_signature'
+                        ? 1
+                        : 0;
+                    const labels = ['Submitted', 'Signing', 'Signed'] as const;
+                    const stepLabel = step === 3 ? 'Signed' : labels[step];
+                    return (
+                      <span
+                        aria-label={`Agreement step: ${stepLabel}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5F2] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#53647C]"
+                      >
+                        <span className="inline-flex items-center gap-1" aria-hidden="true">
+                          {labels.map((label, idx) => (
+                            <span
+                              key={label}
+                              title={label}
+                              className={
+                                'h-1.5 w-3.5 rounded-full ' +
+                                (step === 3 || idx < step
+                                  ? 'bg-[#0A2A66]'
+                                  : idx === step
+                                    ? 'bg-[#CE6C2F]'
+                                    : 'bg-[#E2E8F0]')
+                              }
+                            />
+                          ))}
+                        </span>
+                        <span className="text-[#0A2A66] font-semibold">
+                          {stepLabel}
+                        </span>
+                      </span>
+                    );
+                  })()}
                   {active.approvedRevision && (
                     <span className="rounded-full border border-[#DCE5F2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#53647C]">
                       Rev {active.approvedRevision}

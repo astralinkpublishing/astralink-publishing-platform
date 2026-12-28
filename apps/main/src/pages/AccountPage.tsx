@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../components/publish/PublishingTracker';
 import {ExistingRoyalties,useExistingRoyalties} from '../components/account/ExistingRoyalties';
 import { AgreementInbox, hostedIntake } from '../components/publish/CanonicalPublishingRequestFlow';
 import { agreementInbox, planStartHref, readPublishingPlan } from '../lib/unifiedAccountRoutes';
@@ -7,7 +8,6 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookPlus,
   ChevronDown,
   CheckCircle2,
   ChevronRight,
@@ -433,32 +433,6 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               recordsTarget={activeTab==='publishing'?recordsTarget:null}
             />
 
-            {activeTab === 'overview' && hasPublishing && (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-white/80 p-4 transition-colors hover:border-[#0A2A66]/40 hover:bg-white sm:p-5">
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <span className="grid size-[38px] shrink-0 place-items-center rounded-[11px] bg-[#EEF3FB] text-[#0A2A66]">
-                    <BookPlus size={18} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
-                      Start your next book
-                    </h3>
-                    <p className="text-[13px] text-[#64748B]">
-                      Choose a publishing plan to begin a new book project.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('plans')}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
-                >
-                  <span>Publish another book</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
             {!hasPublishing && agreementReadState === 'loading' && (
               <p role="status" className="text-sm text-[#53647C]">Checking your publishing requests…</p>
             )}
@@ -467,25 +441,8 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
             )}
             {!hasPublishing && agreementReadState !== 'loading' && (
               <div className="rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-7">
-                <h3 className="text-[20px] font-semibold tracking-[-0.02em] text-[#0F172A]">Find the right plan for your book</h3>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-[#53647C]">
-                  Compare prices and services. You can request changes to your agreement before signing.
-                </p>
-                <ol className="my-5 grid gap-4 border-y border-[#E5E9F0] py-5 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    ['Choose a plan', 'Check the full cost and what’s included.'],
-                    ['Review your agreement', 'Check the terms and request changes.'],
-                    ['Confirm payment', 'Payment follows approval and signing.'],
-                    ['Submit your manuscript', 'Upload your file once your book workspace opens.'],
-                  ].map(([title, detail], index) => (
-                    <li key={title} className="flex gap-3">
-                      <span className="text-sm font-semibold tabular-nums text-[#AD5528]" aria-hidden="true">0{index+1}</span>
-                      <div><strong className="text-sm text-[#0F172A]">{title}</strong>
-                        <p className="mt-1 text-sm leading-5 text-[#64748B]">{detail}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
+              <h3 className="text-xl font-semibold tracking-tight text-[#14213D]">Publish your first book</h3>
+              <PublishingTracker current="plan" />
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   <button
                     type="button"

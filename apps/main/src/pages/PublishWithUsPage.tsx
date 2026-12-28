@@ -266,14 +266,14 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
         : plans.find((row) => row.id === requestedPlan);
 
     return (
-      <div className="min-h-screen bg-[#F5F8FC] text-[#0A2A66] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
+      <div className="min-h-screen bg-[#F6F7FA] text-[#14213D] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
         <div className="mx-auto max-w-[820px]">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-[#53647C]">
-                Online Publishing Journey
+                Publishing plan
               </p>
-              <h1 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#0A2A66]">
+              <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#0A2A66]">
                 {plan
                   ? plan.priceNumeric === 0
                     ? `${plan.name} · ${plan.price}`
@@ -287,7 +287,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
                 onClick={handleOpenCallback}
                 className="min-h-11 font-medium text-[#53647C] transition-colors hover:text-[#0A2A66] cursor-pointer"
               >
-                Book a callback instead
+                Book a callback
               </button>
               <a
                 className="inline-flex min-h-11 items-center font-semibold text-[#0A2A66] underline underline-offset-4 hover:text-[#AD5528]"

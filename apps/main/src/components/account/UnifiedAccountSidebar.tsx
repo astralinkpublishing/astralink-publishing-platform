@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
+  ChevronDown,
   ChartNoAxesColumn,
   FileSignature,
   FileText,
@@ -48,12 +49,12 @@ const menu = {
 } as const;
 
 const groups: { label: string; ids: AccountMenuId[] }[] = [
-  { label: 'Publishing', ids: ['home', 'books', 'agreement', 'plans'] },
-  { label: 'Finance & Files', ids: ['payments', 'royalties', 'documents'] },
-  { label: 'Account', ids: ['profile', 'support'] },
+  { label: 'My Books', ids: ['home', 'books', 'agreement', 'plans'] },
+  { label: 'Payments & Documents', ids: ['payments', 'documents'] },
+  { label: 'Account', ids: ['royalties', 'profile', 'support'] },
 ];
 
-const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['home', 'books', 'agreement', 'profile'];
+const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile'];
 
 export default function UnifiedAccountSidebar({
   items,
@@ -180,10 +181,7 @@ export default function UnifiedAccountSidebar({
               .map((id) => byId.get(id))
               .filter((item): item is AccountMenuItem => Boolean(item));
             if (!visible.length) return null;
-            return (
-              <div className="ua-menu-group" key={group.label}>
-                <span className="ua-menu-label">{group.label}</span>
-                {visible.map((item) => {
+          const links = visible.map((item) => {
                   const { label, icon: Icon } = menu[item.id];
                   const isActive = active === item.id;
                   return (
@@ -203,9 +201,21 @@ export default function UnifiedAccountSidebar({
                       )}
                     </a>
                   );
-                })}
-              </div>
-            );
+                });
+          if (group.label === 'Account') return <div className="ua-menu-group" key={group.label}>{links}</div>;
+          const Icon = group.ids.includes('books') ? BookOpen : Wallet;
+          const pending = visible.reduce((sum, item) => sum + (item.badge ?? 0), 0);
+          return (
+            <details key={group.label} open={group.ids.includes(active)}>
+              <summary className="ua-menu-item cursor-pointer">
+                <Icon size={17} aria-hidden="true" />
+                <span>{group.label}</span>
+                {pending > 0 && <span className="ua-menu-count" aria-label={pending + ' pending'}>{pending}</span>}
+                <ChevronDown size={14} aria-hidden="true" />
+              </summary>
+              <div className="pl-3">{links}</div>
+            </details>
+          );
           })}
         </nav>
 

@@ -1,9 +1,11 @@
+import { SignedCopy } from '../publish/CanonicalPublishingRequestFlow';
+import { PublishingTracker } from '../publish/PublishingTracker';
 import { publishingToken } from '../../features/account/publishingToken';
 import { bookRoyaltySummary } from '../../features/account/accountDocumentsClient';
 import { nextInstallment } from '../../lib/nextInstallment';
 import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { BookOpen, Check, ChevronDown, CreditCard, FileCheck2, FileText, LayoutDashboard, Package, Wallet } from 'lucide-react';
+import { BookOpen, ChevronDown, Wallet } from 'lucide-react';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN,
@@ -88,11 +90,6 @@ function ProgressRing({
   );
 }
 
-const steps = [
-  { label: 'Plan', Icon: Package }, { label: 'Review', Icon: FileText },
-  { label: 'Sign', Icon: FileCheck2 }, { label: 'Pay', Icon: CreditCard },
-  { label: 'Portal', Icon: LayoutDashboard },
-];
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const normalize = (name: string) => name.trim().toLowerCase();
 const actionClass = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-astral-navy px-4 py-2 text-sm font-semibold text-white hover:bg-astral-matte-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-astral-navy';
@@ -831,7 +828,7 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                   ? `${totalPendingActions} action needed`
                   : activeWorkspaces > 0
                     ? 'On track with editorial team'
-                    : 'Follow steps below'}
+                    : 'In progress'}
               </p>
             </div>
             <ProgressRing
@@ -1040,32 +1037,16 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
             )}
 
             {!entry.workspaceActivated && (
-              <div className="relative my-5">
-                <span aria-hidden="true" className="pointer-events-none absolute inset-x-[10%] top-[15px] h-[1.5px] bg-[#E5E9F0]" />
-                <ol className="relative grid grid-cols-5 gap-1.5 text-center text-[11.5px] font-medium" aria-label="Publishing progress">
-                  {steps.map(({ label, Icon }, index) => (
-                    <li
-                      key={label}
-                      aria-current={index === entry.stage ? 'step' : undefined}
-                      className={index === entry.stage ? 'text-[#0A2A66] font-semibold' : index < entry.stage ? 'text-[#15803D]' : 'text-[#64748B]'}
-                    >
-                      <span
-                        className={
-                          'mx-auto mb-1.5 grid size-[30px] place-items-center rounded-full border bg-white ' +
-                          (index < entry.stage
-                            ? 'border-[#15803D]/30 bg-[#ECFDF5] text-[#15803D]'
-                            : index === entry.stage
-                              ? 'border-[#0A2A66] bg-[#0A2A66] text-white ring-4 ring-[#0A2A66]/12'
-                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]')
-                        }
-                      >
-                        {index < entry.stage ? <Check size={14} strokeWidth={2.2} aria-label="Complete" /> : <Icon size={14} strokeWidth={1.75} aria-hidden="true" />}
-                      </span>
-                      <span className="block truncate">{index === 4 && entry.isSettled ? 'Activation' : label}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+                <PublishingTracker
+                  current={entry.verifiedExecution ? 'payment' : entry.stage === 0 ? 'plan' : 'agreement'}
+                  plan={entry.planName}
+                  signed={entry.verifiedExecution}
+                  download={apiOrigin && entry.verifiedExecution && entry.agreementId &&
+                    <SignedCopy key={entry.agreementId} user={user} id={entry.agreementId} origin={apiOrigin} />}
+                  settled={entry.isSettled}
+                  detail={entry.isSettled ? 'Awaiting activation' : entry.signReady ? 'Ready to sign' :
+                    entry.verifiedExecution ? 'View balance' : entry.request ? undefined : 'Continue'}
+                />
             )}
 
             {entry.request && !entry.workspaceActivated && (

@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../../../../../main/src/components/publish/PublishingTracker';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -220,6 +221,7 @@ export default function PortalBookWorkspace({
   files,
   downloadingId,
   onBackToBooks,
+  onDashboard,
   onDownloadAgreementPdf,
   onConfirmAgreement,
   onSignAgreement,
@@ -251,6 +253,7 @@ export default function PortalBookWorkspace({
   files: ScopedAuthorPortalData['activeBookFiles'];
   downloadingId: string;
   onBackToBooks: () => void;
+  onDashboard?: () => void;
   onDownloadAgreementPdf: (agreement: DemoAgreement) => Promise<void>;
   onConfirmAgreement: (nextAgreements: AgreementState, updated: DemoAgreement) => void;
   onSignAgreement: (nextAgreements: AgreementState, updated: DemoAgreement) => void;
@@ -424,7 +427,8 @@ export default function PortalBookWorkspace({
   return (
     <div className="space-y-6" data-testid="portal-book-workspace">
       {/* Back to My Books */}
-      <div>
+      <div className="flex flex-wrap items-center gap-4">
+        {onDashboard && <button type="button" className="min-h-11 text-sm font-medium" onClick={onDashboard}>← Back to Dashboard</button>}
         <button
           type="button"
           onClick={onBackToBooks}
@@ -461,6 +465,7 @@ export default function PortalBookWorkspace({
           </div>
         </div>
       </section>
+      {activeSection === 'progress' && <PublishingTracker current="project" plan={project.plan.name} published={sixStage.published} detail={sixStage.published ? 'Published' : sixStage.currentStageLabel} />}
 
       {/* Contextual Section Navigation */}
       <div

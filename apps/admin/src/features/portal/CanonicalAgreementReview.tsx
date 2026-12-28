@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../../../../main/src/components/publish/PublishingTracker';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {ChevronDown,MessageSquare,Send,UserCheck,Clock,CheckCircle2,Download,ArrowLeft,FileSignature} from 'lucide-react';
@@ -82,7 +83,9 @@ function AuthorThreadList({entries}:{entries:AgreementCustomizationCommentV1[]})
   );
 }
 
-export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,onStartNewBook,standalone=false,initialAgreementId}:{
+export default function CanonicalAgreementReview({api,onDashboard,paymentHref,onSignOut,onOpenProfile,onStartNewBook,standalone=false,initialAgreementId}:{
+  onDashboard?:()=>void;
+  paymentHref?:(agreementId:string)=>string;
   initialAgreementId?:string;
   api:PublishingOperationsAdapter;onSignOut?:()=>void;onOpenProfile?:()=>void;onStartNewBook?:()=>void;standalone?:boolean;
 }) {
@@ -316,6 +319,7 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
   return (
     <div className="mx-auto w-full max-w-[900px] min-w-0 space-y-6">
       {!signOpen&&<div className="flex flex-wrap items-center justify-between gap-2">
+        {onDashboard && <Button variant="ghost" size="sm" disabled={busy} onClick={onDashboard}>← Back to Dashboard</Button>}
         {selected ? <Button className="min-h-11" size="sm" variant="ghost" disabled={busy} onClick={()=>{setSelected('');setReview(null);setNotice('');setError('');void loadList();}}>Back to agreements</Button> :
         <div className="min-w-0">
           {standalone&&<p className="text-xs font-medium text-[var(--ds-text-muted)]">Astralink Publishing</p>}
@@ -403,12 +407,17 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
         {review&&<div className="space-y-5 min-w-0">
           {!signOpen&&<div className="space-y-5 min-w-0 text-sm">
             {/* Editorial Agreement Header */}
+          <PublishingTracker current="agreement" plan={review.contract.selectedPlanSnapshot.planName}
+            signed={review.executed && review.progress?.executionVerified === true}
+            detail={review.executed ? undefined : pendingChanges ? 'Changes requested' : review.authorSignature ? 'Awaiting publisher' : undefined}
+            download={review.pdfAvailable && <button type="button" disabled={busy} className="min-h-11 text-xs font-semibold underline underline-offset-4" onClick={()=>void downloadPdf()}>Download PDF</button>}
+          />
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#CE6C2F]">
                   {review.contract.selectedPlanSnapshot.planName} · Version {review.approvedRevision}
                 </div>
-                <h1 className="font-serif text-[26px] leading-tight font-semibold break-words text-[#0A2A66] lg:text-[30px]">
+                <h1 className="text-[26px] leading-tight font-semibold break-words text-[#0A2A66] lg:text-[30px]">
                   {review.contract.bookTitle}
                 </h1>
                 <p className="text-[13.5px] text-[#53647C] break-words">
@@ -434,7 +443,8 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
               </p>
               {review.authorSignature && <p className="text-[13px] text-[#145B3A]/90">{review.authorSignature.typedName} · {formatDateTime(review.authorSignature.signedAt)}</p>}
               <div className="flex flex-wrap gap-2 pt-1">
-                {review.pdfAvailable ? (
+              {paymentHref && review.progress?.executionVerified === true && <a className="inline-flex min-h-11 items-center rounded-xl bg-[#14213D] px-4 text-sm font-semibold text-white" href={paymentHref(review.agreementId)}>Continue to payment →</a>}
+              {review.pdfAvailable ? (!review.progress?.executionVerified &&
                   <Button variant="primary" size="sm" leadingIcon={<Download size={15}/>} disabled={busy} onClick={()=>void downloadPdf()}>
                     Download Executed PDF
                   </Button>

@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../../../../../main/src/components/publish/PublishingTracker';
 import { PlanPackageIcon } from '../../../../../main/src/components/plans/PlanPackageIcon';
 import { AstralinkLoader } from '../../../../../main/src/components/common/AstralinkLoader';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -166,6 +167,14 @@ export default function PublishingPlansFlow({
       planId:selectedPlanId??'',name:authorName,phone:authorPhone,title:bookTitle,language,genre,pages,requirements,usesPenName,penName:usesPenName?penName:'',planComment,agreementComment
     }));
   },[draftKey,rememberDraft,selectedPlanId,authorName,authorPhone,bookTitle,language,genre,pages,requirements,usesPenName,penName,planComment,agreementComment]);
+  const [reviewing, setReviewing] = useState(false);
+  const formTop = useRef<HTMLDivElement>(null);
+  function showReview(next: boolean) {
+    setReviewing(next);
+    setConfirmCancel(false);
+    setSubmitError('');
+    requestAnimationFrame(() => formTop.current?.focus());
+  }
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [openSections, setOpenSections] = useState({
     plan: false,
@@ -342,14 +351,17 @@ export default function PublishingPlansFlow({
   }
 
   const hasUnsentEdits = Boolean(
+    authorName !== defaultAuthorName || authorPhone !== defaultAuthorPhone || language !== 'English' ||
+    usesPenName !== Boolean(defaultAuthorPenName.trim()) ||
     bookTitle.trim() !== defaultBookTitle.trim() ||
       planComment.trim().length > 0 ||
-      agreementComment.trim().length > 0 || genre.trim().length > 0 || pages.trim().length > 0 || requirements.trim().length > 0 || penName.trim().length > 0 || billingAddress.trim().length > 0,
+      agreementComment.trim().length > 0 || genre.trim().length > 0 || pages.trim().length > 0 || requirements.trim().length > 0 || penName !== defaultAuthorPenName || billingAddress !== defaultAuthorAddress,
   );
 
   function handleSafeCancel() {
     if (!onCancel) return;
-    if (hasUnsentEdits && !confirmCancel) {
+    if (submitting) return;
+    if (!submitted && hasUnsentEdits && !confirmCancel) {
       setConfirmCancel(true);
       return;
     }
@@ -378,6 +390,7 @@ export default function PublishingPlansFlow({
     if(pageCount!==null&&(!Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000)){setSubmitError('Enter a valid estimated page count.');return;}
     if(usesPenName&&!penName.trim()){setSubmitError('Enter your pen name.');return;}
     if(isLiveApi&&(!/^\+?[0-9 ()-]{10,24}$/.test(authorPhone.trim())||authorPhone.replace(/\D/g,'').length<10||authorPhone.replace(/\D/g,'').length>15)){setSubmitError('Enter a valid mobile number.');return;}
+    if (!reviewing) { showReview(true); return; }
     inFlight.current=true;
     setSubmitting(true);
     try {
@@ -436,28 +449,9 @@ export default function PublishingPlansFlow({
   if (selectedPlan) {
     return (
       <div className="mx-auto max-w-[880px] space-y-6" data-testid="portal-four-section-request">
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedPlanId(null);
-              setSubmitError('');
-              setConfirmCancel(false);
-            }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>Change plan</span>
-          </button>
-
-          <div className="space-y-1">
-            <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
-              Review your publishing agreement
-            </h1>
-            <p className="max-w-2xl text-[14px] leading-relaxed text-[#53647C]">
-              Confirm your book details, preview your formatted sample agreement PDF below, and send it to our team to prepare for signing. No payment is collected at this step.
-            </p>
-          </div>
+        <div ref={formTop} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+          <PublishingTracker current="agreement" plan={selectedPlan.planName}
+            detail={submitted ? 'Under review' : reviewing ? 'Review draft' : 'Book details'} />
         </div>
 
         {submitError && <InlineFeedback tone="danger" message={submitError} />}
@@ -465,8 +459,8 @@ export default function PublishingPlansFlow({
         {selectedPlan.planId === 'internal_test_v1' && <p role="status" className="rounded-lg border border-[#C8D8F0] bg-[#F5F8FC] px-3.5 py-2.5 text-sm text-[#0A2A66]">Internal Test Plan (₹0, non-production only). Admin review, both signatures, and zero-due test settlement are required.</p>}
 
         {/* Compact Selected Plan Bar */}
-        <section className="overflow-hidden rounded-2xl border border-[#DCE5F2] bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-[#F5F8FC]/70 border-b border-[#E6EDF6]">
+        <details className="overflow-hidden rounded-2xl border border-[#DCE5F2] bg-white">
+          <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-4 px-5 py-4 bg-[#F5F8FC]/70 border-b border-[#E6EDF6]">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white border border-[#DCE5F2] shadow-xs">
                 <PlanPackageIcon
@@ -479,7 +473,7 @@ export default function PublishingPlansFlow({
                   Plan Selected
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <h2 className="font-serif text-[20px] font-semibold text-[#0A2A66]">
+                  <h2 className="text-[20px] font-semibold text-[#0A2A66]">
                     {selectedPlan.planName}
                   </h2>
                   <span className="text-[16px] font-semibold tabular-nums text-[#0A2A66]">
@@ -488,18 +482,8 @@ export default function PublishingPlansFlow({
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedPlanId(null);
-                setSubmitError('');
-                setConfirmCancel(false);
-              }}
-              className="text-[13px] font-medium text-[#0A2A66] underline-offset-4 hover:underline"
-            >
-              Switch plan
-            </button>
-          </div>
+            <span className="inline-flex items-center gap-1 text-sm">Plan details <ChevronDown size={16}/></span>
+          </summary>
           <div className="px-5 py-3.5 space-y-3">
             <dl className="grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
               <div>
@@ -567,10 +551,13 @@ export default function PublishingPlansFlow({
               </div>
             )}
           </div>
-        </section>
+        </details>
+        <button type="button" disabled={submitting || submitted} className="min-h-11 text-sm font-semibold text-[#14213D]"
+          onClick={()=>{showReview(false);setSelectedPlanId(null);}}>Change plan</button>
 
         <form onSubmit={(e) => void handleSubmitAgreementRequest(e)} className="space-y-5">
           {/* Book & Author Identification */}
+          {!reviewing ? <>
           <section className="rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
             <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-[#0A2A66]">
               Book &amp; author details
@@ -586,7 +573,6 @@ export default function PublishingPlansFlow({
                   setConfirmCancel(false);
                 }}
                 placeholder="Enter your book title"
-                hint="A working title is fine — you can finalize it later with our editorial team."
                 className="text-base sm:text-[13px]"
               />
               <div className="space-y-1.5">
@@ -686,7 +672,7 @@ export default function PublishingPlansFlow({
             </div>
           </section>
 
-          {/* Live Branded Sample Agreement PDF Preview (Annexure A + B auto-merged) */}
+          </> : <>
           <AgreementPdfPreview
             pdfInput={samplePdfInput}
             title="Sample Publishing Agreement"
@@ -709,7 +695,7 @@ export default function PublishingPlansFlow({
               <div className="flex min-w-0 items-center gap-2.5">
                 <MessageSquare className="size-4 shrink-0 text-[#0A2A66]" aria-hidden="true" />
                 <span className="text-[14px] font-medium text-[#0A2A66]">
-                  Want any customization in plan or agreement? (optional)
+                  Custom requests (optional)
                 </span>
                 {(planComment.trim() || agreementComment.trim()) && (
                   <span className="rounded-full bg-[#EEF3FB] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
@@ -762,20 +748,22 @@ export default function PublishingPlansFlow({
               </div>
             )}
           </section>
-
+          </>}
           <div className="space-y-3 rounded-2xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[13.5px] text-[#53647C]">
+              {reviewing && !submitted && <button type="button" disabled={submitting} className="min-h-11 text-sm font-semibold" onClick={()=>showReview(false)}>← Edit book details</button>}
+              <p hidden={!reviewing} className="text-[13.5px] text-[#53647C]">
                 Our team reviews your details and shares the final agreement for electronic signing.
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 {onCancel && !confirmCancel && (
                   <Button
                     variant="secondary"
+                  type="button" disabled={submitting}
                     className="min-h-[46px] px-5 text-[14px]"
                     onClick={handleSafeCancel}
                   >
-                    Cancel
+                  Back to Dashboard
                   </Button>
                 )}
                 <Button
@@ -786,7 +774,7 @@ export default function PublishingPlansFlow({
                   leadingIcon={<Send className="size-4" />}
                   className="min-h-[46px] px-6 text-[14px]"
                 >
-                  Continue &amp; Request Agreement
+                {submitted ? 'Request sent' : reviewing ? 'Send for review' : 'Continue to agreement →'}
                 </Button>
               </div>
             </div>
@@ -829,16 +817,17 @@ export default function PublishingPlansFlow({
   /* Step 1: Plan Selection Directory */
   return (
     <div className="space-y-6" data-testid="portal-publishing-plans">
+      <PublishingTracker current="plan" detail="Choose a plan" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           {onCancel && (
             <button
               type="button"
-              onClick={onCancel}
+              onClick={()=>{if(!hasUnsentEdits || window.confirm("Discard unsaved changes?")) onCancel();}}
               className="mb-1 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>Back</span>
+              <span>Back to Dashboard</span>
             </button>
           )}
           <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">

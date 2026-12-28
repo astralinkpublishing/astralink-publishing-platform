@@ -1,3 +1,4 @@
+import { canonicalDraftKey, canonicalTabStorage, readCanonicalSessionDraft } from '../features/agreements/canonicalSessionDraft';
 import {ExistingRoyalties,useExistingRoyalties} from '../components/account/ExistingRoyalties';
 import { AgreementInbox, hostedIntake } from '../components/publish/CanonicalPublishingRequestFlow';
 import { agreementInbox, planStartHref, readPublishingPlan } from '../lib/unifiedAccountRoutes';
@@ -6,8 +7,6 @@ import { AstralinkBusyIcon, AstralinkLoader } from '../components/common/Astrali
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowRight,
-  BookPlus,
   ChevronDown,
   CheckCircle2,
   ChevronRight,
@@ -27,7 +26,6 @@ import { type DocumentFilter } from '../features/account/accountDocumentsClient'
 import type { CanonicalRequestStatus } from '../features/agreements/canonicalRequestClient';
 import { readBookRecordsTarget } from '../lib/bookWorkspaceSections';
 import UnifiedAccountSidebar, { type AccountMenuItem, type AccountMenuId } from '../components/account/UnifiedAccountSidebar';
-import { Sun, Sunrise, Sunset, Moon } from 'lucide-react';
 import { AuthCard, AuthSplitShell } from '../components/auth/AuthModal';
 import {
   extractMobileDigitsFromAuthEmail,
@@ -129,11 +127,11 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
       setVerification('failed');
     }
   }
-  const [greetingHour, setGreetingHour] = useState(() => new Date().getHours());
-  useEffect(() => { const timer = window.setInterval(() => setGreetingHour(new Date().getHours()), 60000); return () => window.clearInterval(timer); }, []);
+  const [openCard, setOpenCard] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AccountTab>(() => readAccountTab(typeof window === 'undefined' ? '' : window.location.search));
   const [recordsTarget,setRecordsTarget] = useState(()=>readBookRecordsTarget(typeof window==='undefined'?'':window.location.search));
   const selectAccountTab = (tab: AccountTab) => {
+    setOpenCard(null);
     setActiveTab(tab);
     window.scrollTo({top:0,behavior:'instant'});
     setRecordsTarget(null);
@@ -274,6 +272,13 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
         .map(part => part[0]?.toUpperCase() || '')
         .join('')
     : '';
+  const draftPlans = hostedIntake && user.emailVerified && activeTab === 'overview'
+    ? plans.filter(plan => {
+        const key = canonicalDraftKey(user.uid, hostedIntake!.apiUrl, plan.id);
+        const draft = readCanonicalSessionDraft(canonicalTabStorage(), key);
+        return draft?.planId === plan.id && planStartHref(plan.id) !== '/plans';
+      })
+    : [];
   const accountItems: AccountMenuItem[] = [
     { id: 'home', href: '/account', onSelect: () => selectAccountTab('overview') },
     { id: 'plans', href: '/plans', onSelect: () => navigate('plans') },
@@ -301,13 +306,6 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
     documents: 'Documents',
     profile: 'My Profile',
   };
-  const GreetingIcon = greetingHour < 5 || greetingHour >= 21 ? Moon : greetingHour < 12 ? Sunrise : greetingHour < 17 ? Sun : Sunset;
-  const greeting = greetingHour >= 5 && greetingHour < 12 ? 'Good morning' : greetingHour >= 12 && greetingHour < 17 ? 'Good afternoon' : 'Good evening';
-  const todayLabel = new Intl.DateTimeFormat('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(new Date());
   return (
     <section className="ua-shell">
       <div className="ua-layout">
@@ -324,14 +322,14 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                 {activeTabTitle[activeTab]}
               </span>
               <div className="flex items-center gap-2.5">
-                <button
+                {activeTab !== 'overview' && <button
                   type="button"
                   onClick={() => navigate('plans')}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
                 >
                   <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>New book</span>
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={() => selectAccountTab('profile')}
@@ -348,28 +346,6 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
           </header>
           <div className="ua-content">
           <div className="ua-overview">
-            {activeTab === 'overview' && (
-              <header className="ua-greeting-row">
-                <div className="ua-greeting">
-                  <span className="ua-greeting-eyebrow">
-                    <GreetingIcon size={13} strokeWidth={1.85} aria-hidden="true" />
-                    <span>{todayLabel}</span>
-                  </span>
-                  <h1>{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-                </div>
-                {hasPublishing && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('plans')}
-                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 text-[13px] font-medium text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
-                  >
-                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
-                    <span>Publish another book</span>
-                  </button>
-                )}
-              </header>
-            )}
-
         {activeTab==='overview' && legacy.rows && <ExistingRoyalties rows={legacy.rows} onPlans={()=>navigate('plans')} refresh={legacy.refresh}/>}
         {activeTab==='overview' && legacy.failed && <button className={textAction} onClick={legacy.refresh}>Could not check royalty access. Retry</button>}
         <div hidden={(activeTab !== 'overview' && activeTab !== 'publishing') || Boolean(activeTab==='overview' && legacy.rows && !hasPublishing && !authorStatus.isActivatedAuthor && !selectedPlanId)} className="space-y-6">
@@ -390,8 +366,8 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               </aside>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <h2 id="account-publishing-heading" className="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A]">
-                {activeTab==='publishing' ? 'Publishing records' : authorStatus.isActivatedAuthor ? 'Your books' : hasPublishing ? 'Your publishing requests' : 'Your publishing journey'}
+              <h2 id="account-publishing-heading" className="text-[23px] font-semibold tracking-tight text-[#14213D]">
+                {activeTab==='publishing' ? 'Publishing records' : 'Your books'}
               </h2>
               {activeTab === 'overview' && hasPublishing && (
                 <button
@@ -419,6 +395,16 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               </aside>
             )}
             <PublishingJourney
+              shelf={activeTab === 'overview' ? {
+                selected: openCard,
+                select: setOpenCard,
+                loading: agreementReadState === 'loading',
+                newBook: () => navigate('plans'),
+                drafts: draftPlans.map(plan => ({
+                  key: 'draft:' + plan.id, title: plan.name, status: 'Resume draft',
+                  open: () => window.location.assign(planStartHref(plan.id)),
+                })),
+              } : undefined}
               user={user}
               selectedPlanId={selectedPlanId}
               plans={plans}
@@ -433,70 +419,11 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               recordsTarget={activeTab==='publishing'?recordsTarget:null}
             />
 
-            {activeTab === 'overview' && hasPublishing && (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-white/80 p-4 transition-colors hover:border-[#0A2A66]/40 hover:bg-white sm:p-5">
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <span className="grid size-[38px] shrink-0 place-items-center rounded-[11px] bg-[#EEF3FB] text-[#0A2A66]">
-                    <BookPlus size={18} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
-                      Start your next book
-                    </h3>
-                    <p className="text-[13px] text-[#64748B]">
-                      Choose a publishing plan to begin a new book project.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('plans')}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
-                >
-                  <span>Publish another book</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
             {!hasPublishing && agreementReadState === 'loading' && (
               <p role="status" className="text-sm text-[#53647C]">Checking your publishing requests…</p>
             )}
             {!hasPublishing && agreementReadState === 'unavailable' && (
               <button type="button" className={textAction} onClick={() => setAgreementRetry(n => n + 1)}>Check publishing status again</button>
-            )}
-            {!hasPublishing && agreementReadState !== 'loading' && (
-              <div className="rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-7">
-                <h3 className="text-[20px] font-semibold tracking-[-0.02em] text-[#0F172A]">Find the right plan for your book</h3>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-[#53647C]">
-                  Compare prices and services. You can request changes to your agreement before signing.
-                </p>
-                <ol className="my-5 grid gap-4 border-y border-[#E5E9F0] py-5 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    ['Choose a plan', 'Check the full cost and what’s included.'],
-                    ['Review your agreement', 'Check the terms and request changes.'],
-                    ['Confirm payment', 'Payment follows approval and signing.'],
-                    ['Submit your manuscript', 'Upload your file once your book workspace opens.'],
-                  ].map(([title, detail], index) => (
-                    <li key={title} className="flex gap-3">
-                      <span className="text-sm font-semibold tabular-nums text-[#AD5528]" aria-hidden="true">0{index+1}</span>
-                      <div><strong className="text-sm text-[#0F172A]">{title}</strong>
-                        <p className="mt-1 text-sm leading-5 text-[#64748B]">{detail}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate('plans')}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A2A66] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
-                  >
-                    <span>Choose a plan</span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
             )}
             {activeTab === 'overview' && !authorStatus.isActivatedAuthor && accountPublishingApiOrigin && (
               <AuthorInvitation key={user.uid} user={user} origin={accountPublishingApiOrigin}

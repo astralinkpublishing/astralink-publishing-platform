@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../../../../main/src/components/publish/PublishingTracker';
 import { AstralinkLoader } from '../../../../main/src/components/common/AstralinkLoader';
 import AuthorPaymentBalance from '../commercial/components/AuthorPaymentBalance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1423,12 +1424,8 @@ export default function AuthorPortal({
                   agreementPending.current = null;
                   void refreshConnectedAgreements();
                 }}
-                onSubmitPreviewRequest={handlePreviewPlanSubmit}
-                onCancel={
-                  eligibility.state === 'activated_author'
-                    ? () => navigatePortal('books')
-                    : undefined
-                }
+                  onSubmitPreviewRequest={handlePreviewPlanSubmit}
+                  onCancel={() => navigatePortal('home')}
               />
             )}
 
@@ -1454,6 +1451,10 @@ export default function AuthorPortal({
 
                 {connected && publishingApi?.configured ? (
                   <CanonicalAgreementReview
+                      onDashboard={() => navigatePortal('home')}
+                      paymentHref={unifiedShell && isNavAllowed('payments',eligibility)
+                        ? id => publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'payments',undefined,id)
+                        : undefined}
                     initialAgreementId={requestedAgreement}
                     api={publishingApi}
                     onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
@@ -1550,6 +1551,7 @@ export default function AuthorPortal({
                   files={scoped.activeBookFiles}
                   downloadingId={downloadingId}
                   onBackToBooks={handleBackToBooks}
+                    onDashboard={() => navigatePortal('home')}
                   onDownloadAgreementPdf={handlePdfDownload}
                   onConfirmAgreement={onConfirmAgreement}
                   onSignAgreement={onSignAgreement}
@@ -1790,8 +1792,9 @@ export default function AuthorPortal({
             {/* ============================================================== */}
             {nav === 'payments' && (
               <div className="space-y-6" data-testid="portal-payments-view">
+                  <button type="button" className="min-h-11 text-sm font-medium text-[#14213D]" onClick={()=>navigatePortal('home')}>← Back to Dashboard</button>
                 {isNavAllowed('documents',eligibility) && (unifiedShell ?
-                  <a className="inline-flex min-h-11 items-center font-medium text-[var(--ds-navy)]" href="/account?accountTab=documents&records=finance">Invoices &amp; receipts →</a> :
+                  <a className="inline-flex min-h-11 items-center font-medium text-[var(--ds-navy)]" href="/account?accountTab=documents&records=finance">GST invoices &amp; receipts →</a> :
                   <button type="button" className="min-h-11 font-medium" onClick={()=>navigatePortal('documents')}>My documents →</button>)}
                 <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
                   Payments
@@ -1809,11 +1812,32 @@ export default function AuthorPortal({
                     }} options={connectedPaymentOptions}/>}
                     {selectedPaymentReview&&publishingApi?.configured&&<section key={selectedPaymentReview.agreementId} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
                       <h2 className="text-[18px] font-semibold">{selectedPaymentReview.bookTitle}</h2>
-                      <AgreementPaymentSummaryPanel load={()=>publishingApi.getAgreementPaymentSummary(selectedPaymentReview.agreementId)} sandboxApi={publishingApi} compact/>
+                      <AgreementPaymentSummaryPanel
+                        load={()=>publishingApi.getAgreementPaymentSummary(selectedPaymentReview.agreementId)}
+                        sandboxApi={publishingApi} compact
+                        renderProgress={summary => {
+                          if (summary.agreementId !== selectedPaymentReview.agreementId) return null;
+                          const book = scoped.books.find(item => item.id === summary.projectId && !item.manualPublication);
+                          const settled = summary.status === 'settled' && summary.outstandingPaise === 0;
+                          const partial = summary.status === 'outstanding' && (summary.paidPaise ?? 0) > 0;
+                          return <>
+                            <PublishingTracker current="payment" plan={selectedPaymentReview.planName}
+                              signed={selectedPaymentReview.executed}
+                              settled={settled}
+                              detail={partial ? 'Partially paid' : settled && summary.paymentMode === 'zero_due_test' ? 'Test settled' : undefined}
+                              download={unifiedShell && <a className="min-h-11 inline-flex items-center text-xs font-semibold underline"
+                                href={publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'agreements',undefined,summary.agreementId)}>View agreement</a>} />
+                            {book && isNavAllowed('books', eligibility) &&
+                              <Button variant="secondary" onClick={()=>handleOpenBookWorkspace(book.id)}>Open book project →</Button>}
+                          </>;
+                        }}
+                      />
                     </section>}
                     {selectedConnectedPaymentBook&&commercialApi?.configured&&<section key={selectedConnectedPaymentBook.id} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
                       <h2 className="text-[18px] font-semibold">{selectedConnectedPaymentBook.title}</h2>
+                      <PublishingTracker current="payment" />
                       <ConnectedPayments key={selectedConnectedPaymentBook.id} api={commercialApi} projectId={selectedConnectedPaymentBook.id} publishingApi={publishingApi} author/>
+                      {isNavAllowed('books', eligibility) && <button type="button" className="min-h-11 text-sm font-semibold" onClick={()=>handleOpenBookWorkspace(selectedConnectedPaymentBook.id)}>Open book project →</button>}
                     </section>}
                     {!connectedPaymentOptions.length&&<p role="status" className="text-sm text-[var(--ds-text-muted)]">{publishingApi?.configured||commercialApi?.configured?'No eligible signed agreement or project payment record is available.':'Payment service unavailable.'}</p>}
                   </div>

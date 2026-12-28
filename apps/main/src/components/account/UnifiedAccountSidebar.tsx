@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
   ChartNoAxesColumn,
   FileSignature,
   FileText,
@@ -47,13 +49,9 @@ const menu = {
   support: { label: 'Support', shortLabel: 'Support', icon: Headphones },
 } as const;
 
-const groups: { label: string; ids: AccountMenuId[] }[] = [
-  { label: 'Publishing', ids: ['home', 'books', 'agreement', 'plans'] },
-  { label: 'Finance & Files', ids: ['payments', 'royalties', 'documents'] },
-  { label: 'Account', ids: ['profile', 'support'] },
-];
+const desktopIds: AccountMenuId[] = ['home', 'payments', 'documents', 'royalties', 'profile', 'support'];
 
-const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['home', 'books', 'agreement', 'profile'];
+const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile'];
 
 export default function UnifiedAccountSidebar({
   items,
@@ -70,6 +68,7 @@ export default function UnifiedAccountSidebar({
   onNewBook?: () => void;
   mobileTrailing?: ReactNode;
 }) {
+  const [pinned, setPinned] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const sheetId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -145,7 +144,7 @@ export default function UnifiedAccountSidebar({
   return (
     <>
       {/* Desktop Full-Height Sidebar + Compact Mobile Top Bar */}
-      <aside className="ua-sidebar" aria-label="Author Studio navigation">
+      <aside className="ua-sidebar" data-pinned={pinned} aria-label="Author Studio navigation">
         <div className="ua-sidebar-brand">
           <div className="ua-mobile-brand-group">
             <a href="/" className="ua-brand-link" aria-label="Astralink Publishing website">
@@ -175,42 +174,33 @@ export default function UnifiedAccountSidebar({
         </div>
 
         <nav className="ua-menu" aria-label="Author Studio sections">
-          {groups.map((group) => {
-            const visible = group.ids
-              .map((id) => byId.get(id))
-              .filter((item): item is AccountMenuItem => Boolean(item));
-            if (!visible.length) return null;
-            return (
-              <div className="ua-menu-group" key={group.label}>
-                <span className="ua-menu-label">{group.label}</span>
-                {visible.map((item) => {
-                  const { label, icon: Icon } = menu[item.id];
-                  const isActive = active === item.id;
-                  return (
-                    <a
-                      key={item.id}
-                      href={item.href}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={'ua-menu-item' + (isActive ? ' ua-menu-active' : '')}
-                      onClick={(event) => handleNavigate(event, item)}
-                    >
-                      <Icon size={16.5} strokeWidth={isActive ? 2 : 1.7} aria-hidden="true" />
-                      <span>{label}</span>
-                      {!!item.badge && (
-                        <span className="ua-menu-count" aria-label={`${item.badge} pending`}>
-                          {item.badge}
-                        </span>
-                      )}
-                    </a>
-                  );
-                })}
-              </div>
-            );
-          })}
+          <div className="ua-menu-group">
+            {desktopIds.map(id => {
+              const item = byId.get(id);
+              if (!item) return null;
+              const { label, icon: Icon } = menu[id];
+              const selected = active === id || (id === 'home' && !desktopIds.includes(active));
+              return (
+                <a key={id} href={item.href} aria-label={label}
+                  aria-current={selected ? 'page' : undefined}
+                  className={'ua-menu-item' + (selected ? ' ua-menu-active' : '')}
+                  onClick={event => handleNavigate(event, item)}>
+                  <Icon size={19} strokeWidth={selected ? 2 : 1.7} aria-hidden="true" />
+                  <span>{label}</span>
+                  {!!item.badge && <span className="ua-menu-count">{item.badge}</span>}
+                </a>
+              );
+            })}
+          </div>
         </nav>
 
         <div className="ua-sidebar-footer">
-          <a href="/" className="ua-back-site">
+          <button type="button" className="ua-back-site" aria-pressed={pinned}
+            aria-label={pinned ? 'Unpin sidebar' : 'Pin sidebar'} onClick={()=>setPinned(!pinned)}>
+            {pinned ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+            <span>{pinned ? 'Unpin sidebar' : 'Pin sidebar'}</span>
+          </button>
+          <a href="/" className="ua-back-site" aria-label="Back to Website">
             <ArrowLeft size={15} aria-hidden="true" />
             <span>Back to Website</span>
           </a>
@@ -326,7 +316,12 @@ export default function UnifiedAccountSidebar({
               })}
             </div>
             <div className="ua-sheet-footer">
-              <a href="/" className="ua-back-site">
+              <button type="button" className="ua-back-site" aria-pressed={pinned}
+            aria-label={pinned ? 'Unpin sidebar' : 'Pin sidebar'} onClick={()=>setPinned(!pinned)}>
+            {pinned ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+            <span>{pinned ? 'Unpin sidebar' : 'Pin sidebar'}</span>
+          </button>
+          <a href="/" className="ua-back-site" aria-label="Back to Website">
                 <ArrowLeft size={15} aria-hidden="true" />
                 <span>Back to Astralink Website</span>
               </a>

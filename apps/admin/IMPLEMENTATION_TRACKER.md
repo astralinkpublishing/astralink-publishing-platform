@@ -460,3 +460,15 @@ Partial checkout at e4ef8eb: 81 Main, 90 Admin tests passed, one skipped. Nine l
 The connected list uses its parent route. The standalone browser fixture supplies that same folder prop. Check that Completed excludes active drafts and the folder controls are unique. Retain a searchable publisher name with the SVG letterhead.
 
 Local verification on reconstructed sources with installed dependencies: Admin/Author tsc, Vite Admin and mounted Author builds passed. 121 Admin and 81 Main tests passed without skips. 10 Chromium fixture tests passed at desktop/mobile, plus strict Unicode PDF extraction with local fonts. Mixed-script signed PDF round-trip, digest mismatch rejection, and both marks covered. Firestore emulator exercised admin create/update, version steps, field limits, denied reads/writes and delete. Approved agreement_settings validation published to the configured database and verified after reload. GitHub verify returned no steps on the initial head. No actual author signature, payment or email initiated.
+
+## Guided author portal · PR #1 · 28 December 2026
+
+The four-stage tracker now uses the agreement payment summary for settlement and partial payment display. The project shortcut requires the returned project ID to match a book in the current author's workspace. Production review sections stay mounted during navigation. The main account can reopen an opted-in tab draft for the current user, API origin and plan within the existing two-hour limit.
+
+Local checks on Node 24 with network disabled for builds and focused tests
+
+- Main, Admin, Author and mounted Author builds passed. Main typecheck passed. Admin and Author builds include type checking.
+- 99 Main tests in 21 focused suites and 109 Admin tests passed, including draft isolation, project scoping, agreement, royalty, invoice and production coverage.
+- Synthetic Chromium checks at 375 and 1366 px passed for My Books, project progress, Interior, Cover, ISBN and dashboard return. No horizontal page overflow on the checked progress and ISBN screens.
+- Full suite incomplete. Broad execution stopped on attempted Firestore access. Separate checks found three assertions outside this change expecting the retired bookstore header, bookstore CTA and an older hosting command without the mounted Admin build.
+- No deployment or live data changes. Real authentication return, privileged staging integration, signatures, invoice delivery, payments and Firebase preview remain unverified.

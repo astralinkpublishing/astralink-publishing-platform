@@ -1,0 +1,46 @@
+.db-shelf {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,196px),1fr));
+  gap:32px 24px;
+  padding:12px 0 32px;
+  align-items:start;
+}
+.db-tile {
+  display:flex; flex-direction:column; width:100%; min-width:0;
+  align-items:stretch; text-align:left; color:#14213d;
+  background:none; padding:0; border:0; border-radius:16px; cursor:pointer;
+}
+.db-art {
+  display:grid; place-items:center; position:relative; border-radius:18px; aspect-ratio:4/5;
+  background:linear-gradient(155deg,#fff,#eff1f6); box-shadow:inset 0 0 0 1px #14213d0b;
+}
+.db-volume {
+  position:absolute; height:78%; aspect-ratio:2/3;
+  display:grid; place-items:center; background:#223957; color:#fff8e7;
+  border-radius:3px 8px 8px 3px; overflow:hidden;
+  box-shadow:0 14px 18px -9px #12223955,0 2px 5px #14213d25;
+}
+.db-volume span { padding:12%; text-align:center; overflow-wrap:anywhere; font:500 clamp(15px,1.6vw,23px)/1.15 Georgia,serif; }
+.db-volume img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.db-volume::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#0003,transparent 3%,#fff2 5%,#0002 6%,transparent 9%); }
+.db-tint-1 { background:#894c40 }
+.db-tint-2 { background:#345e57 }
+.db-tint-3 { background:#584765 }
+.db-title { margin-top:14px; font-size:16px; line-height:1.35; font-weight:650; letter-spacing:-.02em; overflow-wrap:anywhere }
+.db-status { font-size:13px; color:#58647b; margin-top:4px; overflow-wrap:anywhere }
+.db-tile progress { width:100%; height:4px; margin-top:10px; border:0; overflow:hidden; border-radius:8px; background:#e1e6ee; accent-color:#21497c }
+.db-tile progress::-webkit-progress-bar { background:#e1e6ee }
+.db-tile progress::-webkit-progress-value { background:#21497c }
+.db-add .db-art { border:1.5px dashed #a6b5ca; background:#ffffff80; color:#516586; box-shadow:none }
+.db-plus { position:absolute; top:52%; left:54%; border-radius:50%; background:#14213d; color:white; padding:4px }
+.db-add .db-title { text-align:center }
+.db-tile:focus-visible { outline:3px solid #305799; outline-offset:5px }
+.db-tile:hover .db-art { background:#e9edf5 }
+@media (prefers-reduced-motion:no-preference) {
+  .db-art { transition:transform 160ms ease,background 160ms ease }
+  .db-tile:hover .db-art { transform:translateY(-3px) }
+}
+@media(max-width:520px) {
+  .db-shelf { grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 14px }
+  .db-title { font-size:15px }
+}

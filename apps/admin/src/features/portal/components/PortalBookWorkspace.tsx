@@ -1,3 +1,4 @@
+import { PublishingTracker } from '../../../../../main/src/components/publish/PublishingTracker';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -220,6 +221,7 @@ export default function PortalBookWorkspace({
   files,
   downloadingId,
   onBackToBooks,
+  onDashboard,
   onDownloadAgreementPdf,
   onConfirmAgreement,
   onSignAgreement,
@@ -251,6 +253,7 @@ export default function PortalBookWorkspace({
   files: ScopedAuthorPortalData['activeBookFiles'];
   downloadingId: string;
   onBackToBooks: () => void;
+  onDashboard?: () => void;
   onDownloadAgreementPdf: (agreement: DemoAgreement) => Promise<void>;
   onConfirmAgreement: (nextAgreements: AgreementState, updated: DemoAgreement) => void;
   onSignAgreement: (nextAgreements: AgreementState, updated: DemoAgreement) => void;
@@ -424,7 +427,8 @@ export default function PortalBookWorkspace({
   return (
     <div className="space-y-6" data-testid="portal-book-workspace">
       {/* Back to My Books */}
-      <div>
+      <div className="flex flex-wrap items-center gap-4">
+        {onDashboard && <button type="button" className="min-h-11 text-sm font-medium" onClick={onDashboard}>← Back to Dashboard</button>}
         <button
           type="button"
           onClick={onBackToBooks}
@@ -461,6 +465,7 @@ export default function PortalBookWorkspace({
           </div>
         </div>
       </section>
+      {activeSection === 'progress' && <PublishingTracker current="project" plan={project.plan.name} published={sixStage.published} detail={sixStage.published ? 'Published' : progress.summary || sixStage.currentStageLabel} />}
 
       {/* Contextual Section Navigation */}
       <div
@@ -507,15 +512,28 @@ export default function PortalBookWorkspace({
         })}
       </div>
 
+      {activeSection !== 'progress' && (
+        <Button variant="ghost" onClick={() => onSectionChange('progress')}>← Back to progress</Button>
+      )}
       {showDetailedRecords && <div className="flex justify-end"><a href={bookRecordsHref(project.id,activeSection)} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-[var(--ds-navy)] hover:underline">Detailed {activeSection==='progress'?'project':activeSection==='agreement'?'agreement and document':activeSection==='links'?'listing':activeSection==='files'?'file':'proof'} records <ExternalLink size={14} aria-hidden="true"/></a></div>}
 
       {/* SECTION 1: PUBLISHING PROGRESS */}
       {activeSection === 'progress' && (
         <div className="space-y-5" data-testid="book-section-progress">
+          {!progress.review && !sixStage.published && (() => {
+            const next = progress.rows.find(row => !row.done);
+            const stage = next?.id === 'manuscript_review' ? 'manuscript'
+              : next?.id === 'cover_design' ? 'cover'
+              : next && ['interior_layout', 'author_proof', 'proofreading', 'editing'].includes(next.id) ? 'draft' : null;
+            if (stage && next) return <Button variant="secondary" onClick={()=>handleStageClick(stage)}>View {next.title.toLowerCase()} →</Button>;
+            if (progress.rows.length || sixStage.stageSummaries.some(item=>item.status==='attention')) return null;
+            const active = sixStage.stageSummaries.find(item=>item.status==='active' || item.status==='waiting');
+            return active ? <Button variant="secondary" onClick={()=>handleStageClick(active.id)}>{active.status === 'waiting' ? 'View' : 'Continue'} · {active.label} →</Button> : null;
+          })()}
           {progress.rows.length ? <section className="space-y-3">
             <h2 className="text-lg font-semibold text-[var(--ds-navy)]">Publishing progress</h2>
             <p className="text-sm">{progress.completed} of {progress.rows.length} milestones complete</p>
-            {progress.review && <Button variant="primary" onClick={() => onSectionChange('proofs')}>Review final proof</Button>}
+            {progress.review && <Button variant="primary" onClick={() => handleStageClick('final-approval')}>Review final proof</Button>}
             <ol className="divide-y divide-[var(--astral-ice)]">
               {progress.rows.map(row => <li key={row.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
                 <span>{row.title}</span><span className={row.review ? 'font-medium text-[var(--ds-copper-shadow)]' : 'text-[var(--astral-slate)]'}>{row.label}</span>

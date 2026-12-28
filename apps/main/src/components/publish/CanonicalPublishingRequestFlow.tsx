@@ -1,3 +1,4 @@
+import { PublishingTracker } from './PublishingTracker';
 import {readVerifiedAgreementArchive} from '../../features/account/accountDocumentsClient';
 import {downloadSignedAgreementPdf} from '../../features/account/authorProjectWorkspaceClient';
 import {AuthorInvitation} from '../account/AuthorInvitation';
@@ -33,15 +34,6 @@ export const hostedIntake = import.meta.env.VITE_PUBLISHING_API_URL === 'same-or
  typeof window !== 'undefined' && window.location.protocol === 'https:'
  ? {apiUrl:window.location.origin,authorPortalUrl:agreementInbox} : null;
 
-function Progress({step}:{step:number}){
- return <ol aria-label="Publishing progress" className="mb-5 grid grid-cols-5 gap-1 sm:gap-3">
-  {['Sign in','Book details','Agreement','Review','Payment'].map((name,i)=>
-   <li key={name} aria-current={i===step?'step':undefined}
-     className={'border-t-2 pt-2 text-center text-[11px] font-medium leading-tight sm:text-sm '+(i===step?'border-[#CE6C2F] text-[#AD5528]':i<step?'border-[#0A2A66] text-[#0A2A66]':'border-[#D4DCE7] text-[#53647C]')}>
-    {name}
-   </li>)}
- </ol>;
-}
 
 export function AgreementInbox({user}:{user:User}){
  return <section className="space-y-4">
@@ -59,7 +51,7 @@ export function AgreementInbox({user}:{user:User}){
  </section>;
 }
 
-function SignedCopy({user,id,origin}:{user:User;id:string;origin:string}){
+export function SignedCopy({user,id,origin}:{user:User;id:string;origin:string}){
  const [busy,setBusy]=useState(false);
  const [failed,setFailed]=useState(false);
  async function download(){
@@ -128,7 +120,8 @@ function RequestStatuses({user,target}:{user:User;target:CanonicalRequestTarget}
    extraContent:hasExtra?<>
     {row.returnedNote&&<ReturnedRequestNoticeAndResubmit user={user} target={target} request={row} onResubmitted={()=>setRefresh(v=>v+1)}/>}
     {target===hostedIntake&&isVerified&&<>
-     <SignedCopy key={'pdf:'+user.uid+':'+row.agreementId} user={user} id={row.agreementId} origin={target.apiUrl}/>
+     <a className={secondary} href={publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'payments',undefined,row.agreementId)}>View payment details →</a>
+        <SignedCopy key={'pdf:'+user.uid+':'+row.agreementId} user={user} id={row.agreementId} origin={target.apiUrl}/>
      <AuthorReceipts key={user.uid+':'+row.agreementId} user={user} id={row.agreementId}/>
     </>}
    </>:undefined,
@@ -154,7 +147,7 @@ export function CanonicalPublishingRequestFlow({target,initialPlanId}:{target:Ca
  const {user,userProfile,authReady,openAuthModal}=useAuth();
  if(!authReady)return <AstralinkLoader label="Checking your account" />;
  if(target===hostedIntake && !user) return <>
-  <Progress step={0}/>
+    <PublishingTracker current="plan" detail="Sign in" />
   <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-4">
    <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Sign in to continue</h2>
    <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -229,6 +222,17 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
 
  const selected=plans.find(p=>p.planId===planId);
  const [promoText,setPromoText]=useState('');
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (receipt || target !== hostedIntake) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!submitting.current && (!dirty.current || (rememberDraft && !draftStorageFailed && !billingAddress && !promoText))) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [receipt, target, rememberDraft, draftStorageFailed, billingAddress, promoText]);
  const [applied,setApplied]=useState<(PromoQuote & {uid:string})|null>(null);
  const code=promoText.trim().toUpperCase();
  const quote=selected&&applied&&applied.uid===user.uid&&applied.code===code&&applied.planId===planId&&
@@ -285,27 +289,35 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
   finally{submitting.current=false;setBusy(false);}
  }
 
- if(receipt)return <div className="space-y-4">
-  {target===hostedIntake&&<Progress step={3}/>}
-  <section className="rounded-2xl bg-white border border-[#E2E6EC] p-6 space-y-3"><h2 className="font-serif text-2xl font-bold text-[#0A2A66]">Request sent for review</h2><p className="text-sm text-[#1D1D1F]">Our editorial team will review your request and prepare your publishing agreement.</p><p className="text-sm text-[#53647C] break-words">{receipt.bookTitle} · {receipt.planName}</p><div className="flex flex-wrap gap-2.5 pt-1"><a className={primary} href={target.authorPortalUrl}>Track agreement</a><a className={secondary} href="/account">View in My Account</a></div><p className="text-xs text-[#53647C]">Sign in with the same verified email. No payment has been collected.</p></section>
+  const dashboard = target === hostedIntake && (
+    <a href="/account" className={ghostButton} onClick={event=>{
+      if (busy) event.preventDefault();
+    }}>← Back to Dashboard</a>
+  );
+  if(receipt)return <div className="space-y-4">
+    {target===hostedIntake&&<PublishingTracker current="agreement" plan={receipt.planName} detail="Under review" />}
+  <section className="rounded-2xl bg-white border border-[#E2E6EC] p-6 space-y-3"><h2 className="text-2xl font-bold text-[#0A2A66]">Request sent for review</h2><p className="text-sm text-[#53647C] break-words">{receipt.bookTitle} · {receipt.planName}</p><div className="flex flex-wrap gap-2.5 pt-1"><a className={primary} href={target.authorPortalUrl}>Track agreement</a><a className={secondary} href="/account">Back to Dashboard</a></div><p className="text-xs text-[#53647C]">No payment has been collected.</p></section>
   <RequestStatuses user={user} target={target}/>
  </div>;
 
- return <>{target===hostedIntake&&<Progress step={!verified?0:agreementStage?2:1}/>}
+  return <>{target===hostedIntake&&<PublishingTracker
+    current={verified && selected ? 'agreement' : 'plan'}
+    plan={selected?.planName}
+    detail={!verified ? 'Verify email' : !selected ? 'Choose a plan' : agreementStage ? 'Review draft' : 'Book details'}
+  />}
  <section className="rounded-2xl bg-white border border-[#E2E6EC] p-5 sm:p-8 max-w-3xl mx-auto space-y-5">
   <div className="flex flex-wrap items-start justify-between gap-2">
    <div className="space-y-1">
-    <h2 className="font-serif text-2xl font-bold text-[#0A2A66]">{agreementStage?'Review your draft agreement':'Book details'}</h2>
+    <h2 className="text-2xl font-bold text-[#0A2A66]">{agreementStage?'Review your draft agreement':!verified?'Verify your email':'Book details'}</h2>
     <p className="text-xs text-[#53647C] break-all">{target!==hostedIntake&&'Test environment — use test data only · '}{user.email}</p>
    </div>
    {verified&&<button type="button" className={ghostButton} disabled={busy||loading} onClick={()=>{setAgreementPlan(null);setReload(x=>x+1);}}>Refresh plans</button>}
   </div>
-  {!verified?<div className="space-y-3"><p className="text-sm text-[#1D1D1F]">Verify this email address to continue.</p><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>void verify(true)}>Send verification email</button><button className={secondary} disabled={busy} onClick={()=>void verify(false)}>I have verified my email</button></div></div>:<form onSubmit={submit} className="space-y-5"><fieldset disabled={busy||loading} className="space-y-5 min-w-0">
+  {!verified?<div className="space-y-3"><p className="text-sm text-[#1D1D1F]">Verify your email to continue.</p><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>void verify(true)}>Send verification email</button><button className={secondary} disabled={busy} onClick={()=>void verify(false)}>I have verified my email</button></div></div>:<form onChangeCapture={()=>{dirty.current=true;}} onSubmit={submit} className="space-y-5"><fieldset disabled={busy||loading} className="space-y-5 min-w-0">
    {!agreementStage?<><section className="space-y-2" aria-label="Publishing plan">
-   {selected&&!changePlan?<div className="flex items-center gap-3 rounded-xl border border-[#E2E6EC] p-3.5"><PlanPackageIcon planId={selected.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={36}/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong className="text-[#0A2A66]">{selected.planName}</strong>{selected.isInternalTestPlan&&<span className="text-xs font-medium text-[#AD5528]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</div><p className="text-sm tabular-nums text-[#53647C]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(selected.basePricePaise/100)}</p></div>{target!==hostedIntake&&<button type="button" className="min-h-11 px-2 text-sm font-semibold text-[#0A2A66] underline underline-offset-4 cursor-pointer" onClick={()=>setChangePlan(true)}>Change</button>}</div>:<fieldset className="space-y-2"><legend className="mb-2 text-sm font-semibold text-[#0A2A66]">Choose your plan</legend>{plans.map(p=><label key={p.planId} className={'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-colors '+(planId===p.planId?'border-[#0A2A66] bg-[#F5F6F8]':'border-[#E2E6EC] hover:border-[#0A2A66]/40')}><input type="radio" name="canonical-plan" value={p.planId} checked={planId===p.planId} onChange={()=>setPlanId(p.planId)} className="size-4 accent-[#0A2A66]"/><PlanPackageIcon planId={p.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={30}/><span className="min-w-0 flex-1 font-medium text-[#1D1D1F]">{p.planName}{p.isInternalTestPlan&&<span className="ml-2 text-xs font-medium text-[#AD5528]">{p.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</span><span className="text-sm font-semibold tabular-nums text-[#0A2A66]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p.basePricePaise/100)}</span></label>)}{selected&&<button type="button" className={secondary} onClick={()=>setChangePlan(false)}>Done</button>}</fieldset>}
+   {selected&&!changePlan?<div className="flex items-center gap-3 rounded-xl border border-[#E2E6EC] p-3.5"><PlanPackageIcon planId={selected.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={36}/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong className="text-[#0A2A66]">{selected.planName}</strong>{selected.isInternalTestPlan&&<span className="text-xs font-medium text-[#AD5528]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</div><p className="text-sm tabular-nums text-[#53647C]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(selected.basePricePaise/100)}</p></div>{target!==hostedIntake&&<button type="button" className="min-h-11 px-2 text-sm font-semibold text-[#0A2A66] underline underline-offset-4 cursor-pointer" onClick={()=>setChangePlan(true)}>Change plan</button>}</div>:<fieldset className="space-y-2"><legend className="mb-2 text-sm font-semibold text-[#0A2A66]">Choose your plan</legend>{plans.map(p=><label key={p.planId} className={'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-colors '+(planId===p.planId?'border-[#0A2A66] bg-[#F5F6F8]':'border-[#E2E6EC] hover:border-[#0A2A66]/40')}><input type="radio" name="canonical-plan" value={p.planId} checked={planId===p.planId} onChange={()=>setPlanId(p.planId)} className="size-4 accent-[#0A2A66]"/><PlanPackageIcon planId={p.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={30}/><span className="min-w-0 flex-1 font-medium text-[#1D1D1F]">{p.planName}{p.isInternalTestPlan&&<span className="ml-2 text-xs font-medium text-[#AD5528]">{p.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</span><span className="text-sm font-semibold tabular-nums text-[#0A2A66]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p.basePricePaise/100)}</span></label>)}{selected&&<button type="button" className={secondary} onClick={()=>setChangePlan(false)}>Done</button>}</fieldset>}
    </section>
    {!selected&&<p className="text-xs text-[#53647C]">{planId&&!loading?'The requested plan is unavailable. Choose a current package to continue.':'Select an available plan.'}</p>}
-   {selected&&<p className="text-xs text-[#6B7280]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'₹0 Testing Plan':selected.isInternalTestPlan?'Internal Test Plan (₹0)':''}</p>}
    <div className="space-y-3.5 border-t border-[#E5E7EB] pt-4">
     <h3 className="text-base font-semibold text-[#111827]">Author details</h3>
     <div className="space-y-1">
@@ -379,7 +391,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
     {savings}
     {code&&<button className={ghostButton} type="button" disabled={busy} onClick={()=>{setPromoText('');setApplied(null);setError('');}}>Remove code</button>}
    </div>}
-   <button className={primary} type="submit" disabled={!selected||busy||loading}>Continue to agreement</button>
+   <button className={primary} type="submit" disabled={!selected||busy||loading}>Continue to agreement →</button>
    </>:<>
    {savings}
    <p className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-2.5 text-sm text-[#4B5563]">Draft for review · No payment now</p>
@@ -387,8 +399,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    <details open className="group rounded-xl border border-[#E2E6EC] bg-white">
     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
      <div>
-      <h3 className="text-sm font-semibold text-[#0A2A66]">1. Your publishing plan</h3>
-      <p className="text-xs text-[#53647C]">Services, price, and included benefits</p>
+            <h3 className="text-sm font-semibold text-[#0A2A66]">1. Your publishing plan</h3>
      </div>
      <ChevronDown className="size-4 shrink-0 text-[#53647C] transition-transform group-open:rotate-180" aria-hidden="true"/>
     </summary>
@@ -451,7 +462,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    </>}
   </fieldset></form>}
   {loading&&<AstralinkLoader label="Loading plans" />}{notice&&<p role="status" className="text-sm text-[#166534]">{notice}</p>}{error&&<p role="alert" className="text-sm text-[#B42318]">{error}</p>}
-  <div className="flex flex-wrap gap-3 text-sm"><a className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 text-[#0A2A66]" href={target.authorPortalUrl}>My agreements</a></div>
+  <div className="flex flex-wrap gap-3 text-sm">{dashboard}<a className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 text-[#0A2A66]" href={target.authorPortalUrl}>My agreements</a></div>
   {verified&&target!==hostedIntake&&<RequestStatuses user={user} target={target}/>}
  </section></>;
 }

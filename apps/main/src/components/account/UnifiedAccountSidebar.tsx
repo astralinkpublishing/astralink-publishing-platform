@@ -202,7 +202,7 @@ export default function UnifiedAccountSidebar({
                     </a>
                   );
                 });
-          if (group.label === 'Account') return <div className="ua-menu-group" key={group.label}>{links}</div>;
+          if (group.label === 'Account' || !visible.some(item => item.id === 'books' || item.id === 'payments')) return <div className="ua-menu-group" key={group.label}>{links}</div>;
           const Icon = group.ids.includes('books') ? BookOpen : Wallet;
           const pending = visible.reduce((sum, item) => sum + (item.badge ?? 0), 0);
           return (

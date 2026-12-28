@@ -1,3 +1,4 @@
+import { canonicalDraftKey, canonicalTabStorage, readCanonicalSessionDraft } from '../features/agreements/canonicalSessionDraft';
 import { PublishingTracker } from '../components/publish/PublishingTracker';
 import {ExistingRoyalties,useExistingRoyalties} from '../components/account/ExistingRoyalties';
 import { AgreementInbox, hostedIntake } from '../components/publish/CanonicalPublishingRequestFlow';
@@ -274,6 +275,13 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
         .map(part => part[0]?.toUpperCase() || '')
         .join('')
     : '';
+  const draftPlans = hostedIntake && user.emailVerified && activeTab === 'overview'
+    ? plans.filter(plan => {
+        const key = canonicalDraftKey(user.uid, hostedIntake!.apiUrl, plan.id);
+        const draft = readCanonicalSessionDraft(canonicalTabStorage(), key);
+        return draft?.planId === plan.id && planStartHref(plan.id) !== '/plans';
+      })
+    : [];
   const accountItems: AccountMenuItem[] = [
     { id: 'home', href: '/account', onSelect: () => selectAccountTab('overview') },
     { id: 'plans', href: '/plans', onSelect: () => navigate('plans') },
@@ -357,7 +365,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                   </span>
                   <h1>{greeting}{firstName ? `, ${firstName}` : ''}</h1>
                 </div>
-                {hasPublishing && (
+                {(hasPublishing || draftPlans.length > 0) && (
                   <button
                     type="button"
                     onClick={() => navigate('plans')}
@@ -418,6 +426,13 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                     </button>}
               </aside>
             )}
+            {draftPlans.map(plan => (
+              <a key={plan.id} href={planStartHref(plan.id)}
+                className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E9F0] bg-white p-4 text-sm text-[#14213D] hover:bg-[#F8FAFC]">
+                <span>{plan.name} · Book details</span>
+                <strong>Resume draft →</strong>
+              </a>
+            ))}
             <PublishingJourney
               user={user}
               selectedPlanId={selectedPlanId}
@@ -439,7 +454,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
             {!hasPublishing && agreementReadState === 'unavailable' && (
               <button type="button" className={textAction} onClick={() => setAgreementRetry(n => n + 1)}>Check publishing status again</button>
             )}
-            {!hasPublishing && agreementReadState !== 'loading' && (
+            {!hasPublishing && !draftPlans.length && agreementReadState !== 'loading' && (
               <div className="rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-7">
               <h3 className="text-xl font-semibold tracking-tight text-[#14213D]">Publish your first book</h3>
               <PublishingTracker current="plan" />

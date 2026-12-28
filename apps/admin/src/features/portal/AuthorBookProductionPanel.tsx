@@ -191,14 +191,19 @@ export default function AuthorBookProductionPanel({
     setCoverFeedback(state.cover.authorFeedback || '');
   }, [state.projectId, state.revision]);
 
+  // Keep forms mounted so reviewing another section preserves unfinished feedback.
+  const [section, setSection] = useState<AuthorProductionFocus>(focusSection);
+  const sectionNav = useRef<HTMLElement>(null);
+  useEffect(() => { setSection(focusSection); }, [focusSection]);
+
   // Smooth scroll when notification jumps to a specific section
   useEffect(() => {
-    if (!focusSection) return;
+    if (!focusSection || section !== focusSection) return;
     const el = document.getElementById(`author-section-${focusSection}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
-  }, [focusSection]);
+  }, [focusSection, section]);
 
   // Fetch approved blob previews for cover samples in connected mode
   useEffect(() => {
@@ -644,8 +649,31 @@ export default function AuthorBookProductionPanel({
     }
   }
 
+  const sections = [
+    { id: 'draft', label: 'Interior' },
+    { id: 'cover', label: 'Cover' },
+    { id: 'isbn', label: 'ISBN' },
+    { id: 'publishing', label: 'Listings' },
+  ] as const;
+  const available = sections.filter(item => item.id !== 'publishing' || publicStoreLinks.length > 0);
+  const current = Math.max(0, available.findIndex(item => item.id === section));
+  const show = (id: AuthorProductionFocus) => isAdminPreview || available[current]?.id === id;
+  function visit(index: number) {
+    const item = available[index];
+    if (!item || busyKey) return;
+    setSection(item.id);
+    requestAnimationFrame(() => sectionNav.current?.querySelector<HTMLButtonElement>('[aria-current="step"]')?.focus());
+  }
   return (
     <div className="space-y-5">
+      {!isAdminPreview && <nav ref={sectionNav} aria-label="Production sections" className="flex flex-wrap gap-2">
+        {available.map((item,index) => (
+          <Button key={item.id} type="button" disabled={Boolean(busyKey)}
+            variant={current === index ? 'primary' : 'secondary'} className="min-h-11"
+            aria-current={current === index ? 'step' : undefined}
+            onClick={() => visit(index)}>{item.label}</Button>
+        ))}
+      </nav>}
       {readOnlyAdminPreview && (
         <div
           role="status"
@@ -674,7 +702,7 @@ export default function AuthorBookProductionPanel({
       )}
 
       {/* 1. BOOK DRAFT — PART-WISE REVIEW */}
-      <div id="author-section-draft">
+      <div hidden={!show('draft')} id="author-section-draft">
         <Section
           title="Book draft review"
 
@@ -842,7 +870,7 @@ export default function AuthorBookProductionPanel({
       </div>
 
       {/* 2. BOOK COVER — PREFERENCES & THREE COVER OPTIONS */}
-      <div id="author-section-cover" className="space-y-4">
+      <div hidden={!show('cover')} id="author-section-cover" className="space-y-4">
         <Section
           title="Book cover options"
 
@@ -1191,10 +1219,10 @@ export default function AuthorBookProductionPanel({
       </div>
 
       {/* 3. ISBN & OFFICIAL ALLOTMENT LETTER */}
-      <div id="author-section-isbn">
+      <div hidden={!show('isbn')} id="author-section-isbn">
         <Section
           title="ISBN & official allotment letter"
-          description="Track your government ISBN application. As soon as your ISBN is received, your official allotment letter will be available to download here."
+
         >
           {editionIsbns.length === 0 ? (
             <p className="text-[13px] text-[var(--ds-text-muted)]">
@@ -1287,10 +1315,10 @@ export default function AuthorBookProductionPanel({
 
       {/* 4. ONLINE AVAILABILITY (PUBLIC STORE LINKS ONLY) */}
       {publicStoreLinks.length > 0 && (
-        <div id="author-section-publishing">
+        <div hidden={!show('publishing')} id="author-section-publishing">
           <Section
             title="Where readers can buy your book"
-            description="Your book is available on these online bookstores."
+
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {publicStoreLinks.map(({ def, record }) => (
@@ -1312,6 +1340,13 @@ export default function AuthorBookProductionPanel({
           </Section>
         </div>
       )}
+
+      {!isAdminPreview && <div className="flex flex-wrap justify-between gap-2">
+        {current > 0 && <Button type="button" variant="ghost" disabled={Boolean(busyKey)}
+          onClick={() => visit(current - 1)}>← {available[current - 1]?.label}</Button>}
+        {current + 1 < available.length && <Button type="button" variant="secondary" className="ml-auto min-h-11"
+          disabled={Boolean(busyKey)} onClick={() => visit(current + 1)}>Next · {available[current + 1]?.label} →</Button>}
+      </div>}
 
       {/* Built-in File / Image Viewer Dialog */}
       <Dialog

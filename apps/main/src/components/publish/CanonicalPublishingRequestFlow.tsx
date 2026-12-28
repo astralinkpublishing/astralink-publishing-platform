@@ -180,17 +180,6 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
  const [linkedAuthor,setLinkedAuthor]=useState<LinkedAuthorIdentity|null>(null);
  const attempt=useRef<{body:string;key:string}|null>(null),submitting=useRef(false);
  const profilePrefilledRef=useRef({name:false,phone:false,billing:false});
-  const dirty = useRef(false);
-  useEffect(() => {
-    if (receipt || target !== hostedIntake) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!dirty.current && !submitting.current) return;
-      event.preventDefault();
-      event.returnValue = true;
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [receipt, target]);
  const [changePlan,setChangePlan]=useState(false);
  const [agreementPlan,setAgreementPlan]=useState<{id:string;version:string}|null>(null);
  const [usesPenName,setUsesPenName]=useState(restored?.usesPenName??false),[penName,setPenName]=useState(restored?.penName??'');
@@ -233,6 +222,17 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
 
  const selected=plans.find(p=>p.planId===planId);
  const [promoText,setPromoText]=useState('');
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (receipt || target !== hostedIntake) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!submitting.current && (!dirty.current || (rememberDraft && !draftStorageFailed && !billingAddress && !promoText))) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [receipt, target, rememberDraft, draftStorageFailed, billingAddress, promoText]);
  const [applied,setApplied]=useState<(PromoQuote & {uid:string})|null>(null);
  const code=promoText.trim().toUpperCase();
  const quote=selected&&applied&&applied.uid===user.uid&&applied.code===code&&applied.planId===planId&&

@@ -10,7 +10,7 @@ import SandboxAgreementCheckout from './SandboxAgreementCheckout';
 import AgreementFinancialRecords from './AgreementFinancialRecords';
 const money=(p:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);
 const messages:Record<AgreementPaymentSummary['status'],string>={awaiting_project:'The publishing team is linking your book project.',awaiting_schedule:'The payment schedule is being prepared.',reconciliation_required:'Payment records are under review. Contact Astralink before paying.',settled:'Payment schedule settled.',outstanding:'Payment outstanding.'};
-export default function AgreementPaymentSummaryPanel({load,prepare,verifyCapture,sandboxApi,compact=false}:{load:()=>Promise<AgreementPaymentSummary>;verifyCapture?:(revision:string,paymentId:string,key:string)=>Promise<AgreementPaymentSummary>;prepare?:(revision:string,key:string)=>Promise<AgreementPaymentSummary>;sandboxApi?:PublishingOperationsAdapter;compact?:boolean}){
+export default function AgreementPaymentSummaryPanel({load,prepare,verifyCapture,sandboxApi,compact=false,renderProgress}:{renderProgress?:(summary:AgreementPaymentSummary)=>import('react').ReactNode;load:()=>Promise<AgreementPaymentSummary>;verifyCapture?:(revision:string,paymentId:string,key:string)=>Promise<AgreementPaymentSummary>;prepare?:(revision:string,key:string)=>Promise<AgreementPaymentSummary>;sandboxApi?:PublishingOperationsAdapter;compact?:boolean}){
  const [data,setData]=useState<AgreementPaymentSummary|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
  const key=useRef<string|null>(null),inFlight=useRef(false),loadRef=useRef(load);
  loadRef.current=load;
@@ -64,6 +64,7 @@ export default function AgreementPaymentSummaryPanel({load,prepare,verifyCapture
  return <section className={compact ? "min-w-0 space-y-4" : "space-y-4 rounded-xl border border-[var(--ds-border)] p-4 sm:p-5 min-w-0"} aria-label="Agreement payments">
   {(!compact || error) && <div className="flex flex-wrap items-center justify-between gap-2">{!compact && <h4 className="text-lg font-semibold text-[var(--ds-navy)]">Payment</h4>}<button type="button" className="secondary-button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Refresh payments</button></div>}
   {busy&&!data&&<AstralinkLoader label="Loading payment details" />}{error&&<p className="text-sm" role="alert">{error}</p>}
+  {data && !error && !busy && renderProgress?.(data)}
   {data?.razorpayTestBalance&&<aside aria-label="Razorpay test invoice" className="rounded-lg border border-[var(--ds-border)] p-3 text-sm">
     <strong>Razorpay test invoice · {data.razorpayTestBalance.status==='paid'?'Paid':data.razorpayTestBalance.status==='partially_paid'?'Partially paid':'Issued'}</strong>
     <p>Simulated payment {money(data.razorpayTestBalance.paidPaise)} · Test balance {money(data.razorpayTestBalance.outstandingPaise)}</p>

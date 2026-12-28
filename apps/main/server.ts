@@ -18,7 +18,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, initializeFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import {createReviewCatalogueFeed,reviewCatalogueHttpHandler} from './server/catalogue/reviewFeed.mjs';
 import {createIsolatedCatalogueAdminRouter} from './server/catalogue/reviewAdminRouter.mjs';
@@ -52,7 +52,17 @@ async function startServer() {
     : production;
   assertIsolatedMain(process.env,target);
   const firebase = getApps()[0] ?? initializeApp({ projectId: target.projectId });
-  const db = getFirestore(firebase, target.firestoreDatabaseId || '(default)');
+  const databaseId = target.firestoreDatabaseId || '(default)';
+  let db: ReturnType<typeof getFirestore>;
+  try {
+    db = initializeFirestore(
+      firebase,
+      { preferRest: !process.env.FIRESTORE_EMULATOR_HOST },
+      databaseId,
+    );
+  } catch {
+    db = getFirestore(firebase, databaseId);
+  }
 
   const intentStore = new DurableIntentStore(db);
   const apiSecurityHeaders: express.RequestHandler = (_req, res, next) => {

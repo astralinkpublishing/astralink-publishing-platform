@@ -691,7 +691,18 @@ export function PublishingJourney({ shelf, user, selectedPlanId, plans, orders, 
       };
     });
     return <>
-      {unavailable && <p role="status">Publishing status is temporarily unavailable.</p>}
+      {unavailable && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E6EC] bg-white px-4 py-3 text-sm text-[#53647C]">
+          <span>Publishing status is temporarily unavailable.</span>
+          <button
+            type="button"
+            onClick={() => setRefreshNonce(n => n + 1)}
+            className="min-h-9 rounded-lg border border-[#D8E0EA] px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F5F8FC] cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {(!shelf.loading || books.length > 0 || shelf.drafts.length > 0) &&
         <DashboardBooks books={[...books, ...shelf.drafts]} onNewBook={shelf.newBook} />}
       {entitlement && !cards.length && portalAction}

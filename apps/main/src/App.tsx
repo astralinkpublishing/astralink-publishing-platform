@@ -31,7 +31,7 @@ import {
   generateIdempotentSubmissionId,
 } from './services/publicSubmissionService';
 import { isMovedPage, movedApps, movedPageUrl, pagePaths as PAGE_PATHS } from './lib/splitNavigation';
-import { ACCOUNT_PUBLISHING_PATH } from './lib/unifiedAccountRoutes';
+import { ACCOUNT_PUBLISHING_PATH, publishingPlanHref, publishingSignInHref } from './lib/unifiedAccountRoutes';
 
 // Resilient lazy loader: retries transient module fetch failures before surfacing an error
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -515,7 +515,13 @@ export default function App() {
     destination: 'account' | 'publish' = 'publish',
   ) => {
     const resolvedIntent: 'buy' | 'enquire' = planId === 'unsure' ? 'enquire' : intent;
-    if (resolvedIntent === 'buy' && import.meta.env.VITE_PUBLISHING_API_URL === 'same-origin') destination='publish';
+    if (resolvedIntent === 'buy' && planId && /^[a-z0-9_-]{1,32}$/i.test(planId) && planId !== 'unsure') {
+      const portalTarget = publishingPlanHref(planId.toLowerCase());
+      if (typeof window !== 'undefined') {
+        window.location.assign(user ? portalTarget : publishingSignInHref(portalTarget, window.location.origin));
+        return;
+      }
+    }
     setPreselectedPlanId(planId);
     setPreselectedPlanIntent(resolvedIntent);
     if (typeof window !== 'undefined') {

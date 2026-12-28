@@ -138,16 +138,22 @@ export default function PublishingPlansFlow({
   const [loadingPlans, setLoadingPlans] = useState(isLiveApi);
   const [plansError, setPlansError] = useState('');
 
-  const draftKey = isLiveApi && intakeUid && import.meta.env.DEV && import.meta.env.VITE_DEV_PREVIEW_PUBLISHING_API === 'true' && typeof window !== 'undefined' ? canonicalDraftKey(intakeUid, window.location.origin, initialPlanId ?? '') : null;
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(initialPlanId || null);
+  useEffect(() => {
+    if (initialPlanId) setSelectedPlanId(initialPlanId);
+  }, [initialPlanId]);
+  const draftKey = isLiveApi && intakeUid && typeof window !== 'undefined' && (selectedPlanId || initialPlanId)
+    ? canonicalDraftKey(intakeUid, window.location.origin, (selectedPlanId || initialPlanId || '').toLowerCase())
+    : null;
   const [restored]=useState(()=>{
     const draft = draftKey ? readCanonicalSessionDraft(canonicalTabStorage(),draftKey) : null;
-    return initialPlanId && draft?.planId !== initialPlanId ? null : draft;
+    const expected = (initialPlanId ?? '').toLowerCase();
+    return expected && draft?.planId.toLowerCase() !== expected ? null : draft;
   });
   const [rememberDraft,setRememberDraft]=useState(Boolean(restored));
   const [draftStorageFailed,setDraftStorageFailed]=useState(false);
   const attempt=useRef<{body:string;key:string}|null>(null);
   const inFlight=useRef(false);
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(restored?.planId || initialPlanId || null);
   const [bookTitle,setBookTitle]=useState(restored?.title??defaultBookTitle);
   const [authorName,setAuthorName]=useState(restored?.name??defaultAuthorName);
   const [authorPhone,setAuthorPhone]=useState(restored?.phone??defaultAuthorPhone);
@@ -245,7 +251,10 @@ export default function PublishingPlansFlow({
   }, [isLiveApi, publishingApi]);
 
   const selectedPlan = useMemo(
-    () => plans.find((p) => p.planId === selectedPlanId) ?? null,
+    () =>
+      selectedPlanId
+        ? plans.find((p) => p.planId.toLowerCase() === selectedPlanId.toLowerCase()) ?? null
+        : null,
     [plans, selectedPlanId],
   );
 
@@ -445,6 +454,14 @@ export default function PublishingPlansFlow({
     }
   }
 
+  if (loadingPlans && selectedPlanId) {
+    return (
+      <div className="mx-auto max-w-[880px] py-12" data-testid="portal-plan-loading">
+        <AstralinkLoader label="Loading selected plan…" />
+      </div>
+    );
+  }
+
   /* Step 2: Plan Selected + Book Details + Live Sample Agreement PDF Preview */
   if (selectedPlan) {
     return (
@@ -476,6 +493,11 @@ export default function PublishingPlansFlow({
                   <h2 className="text-[20px] font-semibold text-[#0A2A66]">
                     {selectedPlan.planName}
                   </h2>
+                  {selectedPlan.planId.toLowerCase() === 'sandbox-zero' && (
+                    <span className="rounded-full bg-[#FFF4EC] px-2 py-0.5 text-[11px] font-semibold text-[#AD5528]">
+                      ₹0 Testing Plan
+                    </span>
+                  )}
                   <span className="text-[16px] font-semibold tabular-nums text-[#0A2A66]">
                     {selectedPlan.priceLabel}
                   </span>
@@ -830,7 +852,7 @@ export default function PublishingPlansFlow({
               <span>Back to Dashboard</span>
             </button>
           )}
-          <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
+          <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">
             {isAdditionalBook ? 'Publish a book' : 'Choose your plan'}
           </h1>
         </div>

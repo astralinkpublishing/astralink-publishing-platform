@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
-import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 import { isolatedPreview } from '../domain/preview';
@@ -20,7 +20,16 @@ if (emulator && !['localhost','127.0.0.1'].includes(location.hostname)) {
 const app = isolatedPreview ? null : initializeApp(emulator
   ? {projectId:demoProject,apiKey:'astralink-local-emulator'} : firebaseConfig);
 const databaseId = emulator ? '(default)' : firebaseConfig.firestoreDatabaseId;
-export const db = isolatedPreview ? disabledInPreview<ReturnType<typeof getFirestore>>() : getFirestore(app!, databaseId);
+function initAdminFirestore(): ReturnType<typeof getFirestore> {
+  if (isolatedPreview) return disabledInPreview<ReturnType<typeof getFirestore>>();
+  if (emulator) return getFirestore(app!, databaseId);
+  try {
+    return initializeFirestore(app!, { experimentalAutoDetectLongPolling: true }, databaseId);
+  } catch {
+    return getFirestore(app!, databaseId);
+  }
+}
+export const db = initAdminFirestore();
 export const auth = isolatedPreview ? disabledInPreview<ReturnType<typeof getAuth>>() : getAuth(app!);
 if (emulator) {
   connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});

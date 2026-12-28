@@ -1,7 +1,7 @@
 import { canonicalDraftKey, canonicalTabStorage, readCanonicalSessionDraft } from '../features/agreements/canonicalSessionDraft';
 import {ExistingRoyalties,useExistingRoyalties} from '../components/account/ExistingRoyalties';
 import { AgreementInbox, hostedIntake } from '../components/publish/CanonicalPublishingRequestFlow';
-import { agreementInbox, planStartHref, readPublishingPlan } from '../lib/unifiedAccountRoutes';
+import { agreementInbox, publishingPlanHref } from '../lib/unifiedAccountRoutes';
 import { LinkSignIn } from '../components/auth/LinkedSignIn';
 import { AstralinkBusyIcon, AstralinkLoader } from '../components/common/AstralinkLoader';
 import React, { useEffect, useId, useRef, useState } from 'react';
@@ -16,7 +16,12 @@ import {
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
-import type { PageId, PublishingPlan } from '../data/publishingData';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
+  type PageId,
+  type PublishingPlan,
+} from '../data/publishingData';
 import { useAuth } from '../context/AuthContext';
 import { AuthorInvitation } from '../components/account/AuthorInvitation';
 import { PublishingJourney, accountPublishingApiOrigin, authorWorkspaceUrl } from '../components/account/PublishingJourney';
@@ -91,12 +96,7 @@ function resolveLoginIdentity(user: {
 
 function resolveSafePortalNext(): string | null {
   if (typeof window === 'undefined') return null;
-  const safe = publishingSignInReturn(window.location);
-  if (safe && hostedIntake) {
-    const plan = readPublishingPlan(new URL(safe,window.location.origin).search);
-    if (plan) return planStartHref(plan);
-  }
-  return safe;
+  return publishingSignInReturn(window.location);
 }
 
 export function AccountPage(props: AccountPageProps) {
@@ -238,7 +238,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
   const authorPortalHref = authorWorkspaceUrl;
 
   useEffect(() => {
-    if (authReady && portalNextUrl && (user || portalNextUrl.startsWith('/publish?'))) {
+    if (authReady && portalNextUrl && user) {
       window.location.replace(portalNextUrl);
     }
   }, [authReady, user, portalNextUrl]);
@@ -272,16 +272,21 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
         .map(part => part[0]?.toUpperCase() || '')
         .join('')
     : '';
-  const draftPlans = hostedIntake && user.emailVerified && activeTab === 'overview'
-    ? plans.filter(plan => {
-        const key = canonicalDraftKey(user.uid, hostedIntake!.apiUrl, plan.id);
+  const openPlansInStudio = () => window.location.assign(publishingPlanHref());
+  const draftCatalog = ENABLE_PUBLIC_ZERO_TEST_PLAN && !plans.some(plan => plan.id === PUBLIC_ZERO_TEST_PLAN.id)
+    ? [...plans, PUBLIC_ZERO_TEST_PLAN]
+    : plans;
+  const draftOrigin = typeof window !== 'undefined' ? window.location.origin : hostedIntake?.apiUrl ?? '';
+  const draftPlans = hostedIntake && user.emailVerified && activeTab === 'overview' && draftOrigin
+    ? draftCatalog.filter(plan => {
+        const key = canonicalDraftKey(user.uid, draftOrigin, plan.id.toLowerCase());
         const draft = readCanonicalSessionDraft(canonicalTabStorage(), key);
-        return draft?.planId === plan.id && planStartHref(plan.id) !== '/plans';
+        return draft?.planId.toLowerCase() === plan.id.toLowerCase() && /^[a-z0-9_-]{1,32}$/i.test(plan.id);
       })
     : [];
   const accountItems: AccountMenuItem[] = [
     { id: 'home', href: '/account', onSelect: () => selectAccountTab('overview') },
-    { id: 'plans', href: '/plans', onSelect: () => navigate('plans') },
+    { id: 'plans', href: publishingPlanHref() },
     {
       id: 'agreement',
       href: hostedIntake ? agreementInbox : publishingSectionHref(authorPortalHref, 'agreements'),
@@ -312,8 +317,8 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
         <UnifiedAccountSidebar
           items={accountItems}
           active={accountActive}
-          newBookHref="/plans"
-          onNewBook={() => navigate('plans')}
+          newBookHref={publishingPlanHref()}
+          onNewBook={openPlansInStudio}
         />
         <div className="ua-main">
           <header className="ua-topbar">
@@ -324,7 +329,7 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
               <div className="flex items-center gap-2.5">
                 {activeTab !== 'overview' && <button
                   type="button"
-                  onClick={() => navigate('plans')}
+                  onClick={openPlansInStudio}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A2A66] cursor-pointer"
                 >
                   <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -399,10 +404,10 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
                 selected: openCard,
                 select: setOpenCard,
                 loading: agreementReadState === 'loading',
-                newBook: () => navigate('plans'),
+                newBook: openPlansInStudio,
                 drafts: draftPlans.map(plan => ({
                   key: 'draft:' + plan.id, title: plan.name, status: 'Resume draft',
-                  open: () => window.location.assign(planStartHref(plan.id)),
+                  open: () => window.location.assign(publishingPlanHref(plan.id.toLowerCase())),
                 })),
               } : undefined}
               user={user}

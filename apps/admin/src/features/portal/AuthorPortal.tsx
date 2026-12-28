@@ -99,7 +99,7 @@ import type {
 } from './authorAccountModel';
 import PortalAdaptiveSidebar from './components/PortalAdaptiveSidebar';
 import UnifiedAccountSidebar, { type AccountMenuItem } from '../../../../main/src/components/account/UnifiedAccountSidebar';
-import { ACCOUNT_PUBLISHING_PATH, publishingSectionHref, readPublishingAgreement } from '../../../../main/src/lib/unifiedAccountRoutes';
+import { ACCOUNT_PUBLISHING_PATH, publishingPlanHref, publishingSectionHref, readPublishingAgreement } from '../../../../main/src/lib/unifiedAccountRoutes';
 import PortalBookCover from './components/PortalBookCover';
 import PortalBookWorkspace from './components/PortalBookWorkspace';
 import PortalDashboardHome from './components/PortalDashboardHome';
@@ -1060,7 +1060,7 @@ export default function AuthorPortal({
   const unifiedShell = import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode && typeof window !== 'undefined' && window.location.pathname === ACCOUNT_PUBLISHING_PATH;
   const accountItems: AccountMenuItem[] = [
     { id: 'home', href: '/account' },
-    { id: 'plans', href: '/plans' },
+    { id: 'plans', href: publishingPlanHref(), onSelect: () => navigatePortal('plans') },
     { id: 'agreement', href: '/account?accountTab=agreements', badge: pendingAgreementCount || undefined },
     {
       id: 'books',
@@ -1119,8 +1119,10 @@ export default function AuthorPortal({
     profile: 'My Profile',
     support: 'Support',
   };
-  const handleStartNewBook = () =>
-    unifiedShell ? window.location.assign('/plans') : navigatePortal('plans');
+  const handleStartNewBook = () => {
+    setIncomingPlanId(undefined);
+    navigatePortal('plans');
+  };
 
   const mobileAccountTrigger = (
     <button
@@ -1171,9 +1173,10 @@ export default function AuthorPortal({
         {unifiedShell ? (
           <UnifiedAccountSidebar
             items={accountItems}
-            active={nav}
+            active={nav === 'plans' ? 'home' : nav}
             logoSrc={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'}
-            newBookHref="/plans"
+            newBookHref={publishingPlanHref()}
+            onNewBook={handleStartNewBook}
             mobileTrailing={mobileAccountTrigger}
           />
         ) : (
@@ -1417,12 +1420,11 @@ export default function AuthorPortal({
                 isAdditionalBook={eligibility.state === 'activated_author'}
                 onSubmittedConnected={(res) => {
                   setNotice(`${res.planName} agreement submitted for "${res.bookTitle}".`);
-                  // Do not navigate until the server refresh confirms applicant eligibility.
-                  if (eligibility.state === 'activated_author') navigatePortal('books');
-                  else pendingInitialLink.current = {tab:'agreements',projectId:undefined};
+                  setRequestedAgreement(res.id);
                   agreementReadSequence.current++;
                   agreementPending.current = null;
                   void refreshConnectedAgreements();
+                  navigatePortal('agreement');
                 }}
                   onSubmitPreviewRequest={handlePreviewPlanSubmit}
                   onCancel={() => navigatePortal('home')}
@@ -1442,7 +1444,7 @@ export default function AuthorPortal({
                     <Button
                       variant="secondary"
                       className="min-h-[40px]"
-                      onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}
+                      onClick={handleStartNewBook}
                     >
                       Publishing plans
                     </Button>
@@ -1505,7 +1507,7 @@ export default function AuthorPortal({
                       <Button
                         variant="primary"
                         className="min-h-[46px]"
-                        onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}
+                        onClick={handleStartNewBook}
                       >
                         View publishing plans
                       </Button>
@@ -1718,7 +1720,7 @@ export default function AuthorPortal({
                     </div>
                   )}
 
-                  {eligibility.canStartAdditionalBook && <Button variant="secondary" className="min-h-[46px] w-full" leadingIcon={<Plus className="size-4" />} onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}>Publish another book</Button>}
+                  {eligibility.canStartAdditionalBook && <Button variant="secondary" className="min-h-[46px] w-full" leadingIcon={<Plus className="size-4" />} onClick={handleStartNewBook}>Publish another book</Button>}
 
                   {/* Existing author's independent new-book agreement requests */}
                   {(standaloneNewBookAgreements.length > 0 ||

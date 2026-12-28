@@ -176,7 +176,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
  const [genre,setGenre]=useState(restored?.genre??'');
  const [pages,setPages]=useState(restored?.pages??'');
  const [requirements,setRequirements]=useState(restored?.requirements??'');
- const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[receipt,setReceipt]=useState<CanonicalRequestReceipt|null>(null);
+ const [loading,setLoading]=useState(()=>Boolean(verified)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0),[receipt,setReceipt]=useState<CanonicalRequestReceipt|null>(null);
  const [linkedAuthor,setLinkedAuthor]=useState<LinkedAuthorIdentity|null>(null);
  const attempt=useRef<{body:string;key:string}|null>(null),submitting=useRef(false);
  const profilePrefilledRef=useRef({name:false,phone:false,billing:false});
@@ -220,7 +220,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
   return ()=>{current=false;};
  },[user,target,verified,initialPlanId,reload]);
 
- const selected=plans.find(p=>p.planId===planId);
+ const selected=plans.find(p=>p.planId.toLowerCase()===planId.toLowerCase());
  const [promoText,setPromoText]=useState('');
   const dirty = useRef(false);
   useEffect(() => {

@@ -10,14 +10,10 @@ import {
 import { AstralIcon } from '../components/icons';
 import { AstralinkLoader } from '../components/common/AstralinkLoader';
 import { FreeEnquiryFlow } from '../components/publish/FreeEnquiryFlow';
-import {
-  CanonicalPublishingRequestFlow,
-  hostedIntake,
-} from '../components/publish/CanonicalPublishingRequestFlow';
+import { CanonicalPublishingRequestFlow } from '../components/publish/CanonicalPublishingRequestFlow';
 import { canonicalRequestTarget } from '../features/agreements/stagingConfig';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
-  PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN_ID,
   type PageId,
 } from '../data/publishingData';
@@ -27,6 +23,7 @@ import {
   agreementInbox,
   mountedPublishingStart,
   publishingPlanHref,
+  publishingSignInHref,
 } from '../lib/unifiedAccountRoutes';
 import {
   buildSafePublishSearchParams,
@@ -216,13 +213,15 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
 
   const handleStartOnlineJourney = () => {
     if (user) {
-      onNavigate('plans');
+      if (typeof window !== 'undefined') window.location.assign(publishingPlanHref());
       return;
     }
     openAuthModal({
       initialMode: 'register',
       reason: 'Create your author account or sign in to choose your publishing plan.',
-      onSuccess: () => onNavigate('plans'),
+      onSuccess: () => {
+        if (typeof window !== 'undefined') window.location.assign(publishingPlanHref());
+      },
     });
   };
 
@@ -247,84 +246,28 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   )
     .trim()
     .toLowerCase();
-  const direct = hostedIntake && !canonicalRequestTarget && view === 'buy' ? hostedIntake : null;
-  const mountedStart =
-    direct || view !== 'buy' || typeof window === 'undefined'
-      ? null
-      : canonicalRequestTarget
-        ? mountedPublishingStart(canonicalRequestTarget, window.location.origin, requestedPlan)
-        : publishingPlanHref(requestedPlan);
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const externalStaging = Boolean(
+    canonicalRequestTarget && !mountedPublishingStart(canonicalRequestTarget, origin, requestedPlan),
+  );
+  const portalBuyTarget =
+    view === 'buy' && !externalStaging
+      ? publishingPlanHref(requestedPlan && requestedPlan !== 'unsure' ? requestedPlan : undefined)
+      : null;
 
   useEffect(() => {
-    if (authReady && mountedStart) window.location.replace(mountedStart);
-  }, [authReady, mountedStart]);
-
-  if (direct) {
-    const plan =
-      ENABLE_PUBLIC_ZERO_TEST_PLAN && requestedPlan === PUBLIC_ZERO_TEST_PLAN_ID
-        ? PUBLIC_ZERO_TEST_PLAN
-        : plans.find((row) => row.id === requestedPlan);
-
-    return (
-      <div className="min-h-screen bg-[#F6F7FA] text-[#14213D] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
-        <div className="mx-auto max-w-[820px]">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-[#53647C]">
-                Publishing plan
-              </p>
-              <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#0A2A66]">
-                {plan
-                  ? plan.priceNumeric === 0
-                    ? `${plan.name} · ${plan.price}`
-                    : `${plan.name} · ${plan.price} + GST`
-                  : 'Choose a publishing plan'}
-              </h1>
-            </div>
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <button
-                type="button"
-                onClick={handleOpenCallback}
-                className="min-h-11 font-medium text-[#53647C] transition-colors hover:text-[#0A2A66] cursor-pointer"
-              >
-                Book a callback
-              </button>
-              <a
-                className="inline-flex min-h-11 items-center font-semibold text-[#0A2A66] underline underline-offset-4 hover:text-[#AD5528]"
-                href="/plans"
-              >
-                Change plan
-              </a>
-            </div>
-          </div>
-
-          {plan ? (
-            <CanonicalPublishingRequestFlow target={direct} initialPlanId={plan.id} />
-          ) : (
-            <div className="rounded-2xl border border-[#E2E6EC] bg-white p-8 text-center">
-              <p className="text-sm text-[#53647C]">
-                Select a publishing package to start your online request.
-              </p>
-              <a
-                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-[#0A2A66] px-5 text-sm font-semibold text-white hover:bg-[#1B2D4A]"
-                href="/plans"
-              >
-                Compare plans
-              </a>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
+    if (authReady && portalBuyTarget && typeof window !== 'undefined') {
+      window.location.replace(
+        user ? portalBuyTarget : publishingSignInHref(portalBuyTarget, window.location.origin),
+      );
+    }
+  }, [authReady, portalBuyTarget, user]);
 
   if (view === 'buy') {
     return (
       <div className="min-h-screen bg-[#F5F8FC] text-[#0A2A66] px-4 pb-20 pt-[88px] sm:px-6 min-[900px]:pt-[104px]">
         <div className="mx-auto max-w-[820px]">
-          {!authReady || mountedStart ? (
-            <AstralinkLoader label="Checking your account" />
-          ) : canonicalRequestTarget ? (
+          {externalStaging && canonicalRequestTarget ? (
             <CanonicalPublishingRequestFlow
               target={canonicalRequestTarget}
               initialPlanId={
@@ -332,7 +275,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
               }
             />
           ) : (
-            <AstralinkLoader label="Opening your author workspace" />
+            <AstralinkLoader label="Opening Author Portal…" />
           )}
         </div>
       </div>

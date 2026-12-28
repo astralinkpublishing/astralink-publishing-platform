@@ -30,6 +30,7 @@ export function createPublishingDbAdapter(native) {
     try{return await op();}catch(e){
       if(e instanceof BackendHttpError) throw e;
       if(e.code===6 || e.code===10) throw new BackendHttpError(409,'WRITE_CONFLICT','Concurrent write conflict.');
+      console.error('[publishing-db]', e?.code ?? 'unknown', e?.message ?? String(e));
       throw new BackendHttpError(503,'PERSISTENCE_UNAVAILABLE','Publishing persistence is unavailable.');
     }
   };

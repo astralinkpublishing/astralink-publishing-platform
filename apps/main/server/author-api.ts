@@ -158,6 +158,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
       return res.status(result.status).json(result.body);
     }catch(error){
       if(error instanceof BackendHttpError)return res.status(error.status).json({code:error.code,error:error.message});
+      console.error('[author-api]', req.method, path, (error as {code?:unknown})?.code ?? 'unknown', error instanceof Error ? error.message : String(error));
       if(!res.headersSent)res.status(503).json({code:'PUBLISHING_UNAVAILABLE'});
     }
   };

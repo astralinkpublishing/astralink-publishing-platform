@@ -159,6 +159,6 @@ export function reviewCatalogueHttpHandler(feed){
   if(req.method!=='GET'){res.set('Allow','GET');return res.status(405).json({error:'Method not allowed.'});}
   if(Object.keys(req.query??{}).length)return res.status(400).json({error:'Invalid catalogue query.'});
   try{return res.status(200).json(await feed.read());}
-  catch{return res.status(503).json({error:'Catalogue unavailable or awaiting approval.'});}
+  catch(err){if(err?.statusCode!==503)console.error('[catalogue-feed]',err?.code??'unknown',err?.message??String(err));return res.status(503).json({error:'Catalogue unavailable or awaiting approval.'});}
  };
 }

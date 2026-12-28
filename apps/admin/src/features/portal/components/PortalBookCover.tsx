@@ -8,7 +8,7 @@ const sizeClasses: Record<Size, string> = {
   sm: 'w-16 rounded-[8px]',
   md: 'w-[86px] sm:w-[104px] rounded-[10px]',
   lg: 'w-28 sm:w-36 rounded-[12px]',
-  shelf: 'w-full rounded-[12px]',
+  shelf: 'w-full rounded-lg',
 };
 
 type CoverPalette = {
@@ -104,7 +104,7 @@ export default function PortalBookCover({
     return (
       <div
         className={cn(
-          'relative aspect-[2/3] shrink-0 overflow-hidden border border-[#0A2A66]/12 bg-[var(--ds-surface-subtle)] shadow-[0_14px_26px_-14px_rgba(10,42,102,0.38),0_2px_6px_-2px_rgba(10,42,102,0.14)]',
+          'relative aspect-[2/3] shrink-0 overflow-hidden border border-[#0A2A66]/10 bg-[var(--ds-surface-subtle)] shadow-[0_4px_12px_-6px_rgba(15,23,42,0.28)]',
           sizeClasses[size],
           className,
         )}

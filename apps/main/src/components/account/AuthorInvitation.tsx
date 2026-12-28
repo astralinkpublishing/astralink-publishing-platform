@@ -52,10 +52,10 @@ export function AuthorInvitation({ user, origin, onLinked }: {
   if (linked) return <p role="status">Account linked. Your books will appear here once publishing access is approved.</p>;
   const input = 'mt-1 block min-h-11 w-full rounded-xl border border-[#CBD5E1] px-3 text-base';
   return (
-    <details className="text-sm text-[#0A2A66]">
-      <summary className="cursor-pointer py-3 font-semibold">Link an author invitation</summary>
+    <details className="text-[13px] text-[#4B5563]">
+      <summary className="cursor-pointer py-2 font-medium text-[#0A2A66] hover:underline">Have an invitation code?</summary>
       {!user.email || isSyntheticMobileEmail(user.email) ? <p>Sign in with the email address on your invitation.</p> :
-        <form onSubmit={submit} onChange={() => { retryKey.current = ''; }} className="max-w-md space-y-3" autoComplete="off">
+        <form onSubmit={submit} onChange={() => { retryKey.current = ''; }} className="mt-2 max-w-md space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4" autoComplete="off">
           <p className="break-words">Signed in as {user.email}</p>
           {user.emailVerified && <>
             <label className="block">Invitation ID<input className={input} name="id" required maxLength={64} disabled={busy} /></label>

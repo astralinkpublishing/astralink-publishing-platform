@@ -1,9 +1,8 @@
 import { publishingToken } from '../../features/account/publishingToken';
-import { bookRoyaltySummary } from '../../features/account/accountDocumentsClient';
 import { nextInstallment } from '../../lib/nextInstallment';
 import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { BookOpen, Check, ChevronDown, CreditCard, FileCheck2, FileText, LayoutDashboard, Package, Wallet } from 'lucide-react';
+import { BookOpen, TrendingUp, Wallet } from 'lucide-react';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN,
@@ -13,6 +12,7 @@ import {
 import { PlanPackageIcon } from '../plans/PlanPackageIcon';
 import { AgreementMilestones } from '../publish/AgreementMilestones';
 import { ReturnedRequestNoticeAndResubmit } from '../publish/ReturnedRequestResubmitForm';
+import { AccountBookShelf, type AccountBookCardItem } from './AccountBookShelf';
 import { AuthorProjectWorkspace } from './AuthorProjectWorkspace';
 import { authorMilestoneProgress } from '../../lib/authorMilestoneProgress';
 import { bookRecordsHref, type BookRecordsTarget } from '../../lib/bookWorkspaceSections';
@@ -36,63 +36,6 @@ import { resolvePublishingBase, publishingSectionHref } from '../../lib/unifiedA
 import { PUBLISHING_PLAN_GST_RATE } from '../../lib/planCheckout';
 import type { AccountOrderSummary } from '../../services/zohoPaymentsClient';
 import type { PurchaseIntentRecord } from '../../../server/purchase-intents/types';
-
-function ProgressRing({
-  percent,
-  size = 52,
-  tone = 'navy',
-}: {
-  percent: number;
-  size?: number;
-  tone?: 'navy' | 'green';
-}) {
-  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-  const stroke = 3.5;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - clamped / 100);
-  const strokeColor = tone === 'green' ? '#15803D' : '#0A2A66';
-  return (
-    <div
-      className="relative shrink-0"
-      style={{ width: size, height: size }}
-      role="img"
-      aria-label={`${clamped}% complete`}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#E8EDF4"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          className="transition-[stroke-dashoffset] duration-300"
-        />
-      </svg>
-      <span className="pointer-events-none absolute inset-0 grid place-items-center text-[11px] font-semibold tabular-nums text-[#0F172A]">
-        {clamped}%
-      </span>
-    </div>
-  );
-}
-
-const steps = [
-  { label: 'Plan', Icon: Package }, { label: 'Review', Icon: FileText },
-  { label: 'Sign', Icon: FileCheck2 }, { label: 'Pay', Icon: CreditCard },
-  { label: 'Portal', Icon: LayoutDashboard },
-];
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const normalize = (name: string) => name.trim().toLowerCase();
 const actionClass = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-astral-navy px-4 py-2 text-sm font-semibold text-white hover:bg-astral-matte-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-astral-navy';
@@ -495,7 +438,7 @@ export function buildProjectJourneyCards(input: {
   return entries;
 }
 
-export function PublishingJourney({ user, selectedPlanId, plans, orders, continuePublishing, onActivity, onAuthorStatus, onExecutedAgreements, onAgreementReadState, agreementRetry = 0, showDetailedWorkspace = true, recordsTarget = null }: {
+export function PublishingJourney({ user, selectedPlanId, plans, orders, continuePublishing, onActivity, onAuthorStatus, onExecutedAgreements, onAgreementReadState, onNewBook, agreementRetry = 0, showDetailedWorkspace = true, recordsTarget = null }: {
   user: User;
   selectedPlanId?: string;
   plans: PublishingPlan[];
@@ -505,6 +448,7 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
   onAuthorStatus?: (status: { hasPublishing: boolean; isActivatedAuthor: boolean; setup?: 'personal' | 'bank' }) => void;
   onExecutedAgreements?: (agreements: CanonicalRequestStatus[]) => void;
   onAgreementReadState?: (state: 'loading' | 'ready' | 'unavailable') => void;
+  onNewBook?: () => void;
   agreementRetry?: number;
   showDetailedWorkspace?: boolean;
   recordsTarget?: BookRecordsTarget | null;
@@ -693,29 +637,13 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
   }
 
   const totalProjects = visibleCards.length;
-  const activeWorkspaces = visibleCards.filter((c) => c.workspaceActivated).length;
-  const inSetupCount = totalProjects - activeWorkspaces;
   const balanceCards = visibleCards.filter(
     (c) => c.balance?.paidPaise != null && c.balance?.outstandingPaise != null,
   );
-  const totalAgreedPaise = balanceCards.reduce((sum, c) => sum + (c.balance?.agreedTotalPaise ?? 0), 0);
-  const totalPaidPaise = balanceCards.reduce((sum, c) => sum + (c.balance?.paidPaise ?? 0), 0);
   const totalDuePaise = balanceCards.reduce((sum, c) => sum + (c.balance?.outstandingPaise ?? 0), 0);
-  const paidRatio =
-    totalAgreedPaise > 0
-      ? Math.min(100, Math.round((totalPaidPaise / totalAgreedPaise) * 100))
-      : balanceCards.length > 0
-        ? 100
-        : 0;
 
   let progressSum = 0;
-  let totalPendingActions = 0;
   for (const card of visibleCards) {
-    if (card.project) {
-      totalPendingActions += (workspace?.actionRequired ?? []).filter(
-        (a) => a.projectId === card.project!.id,
-      ).length;
-    }
     const cardProgress = authorMilestoneProgress(
       card.workspaceActivated ? card.project?.milestones : undefined,
     );
@@ -727,128 +655,230 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
   }
   const overallProgressPct = totalProjects > 0 ? Math.round(progressSum / totalProjects) : 0;
 
-  return (
-    <div className="space-y-4">
-      {visibleCards.length > 0 && !showDetailedWorkspace && (
-        <div
-          className="mb-2 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
-          aria-label="Publishing overview"
-        >
-          {/* Card 1 — Book Projects */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[#64748B]">Book projects</span>
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-[#EEF3FB] text-[#0A2A66]">
-                <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
+  if (!showDetailedWorkspace) {
+    const shelfItems: AccountBookCardItem[] = visibleCards.map((entry) => {
+      const testCheckout = entry.verifiedExecution && entry.request && entry.agreementId === entry.request.agreementId
+        ? entry.balance?.testCheckout : undefined;
+      const projectActions = entry.project
+        ? (workspace?.actionRequired ?? []).filter((a) => a.projectId === entry.project!.id)
+        : [];
+      const projectStageLabel = entry.project?.stage
+        ? entry.project.stage.replace(/[_-]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase())
+        : null;
+      const stageSummary = entry.workspaceActivated
+        ? deriveProjectStageSummary({ project: entry.project, workspaceActions: projectActions, outstandingPaise: entry.balance?.outstandingPaise })
+        : null;
+      const progress = authorMilestoneProgress(entry.workspaceActivated ? entry.project?.milestones : undefined);
+      const { rows: milestones, completed } = progress;
+      const isPublished = entry.workspaceActivated && milestones.length > 0 && completed === milestones.length;
+      const matchedBook = entry.project?.bookId ? coverCatalogue?.books.find((book) => book.id === entry.project?.bookId) : undefined;
+      const coverSrc = authorImage(matchedBook?.cover || '');
+      const hasBalancedAmounts = entry.balance?.paidPaise != null && entry.balance.outstandingPaise != null;
+      const dueLabel = hasBalancedAmounts && (entry.balance?.outstandingPaise ?? 0) > 0
+        ? `${money.format((entry.balance!.outstandingPaise ?? 0) / 100)} due`
+        : undefined;
+
+      const needsAction = Boolean(
+        projectActions.length > 0 ||
+        stageSummary?.actionRequired ||
+        entry.signReady ||
+        entry.request?.status === 'invitation_required' ||
+        entry.canSettleZeroDueTest,
+      );
+
+      const stepLabels: readonly [string, string, string] = entry.workspaceActivated
+        ? ['Agreement', 'Production', 'Published']
+        : ['Submitted', 'Sign', 'Signed'];
+      const stepIndex: AccountBookCardItem['stepIndex'] = entry.workspaceActivated
+        ? (isPublished ? 3 : 1)
+        : (entry.verifiedExecution ? 3 : (entry.signReady || entry.request?.status === 'invitation_required') ? 1 : 0);
+
+      const statusLabel = entry.workspaceActivated
+        ? (isPublished ? 'Published' : (projectActions.length > 0 || stageSummary?.actionRequired ? 'Action needed' : projectStageLabel || 'In production'))
+        : (entry.isSettled ? 'Payment confirmed' : entry.statusText);
+      const statusTone: AccountBookCardItem['statusTone'] = isPublished || (entry.verifiedExecution && entry.isSettled)
+        ? 'done'
+        : needsAction
+          ? 'action'
+          : 'progress';
+      const badgeLabel = entry.isInternalTestRecord
+        ? '₹0 Test'
+        : isPublished
+          ? 'Live'
+          : entry.signReady
+            ? 'Sign'
+            : (projectActions.length > 0 || stageSummary?.actionRequired)
+              ? 'Review'
+              : undefined;
+
+      let actionLabel: string | undefined;
+      let actionHref: string | undefined;
+      let onAction: (() => void) | undefined;
+      let actionDisabled = false;
+
+      if (progress.review && entry.project) {
+        actionLabel = 'Review proof';
+        actionHref = bookRecordsHref(entry.project.id, 'proofs');
+      } else if (entry.portalForJourney) {
+        actionLabel = 'Open book';
+        actionHref = entry.project
+          ? publishingSectionHref(portalUrl, 'projects', entry.project.id)
+          : publishingSectionHref(portalUrl, 'projects');
+      } else if (entry.canSettleZeroDueTest && entry.agreementId) {
+        actionLabel = settlingTestId === entry.agreementId ? 'Activating…' : 'Activate · ₹0';
+        onAction = () => void handleZeroDueTestSettlement(entry.agreementId!);
+        actionDisabled = settlingTestId === entry.agreementId;
+      } else if (entry.request) {
+        actionLabel = entry.signReady ? 'Review & sign' : entry.verifiedExecution ? 'View payments' : 'View status';
+        actionHref = publishingSectionHref(portalUrl, entry.verifiedExecution ? 'payments' : 'agreements', undefined, entry.request.agreementId);
+      } else if (entry.canResume && !entry.isSettled && entry.plan) {
+        actionLabel = entry.stage === 0 ? 'Request agreement' : entry.stage === 2 ? 'Review & sign' : 'Continue';
+        onAction = () => continuePublishing(entry.plan!.id);
+      }
+
+      const hasExtra = Boolean(
+        (entry.request?.returnedNote && apiOrigin) ||
+        (entry.verifiedExecution && !unavailable && entry.balance?.hostedPayment) ||
+        (entry.verifiedExecution && entry.balance?.razorpayTestBalance) ||
+        (testCheckout && !entry.portalForJourney) ||
+        (settlementError && settlingTestId === null && (entry.canSettleZeroDueTest || testCheckout)),
+      );
+
+      const extraContent = hasExtra ? (
+        <>
+          {entry.request?.returnedNote && apiOrigin && (
+            <ReturnedRequestNoticeAndResubmit
+              user={user}
+              target={{ apiUrl: apiOrigin }}
+              request={entry.request}
+              onResubmitted={() => setRefreshNonce((n) => n + 1)}
+            />
+          )}
+          {entry.verifiedExecution && !unavailable && entry.balance?.hostedPayment && (
+            entry.balance.hostedPayment.pending
+              ? <p role="status" className="text-[11px] text-[#6B7280]">Awaiting confirmation</p>
+              : entry.balance.hostedPayment.url && (
+                <a className="inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-[#0A2A66] px-2.5 text-[11.5px] font-semibold text-white" href={entry.balance.hostedPayment.url} target="_blank" rel="noopener noreferrer">
+                  Pay with Razorpay
+                </a>
+              )
+          )}
+          {entry.verifiedExecution && entry.balance?.razorpayTestBalance && (
+            <div className="space-y-1 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-2 text-[11px] tabular-nums">
+              <strong className="block text-[#111827]">
+                Test invoice · {entry.balance.razorpayTestBalance.status === 'paid' ? 'Paid' : entry.balance.razorpayTestBalance.status === 'partially_paid' ? 'Partial' : 'Issued'}
+              </strong>
+              {entry.balance.razorpayTestBalance.checkoutUrl && (
+                <a className="font-semibold text-[#0A2A66] underline" href={entry.balance.razorpayTestBalance.checkoutUrl} target="_blank" rel="noopener noreferrer">
+                  Test checkout
+                </a>
+              )}
+            </div>
+          )}
+          {testCheckout && !entry.portalForJourney && (
+            testCheckout.action === 'review' ? <p className="text-[11px]">Invoice pending review</p> :
+            testCheckout.action === 'active' ? <p className="text-[11px]">Workspace active · refresh</p> :
+            <button
+              type="button"
+              className="inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-[#0A2A66] px-2.5 text-[11.5px] font-semibold text-white disabled:opacity-50"
+              disabled={Boolean(settlingTestId)}
+              onClick={() => void handleTestInvoice(entry.agreementId!, testCheckout)}
+            >
+              {settlingTestId === entry.agreementId ? 'Checking…' : testCheckout.action === 'create'
+                ? 'Create test invoice' : testCheckout.action === 'activate' ? 'Activate workspace' : 'Refresh payment'}
+            </button>
+          )}
+          {settlementError && settlingTestId === null && (entry.canSettleZeroDueTest || testCheckout) && (
+            <p role="alert" className="text-[11px] font-medium text-[#B42318]">{settlementError}</p>
+          )}
+        </>
+      ) : undefined;
+
+      return {
+        id: entry.key,
+        title: entry.heading,
+        subtitle: entry.planName || undefined,
+        coverUrl: coverSrc || null,
+        stepIndex,
+        stepLabels,
+        statusLabel,
+        statusTone,
+        badgeLabel,
+        dueLabel,
+        actionLabel,
+        actionHref,
+        onAction,
+        actionDisabled,
+        extraContent,
+      };
+    });
+
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Publishing overview">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5">
+            <div className="min-w-0">
+              <span className="block text-[12px] font-medium text-[#6B7280]">Books</span>
+              <span className="mt-0.5 block text-[22px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-[#111827]">
+                {totalProjects}
               </span>
             </div>
-            <div className="space-y-2.5">
-              <div className="text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#0F172A]">
-                {totalProjects}
-              </div>
-              <div
-                className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#EEF1F6]"
-                role="img"
-                aria-label={`${activeWorkspaces} active, ${inSetupCount} in setup`}
-              >
-                {activeWorkspaces > 0 && (
-                  <span
-                    className="h-full rounded-full bg-[#0A2A66]"
-                    style={{ width: `${(activeWorkspaces / totalProjects) * 100}%` }}
-                  />
-                )}
-                {inSetupCount > 0 && (
-                  <span
-                    className="h-full rounded-full bg-[#CE6C2F]"
-                    style={{ width: `${(inSetupCount / totalProjects) * 100}%` }}
-                  />
-                )}
-              </div>
-              <p className="text-[12px] text-[#64748B] tabular-nums">
-                {inSetupCount === 0
-                  ? `${activeWorkspaces} active workspace${activeWorkspaces === 1 ? '' : 's'}`
-                  : `${activeWorkspaces} active · ${inSetupCount} in setup`}
-              </p>
-            </div>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#EEF2FF] text-[#0A2A66]">
+              <BookOpen size={17} strokeWidth={1.8} aria-hidden="true" />
+            </span>
           </div>
 
-          {/* Card 2 — Balance Due */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[#64748B]">Balance due</span>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5">
+            <div className="min-w-0">
+              <span className="block text-[12px] font-medium text-[#6B7280]">Balance due</span>
               <span
                 className={
-                  'grid size-[34px] shrink-0 place-items-center rounded-[10px] ' +
-                  (totalDuePaise > 0
-                    ? 'bg-[#FFF4EC] text-[#AD5528]'
-                    : 'bg-[#ECFDF5] text-[#15803D]')
-                }
-              >
-                <Wallet size={16} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="space-y-2.5">
-              <div
-                className={
-                  'text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums ' +
-                  (totalDuePaise > 0 ? 'text-[#AD5528]' : 'text-[#0F172A]')
+                  'mt-0.5 block text-[22px] font-semibold leading-tight tracking-[-0.02em] tabular-nums ' +
+                  (totalDuePaise > 0 ? 'text-[#AD5528]' : 'text-[#111827]')
                 }
               >
                 {balanceCards.length > 0 ? money.format(totalDuePaise / 100) : '—'}
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EEF1F6]">
-                {balanceCards.length > 0 && (
-                  <span
-                    className={
-                      'block h-full rounded-full ' +
-                      (totalDuePaise === 0 ? 'bg-[#15803D]' : 'bg-[#0A2A66]')
-                    }
-                    style={{ width: `${paidRatio}%` }}
-                  />
-                )}
-              </div>
-              <p className="text-[12px] text-[#64748B] tabular-nums">
-                {balanceCards.length === 0
-                  ? 'Shown once agreement is signed'
-                  : totalDuePaise > 0
-                    ? `${money.format(totalPaidPaise / 100)} paid of ${money.format(totalAgreedPaise / 100)}`
-                    : totalAgreedPaise === 0
-                      ? '₹0 testing plan · settled'
-                      : 'All settled'}
-              </p>
+              </span>
             </div>
+            <span
+              className={
+                'grid size-9 shrink-0 place-items-center rounded-lg ' +
+                (totalDuePaise > 0 ? 'bg-[#FFF4EC] text-[#AD5528]' : 'bg-[#ECFDF5] text-[#15803D]')
+              }
+            >
+              <Wallet size={17} strokeWidth={1.8} aria-hidden="true" />
+            </span>
           </div>
 
-          {/* Card 3 — Overall Progress */}
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
-            <div className="min-w-0 space-y-2">
-              <span className="block text-[12.5px] font-medium text-[#64748B]">Overall progress</span>
-              <div className="text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#0F172A]">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5">
+            <div className="min-w-0">
+              <span className="block text-[12px] font-medium text-[#6B7280]">Progress</span>
+              <span className="mt-0.5 block text-[22px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-[#111827]">
                 {overallProgressPct}%
-              </div>
-              <p className="text-[12px] text-[#64748B]">
-                {totalPendingActions > 0
-                  ? `${totalPendingActions} action needed`
-                  : activeWorkspaces > 0
-                    ? 'On track with editorial team'
-                    : 'Follow steps below'}
-              </p>
+              </span>
             </div>
-            <ProgressRing
-              percent={overallProgressPct}
-              size={54}
-              tone={overallProgressPct === 100 ? 'green' : 'navy'}
-            />
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F3F4F6] text-[#0A2A66]">
+              <TrendingUp size={17} strokeWidth={1.8} aria-hidden="true" />
+            </span>
           </div>
         </div>
-      )}
 
+        <AccountBookShelf
+          items={shelfItems}
+          onNewBook={onNewBook}
+          newBookHref="/plans"
+          showNewBookTile
+          ariaLabel="Your books"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
       {visibleCards.map((entry) => {
         const testCheckout = entry.verifiedExecution && entry.request && entry.agreementId === entry.request.agreementId
           ? entry.balance?.testCheckout : undefined;
-        const royalty = entry.workspaceActivated && entry.project && workspace && !showDetailedWorkspace
-          ? bookRoyaltySummary(workspace.royalties, workspace.authorId, entry.project.id)
-          : null;
         const projectActions = entry.project
           ? (workspace?.actionRequired ?? []).filter((a) => a.projectId === entry.project!.id)
           : [];
@@ -863,11 +893,10 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
 
         const stageSummary = entry.workspaceActivated ? deriveProjectStageSummary({ project: entry.project, workspaceActions: projectActions, outstandingPaise: entry.balance?.outstandingPaise }) : null;
         const progress = authorMilestoneProgress(entry.workspaceActivated ? entry.project?.milestones : undefined);
-        const {rows: milestones, completed} = progress;
+        const { rows: milestones, completed } = progress;
         const milestonePct = milestones.length > 0 ? Math.round((completed / milestones.length) * 100) : 0;
-        const matchedBook=entry.project?.bookId?coverCatalogue?.books.find(book=>book.id===entry.project?.bookId):undefined;
-        const cover=matchedBook?.cover||'';
-        const coverSrc=authorImage(cover);
+        const matchedBook = entry.project?.bookId ? coverCatalogue?.books.find((book) => book.id === entry.project?.bookId) : undefined;
+        const coverSrc = authorImage(matchedBook?.cover || '');
 
         const hasBalancedAmounts =
           entry.balance?.paidPaise != null && entry.balance.outstandingPaise != null;
@@ -879,79 +908,77 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
               : 0;
 
         const statusBadge = entry.isInternalTestRecord
-          ? { label: '₹0 Test', className: 'bg-[#F1F5F9] text-[#475569]', dot: 'bg-[#64748B]' }
+          ? { label: '₹0 Test', className: 'bg-[#F3F4F6] text-[#4B5563]', dot: 'bg-[#6B7280]' }
           : projectActions.length > 0 || stageSummary?.actionRequired
             ? { label: 'Action needed', className: 'bg-[#FFF4EC] text-[#AD5528]', dot: 'bg-[#CE6C2F]' }
             : entry.portalForJourney
               ? { label: 'Active', className: 'bg-[#ECFDF5] text-[#15803D]', dot: 'bg-[#15803D]' }
               : entry.signReady
                 ? { label: 'Ready to sign', className: 'bg-[#FFF4EC] text-[#AD5528]', dot: 'bg-[#CE6C2F]' }
-                : { label: 'In review', className: 'bg-[#EEF3FB] text-[#0A2A66]', dot: 'bg-[#0A2A66]' };
+                : { label: 'In review', className: 'bg-[#EEF2FF] text-[#0A2A66]', dot: 'bg-[#0A2A66]' };
 
         return (
           <section
             key={entry.key}
-            className="rounded-2xl border border-[#E5E9F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] sm:p-6"
+            className="rounded-xl border border-[#E5E7EB] bg-white p-5 transition-colors hover:border-[#0A2A66]/30"
             aria-label={cards.length > 1 ? `Publishing status for ${entry.heading}` : 'Publishing status'}
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 flex-1 items-start gap-4">
                 {entry.workspaceActivated ? (
-                  <span className="ua-book-placeholder relative overflow-hidden" aria-label={coverSrc?undefined:"Book cover not available"}>
-                    <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="ua-book-placeholder relative overflow-hidden" aria-label={coverSrc ? undefined : 'Book cover not available'}>
+                    <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
                     {coverSrc && (
                       <img
                         key={coverSrc}
                         src={coverSrc}
-                        alt={entry.bookTitle + " cover"}
+                        alt={entry.bookTitle + ' cover'}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         className="absolute inset-0 h-full w-full bg-white object-contain"
-                        onError={e => { e.currentTarget.hidden = true; }}
+                        onError={(e) => { e.currentTarget.hidden = true; }}
                       />
                     )}
                   </span>
                 ) : (
-                  <span className="grid size-12 shrink-0 place-items-center rounded-[14px] border border-[#E5E9F0] bg-[#F8FAFC]">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-[#E5E7EB] bg-[#F9FAFB]">
                     {entry.plan ? (
-                      <PlanPackageIcon planId={entry.plan.id} size={30} />
+                      <PlanPackageIcon planId={entry.plan.id} size={28} />
                     ) : (
-                      <BookOpen size={20} strokeWidth={1.7} className="text-[#0A2A66]" aria-hidden="true" />
+                      <BookOpen size={18} strokeWidth={1.7} className="text-[#0A2A66]" aria-hidden="true" />
                     )}
                   </span>
                 )}
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] font-medium text-[#64748B]">
-                      {entry.portalForJourney ? 'Your book' : 'Publishing request'}
-                    </span>
-                    <span className={'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ' + statusBadge.className}>
+                    <span className={'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold ' + statusBadge.className}>
                       <span className={'size-1.5 rounded-full ' + statusBadge.dot} aria-hidden="true" />
                       {statusBadge.label}
                     </span>
                   </div>
-                  <h3 className="text-[18px] font-semibold leading-snug tracking-[-0.02em] text-[#0F172A] break-words sm:text-[19px]">
+                  <h3 className="text-[17px] font-semibold leading-snug tracking-[-0.015em] text-[#111827] break-words">
                     {entry.heading}
                   </h3>
-                  <p className="text-[13px] text-[#64748B]">
-                    {showPlanSubtitle ? `${entry.planName} Plan` : null}
-                    {showPlanSubtitle && entry.plan?.comparison.format ? ' · ' : null}
-                    {entry.plan?.comparison.format}
-                    {projectStageLabel ? `${showPlanSubtitle || entry.plan?.comparison.format ? ' · ' : ''}${projectStageLabel}` : null}
-                  </p>
+                  {(showPlanSubtitle || projectStageLabel) && (
+                    <p className="text-[12.5px] text-[#6B7280]">
+                      {showPlanSubtitle ? `${entry.planName} Plan` : null}
+                      {showPlanSubtitle && projectStageLabel ? ' · ' : null}
+                      {projectStageLabel}
+                    </p>
+                  )}
                   {stageSummary?.actionRequired && (
-                    <p className="pt-0.5 text-[13px] font-medium text-[#AD5528]">
-                      Next step · {stageSummary.nextActionLabel}
+                    <p className="pt-0.5 text-[12.5px] font-medium text-[#AD5528]">
+                      {stageSummary.nextActionLabel}
                     </p>
                   )}
                 </div>
               </div>
 
               {hasBalancedAmounts && entry.balance ? (
-                <div className="w-full shrink-0 space-y-1.5 rounded-xl border border-[#EEF1F6] bg-[#F8FAFC] px-3.5 py-2.5 sm:w-[196px] sm:text-right">
+                <div className="w-full shrink-0 space-y-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3.5 py-2.5 sm:w-[190px] sm:text-right">
                   <div
                     className={
-                      'text-[16px] font-semibold leading-tight tabular-nums ' +
+                      'text-[15px] font-semibold leading-tight tabular-nums ' +
                       ((entry.balance.outstandingPaise ?? 0) > 0 ? 'text-[#AD5528]' : 'text-[#15803D]')
                     }
                   >
@@ -959,7 +986,7 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                       ? `${money.format((entry.balance.outstandingPaise ?? 0) / 100)} due`
                       : 'Settled'}
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
                     <span
                       className={
                         'block h-full rounded-full ' +
@@ -968,15 +995,15 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                       style={{ width: `${cardPaidRatio}%` }}
                     />
                   </div>
-                  <p className="text-[11.5px] text-[#64748B] tabular-nums">
+                  <p className="text-[11px] text-[#6B7280] tabular-nums">
                     {entry.balance.agreedTotalPaise === 0
-                      ? '₹0 Testing Plan'
-                      : `Paid ${money.format((entry.balance.paidPaise ?? 0) / 100)} / ${money.format(entry.balance.agreedTotalPaise / 100)}`}
+                      ? '₹0 Test'
+                      : `${money.format((entry.balance.paidPaise ?? 0) / 100)} / ${money.format(entry.balance.agreedTotalPaise / 100)}`}
                   </p>
                 </div>
               ) : (entry.balance || entry.cart || entry.confirmed || entry.selectedPrice !== undefined) ? (
-                <div className="shrink-0 sm:text-right text-[12px] text-[#64748B] tabular-nums">
-                  <strong className="block text-[18px] font-semibold tracking-[-0.02em] text-[#0F172A]">
+                <div className="shrink-0 sm:text-right text-[12px] text-[#6B7280] tabular-nums">
+                  <strong className="block text-[17px] font-semibold tracking-[-0.02em] text-[#111827]">
                     {money.format(
                       entry.balance
                         ? entry.balance.agreedTotalPaise / 100
@@ -987,89 +1014,33 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                     ? 'Agreed total'
                     : entry.confirmed || entry.cart
                       ? 'Includes GST'
-                      : `Plus ${PUBLISHING_PLAN_GST_RATE}% GST`}
+                      : `+${PUBLISHING_PLAN_GST_RATE}% GST`}
                 </div>
               ) : null}
             </div>
 
             {milestones.length > 0 && (
-              <div className="mt-4 space-y-2 border-t border-[#F1F5F9] pt-4">
-                <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                  <span className="font-medium text-[#475569]">Production progress</span>
-                  <span className="font-semibold tabular-nums text-[#0F172A]">
-                    {completed} of {milestones.length} · {milestonePct}%
+              <div className="mt-4 space-y-2 border-t border-[#F3F4F6] pt-3.5">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="font-medium text-[#4B5563]">Progress</span>
+                  <span className="font-semibold tabular-nums text-[#111827]">
+                    {completed}/{milestones.length} · {milestonePct}%
                   </span>
                 </div>
-                <div className="flex gap-1.5" role="img" aria-label={`${completed} of ${milestones.length} milestones complete`}>
-                  {milestones.map(m => (
+                <div className="flex gap-1" role="img" aria-label={`${completed} of ${milestones.length} milestones complete`}>
+                  {milestones.map((m) => (
                     <span
                       key={m.id}
                       title={m.title + ' · ' + m.label}
-                      className={'h-1.5 min-w-0 flex-1 rounded-full ' + (m.done ? 'bg-[#0A2A66]' : m.review ? 'bg-[#CE6C2F]' : 'bg-[#E5E9F0]')}
+                      className={'h-1.5 min-w-0 flex-1 rounded-full ' + (m.done ? 'bg-[#0A2A66]' : m.review ? 'bg-[#CE6C2F]' : 'bg-[#E5E7EB]')}
                     />
                   ))}
                 </div>
-                <details className="text-[13px] text-[#64748B]">
-                  <summary className="inline-flex cursor-pointer list-none items-center gap-1 py-1 font-medium text-[#0A2A66] [&::-webkit-details-marker]:hidden">
-                    <span>Milestone details</span>
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </summary>
-                  <ol className="mt-1 divide-y divide-[#EEF1F6]">
-                    {milestones.map(row => (
-                      <li key={row.id} className="flex flex-wrap justify-between gap-2 py-2">
-                        <span className="text-[#334155]">{row.title}</span>
-                        <span className={row.review ? 'font-semibold text-[#AD5528]' : ''}>{row.label}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              </div>
-            )}
-
-            {entry.plan && !entry.workspaceActivated && (
-              <details className="my-4 rounded-xl border border-[#EEF1F6] bg-[#F8FAFC] px-4 py-2.5">
-                <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between text-[13px] font-medium text-[#0F172A] [&::-webkit-details-marker]:hidden">
-                  Plan inclusions <ChevronDown size={15} aria-hidden="true" className="text-[#64748B]" />
-                </summary>
-                <ul className="mt-2 grid gap-1.5 pb-1 text-[13px] text-[#53647C] sm:grid-cols-2">
-                  {entry.plan.features.map((feature) => (
-                    <li key={feature}>{feature}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-
-            {!entry.workspaceActivated && (
-              <div className="relative my-5">
-                <span aria-hidden="true" className="pointer-events-none absolute inset-x-[10%] top-[15px] h-[1.5px] bg-[#E5E9F0]" />
-                <ol className="relative grid grid-cols-5 gap-1.5 text-center text-[11.5px] font-medium" aria-label="Publishing progress">
-                  {steps.map(({ label, Icon }, index) => (
-                    <li
-                      key={label}
-                      aria-current={index === entry.stage ? 'step' : undefined}
-                      className={index === entry.stage ? 'text-[#0A2A66] font-semibold' : index < entry.stage ? 'text-[#15803D]' : 'text-[#64748B]'}
-                    >
-                      <span
-                        className={
-                          'mx-auto mb-1.5 grid size-[30px] place-items-center rounded-full border bg-white ' +
-                          (index < entry.stage
-                            ? 'border-[#15803D]/30 bg-[#ECFDF5] text-[#15803D]'
-                            : index === entry.stage
-                              ? 'border-[#0A2A66] bg-[#0A2A66] text-white ring-4 ring-[#0A2A66]/12'
-                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]')
-                        }
-                      >
-                        {index < entry.stage ? <Check size={14} strokeWidth={2.2} aria-label="Complete" /> : <Icon size={14} strokeWidth={1.75} aria-hidden="true" />}
-                      </span>
-                      <span className="block truncate">{index === 4 && entry.isSettled ? 'Activation' : label}</span>
-                    </li>
-                  ))}
-                </ol>
               </div>
             )}
 
             {entry.request && !entry.workspaceActivated && (
-              <div className="mb-4">
+              <div className="my-4">
                 <AgreementMilestones progress={entry.request.progress} status={entry.request.status} />
                 {entry.request.returnedNote && apiOrigin && (
                   <ReturnedRequestNoticeAndResubmit
@@ -1082,115 +1053,64 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
               </div>
             )}
 
-            {royalty && (
-              <section aria-label="Published royalty statements" className="mt-4 rounded-xl border border-[#EEF1F6] bg-[#F8FAFC] px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-[13px] font-semibold text-[#0F172A]">Royalties for this book</h4>
-                  <a className="inline-flex min-h-9 items-center text-[13px] font-medium text-[#0A2A66] underline underline-offset-4"
-                    href={publishingSectionHref(portalUrl, 'royalties')}>All statements</a>
-                </div>
-                <dl className="mt-1.5 grid grid-cols-1 gap-3 text-[13px] tabular-nums text-[#64748B] sm:grid-cols-3">
-                  <div><dt>Copies sold</dt><dd className="font-semibold text-[#0F172A]">{royalty.units.toLocaleString('en-IN')}</dd></div>
-                  <div><dt>Paid to you</dt><dd className="font-semibold text-[#0F172A]">{money.format(royalty.paid / 100)}</dd></div>
-                  <div><dt>Awaiting payout</dt><dd className="font-semibold text-[#0F172A]">{money.format(royalty.pending / 100)}</dd></div>
-                </dl>
-              </section>
-            )}
-
-            <div className="mt-4 flex flex-col gap-3 border-t border-[#F1F5F9] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="space-y-1 text-[13px] text-[#64748B]" role="status">
-                <p className="font-medium text-[#0F172A]">
+            <div className="mt-4 flex flex-col gap-3 border-t border-[#F3F4F6] pt-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="space-y-1 text-[13px] text-[#6B7280]" role="status">
+                <p className="font-medium text-[#111827]">
                   {entry.portalForJourney
-                    ? progress.summary || projectStageLabel || 'Publishing workspace active'
+                    ? progress.summary || projectStageLabel || 'Active'
                     : entry.isSettled
-                      ? 'Payment confirmed · Account activation pending'
+                      ? 'Payment confirmed'
                       : entry.statusText}
                 </p>
-                {projectActions.length > 0 && (
-                  <p className="text-xs font-medium text-[#AD5528]">
-                    {projectActions.length === 1
-                      ? '1 pending author action requires your review'
-                      : `${projectActions.length} pending author actions require your review`}
-                  </p>
-                )}
                 {entry.balance?.status === 'reconciliation_required' ? (
-                  <p>We’re checking your payment. Please wait before paying again.</p>
+                  <p className="text-xs">Checking payment. Please wait.</p>
                 ) : !hasBalancedAmounts && entry.confirmed ? (
                   <p className="text-xs tabular-nums">{money.format(entry.confirmed.totalAmount)} confirmed</p>
                 ) : !hasBalancedAmounts && entry.cart && entry.verifiedExecution ? (
-                  <p className="text-xs tabular-nums">{money.format(entry.cart.total)} payable at checkout</p>
+                  <p className="text-xs tabular-nums">{money.format(entry.cart.total)} payable</p>
                 ) : null}
                 {entry.verifiedExecution && !unavailable && entry.balance?.hostedPayment && (
                   entry.balance.hostedPayment.pending
-                    ? <p role="status">Payment awaiting confirmation. Please do not pay again.</p>
-                    : entry.balance.hostedPayment.url && <div className="space-y-2">
+                    ? <p role="status" className="text-xs">Payment awaiting confirmation.</p>
+                    : entry.balance.hostedPayment.url && (
                         <a className={actionClass} href={entry.balance.hostedPayment.url} target="_blank" rel="noopener noreferrer">Pay with Razorpay</a>
-                        <p className="text-xs">Already paid? Wait for the publishing team to confirm your payment.</p>
-                      </div>
+                      )
                 )}
                 {entry.verifiedExecution && entry.balance?.razorpayTestBalance && (
-                  <div className="space-y-1 rounded-xl border border-[#E5E9F0] bg-[#F8FAFC] p-3 text-xs tabular-nums">
-                    <strong>Razorpay test invoice · {entry.balance.razorpayTestBalance.status === 'paid' ? 'Paid' :
+                  <div className="space-y-1 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-xs tabular-nums">
+                    <strong>Test invoice · {entry.balance.razorpayTestBalance.status === 'paid' ? 'Paid' :
                       entry.balance.razorpayTestBalance.status === 'partially_paid' ? 'Partially paid' : 'Issued'}</strong>
-                    <p>Simulated payment {money.format(entry.balance.razorpayTestBalance.paidPaise / 100)} · Test balance {money.format(entry.balance.razorpayTestBalance.outstandingPaise / 100)}</p>
-                    {testCheckout?.action==='refresh' && entry.balance.razorpayTestBalance.status==='paid' && (
-                      <p role="status">Waiting for Razorpay confirmation. Refresh the status in a moment. No further payment is needed.</p>
-                    )}
-                    <p>Simulated payments do not change your commercial balance.</p>
+                    <p>{money.format(entry.balance.razorpayTestBalance.paidPaise / 100)} paid · {money.format(entry.balance.razorpayTestBalance.outstandingPaise / 100)} balance</p>
                     {entry.balance.razorpayTestBalance.checkoutUrl && (
                       <a className={actionClass} href={entry.balance.razorpayTestBalance.checkoutUrl} target="_blank" rel="noopener noreferrer">Open Razorpay test checkout</a>
                     )}
                   </div>
                 )}
                 {testCheckout && !entry.portalForJourney && (
-                  testCheckout.action==='review' ? <p>Invoice creation is pending review. Contact the staging administrator.</p> :
-                  testCheckout.action==='active' ? <p>Test workspace activated. Refresh your account to open it.</p> :
+                  testCheckout.action === 'review' ? <p className="text-xs">Invoice creation pending review.</p> :
+                  testCheckout.action === 'active' ? <p className="text-xs">Test workspace activated. Refresh to open.</p> :
                   <button type="button" className={actionClass} disabled={Boolean(settlingTestId)}
-                    onClick={()=>void handleTestInvoice(entry.agreementId!,testCheckout)}>
-                    {settlingTestId===entry.agreementId ? 'Checking…' : testCheckout.action==='create'
-                      ? 'Create Razorpay test invoice' : testCheckout.action==='activate' ? 'Activate test workspace' : 'Refresh test payment'}
+                    onClick={() => void handleTestInvoice(entry.agreementId!, testCheckout)}>
+                    {settlingTestId === entry.agreementId ? 'Checking…' : testCheckout.action === 'create'
+                      ? 'Create Razorpay test invoice' : testCheckout.action === 'activate' ? 'Activate test workspace' : 'Refresh test payment'}
                   </button>
                 )}
                 {entry.balance?.nextDue && <p className="text-xs tabular-nums">
-                  Next instalment · {money.format(entry.balance.nextDue.amountPaise / 100)} due {entry.balance.nextDue.date}
+                  Next · {money.format(entry.balance.nextDue.amountPaise / 100)} due {entry.balance.nextDue.date}
                 </p>}
-                {entry.verifiedExecution &&
-                  !entry.balance &&
-                  !entry.confirmed &&
-                  !entry.portalForJourney && (
-                    <p className="text-xs">Payment details become available once agreement and payment terms are confirmed.</p>
-                  )}
                 {entry.isInternalTestRecord && !testCheckout && (
-                  <p className="text-xs text-[#64748B]">
-                    {entry.project?.plan?.source === 'razorpay_test' ? 'Razorpay test workspace · excluded from billing' :
-                      '₹0 · No payment or GST invoice. Excluded from commercial billing.'}
-                  </p>
+                  <p className="text-xs text-[#6B7280]">₹0 Test</p>
                 )}
                 {settlementError && settlingTestId === null && (entry.canSettleZeroDueTest || testCheckout) && (
                   <p role="alert" className="text-xs font-medium text-[#B42318]">
                     {settlementError}
                   </p>
                 )}
-                {unavailable && <p className="text-xs">Some publishing records could not be refreshed.</p>}
+                {unavailable && <p className="text-xs">Refresh to update records.</p>}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {entry.workspaceActivated && entry.verifiedExecution && entry.agreementId &&
-                  entry.balance?.status === 'outstanding' && (entry.balance.outstandingPaise ?? 0) > 0 && !showDetailedWorkspace && (
-                  <a className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] font-medium text-[#0A2A66] transition-colors hover:bg-[#F8FAFC]"
-                    href={publishingSectionHref(portalUrl, 'payments', undefined, entry.agreementId)}>
-                    View payment details
-                  </a>
-                )}
-                {entry.workspaceActivated && entry.project && !showDetailedWorkspace && (
-                  <a className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
-                    href={bookRecordsHref(entry.project.id, 'files')}>
-                    Manuscript
-                  </a>
-                )}
-                {progress.review && entry.project && !showDetailedWorkspace ? (
-                  <a className={actionClass} href={bookRecordsHref(entry.project.id,'proofs')}>Review final proof</a>
-                ) : entry.portalForJourney ? (
+                {entry.portalForJourney ? (
                   <a
                     className={actionClass + ' shrink-0 whitespace-nowrap'}
                     href={
@@ -1209,15 +1129,15 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                     className={actionClass + ' shrink-0 gap-2 whitespace-nowrap disabled:opacity-50'}
                   >
                     {settlingTestId === entry.agreementId ? <AstralinkBusyIcon /> : null}
-                    Activate workspace · ₹0
+                    Activate · ₹0
                   </button>
                 ) : entry.request ? (
                   <a className={actionClass + ' shrink-0 whitespace-nowrap'} href={publishingSectionHref(portalUrl, entry.verifiedExecution ? 'payments' : 'agreements', undefined, entry.request.agreementId)}>
                     {entry.signReady
-                      ? 'Review & sign agreement'
+                      ? 'Review & sign'
                       : entry.verifiedExecution
-                        ? 'View payment details'
-                        : 'View agreement request'}
+                        ? 'View payments'
+                        : 'View status'}
                   </a>
                 ) : entry.canResume && !entry.isSettled && entry.plan ? (
                   <button
@@ -1228,15 +1148,14 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                     {entry.stage === 0
                       ? 'Request agreement'
                       : entry.stage === 2
-                        ? 'Review & sign agreement'
-                        : 'Continue publishing request'}
+                        ? 'Review & sign'
+                        : 'Continue'}
                   </button>
                 ) : null}
               </div>
             </div>
 
-            {/* Expandable Unified Author Project Workspace (only after verified execution + authorized entitlement) */}
-            {showDetailedWorkspace && entry.workspaceActivated && (
+            {entry.workspaceActivated && (
               <AuthorProjectWorkspace
                 user={user}
                 apiOrigin={apiOrigin}
@@ -1251,9 +1170,9 @@ export function PublishingJourney({ user, selectedPlanId, plans, orders, continu
                 workspaceActions={projectActions}
                 balance={entry.balance}
                 isInternalTestRecord={entry.isInternalTestRecord}
-                key={JSON.stringify([user.uid,entry.key,entry.project?.id,entry.agreementId,recordsTarget?.section])}
+                key={JSON.stringify([user.uid, entry.key, entry.project?.id, entry.agreementId, recordsTarget?.section])}
                 defaultExpanded={Boolean(recordsTarget)}
-                initialSection={recordsTarget?.section??'progress'}
+                initialSection={recordsTarget?.section ?? 'progress'}
                 onRefreshWorkspace={() => setRefreshNonce((n) => n + 1)}
               />
             )}

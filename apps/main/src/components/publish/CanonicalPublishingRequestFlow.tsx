@@ -5,14 +5,14 @@ import {AuthorReceipts} from './AuthorReceipts';
 import { agreementInbox, publishingSectionHref, ACCOUNT_PUBLISHING_PATH } from '../../lib/unifiedAccountRoutes';
 import React,{useEffect,useRef,useState} from 'react';
 import {sendEmailVerification,type User} from 'firebase/auth';
-import {ChevronDown} from 'lucide-react';
+import {ChevronDown,Plus} from 'lucide-react';
 import {useAuth} from '../../context/AuthContext';
 import type {UserProfile} from '../../services/userOrdersService';
 import {isSyntheticMobileEmail} from '../../lib/authIdentifiers';
 import {PUBLIC_ZERO_TEST_PLAN_ID} from '../../data/publishingData';
 import {PlanPackageIcon} from '../plans/PlanPackageIcon';
 import {AstralinkLoader} from '../common/AstralinkLoader';
-import {AgreementMilestones} from './AgreementMilestones';
+import {AccountBookShelf,type AccountBookCardItem} from '../account/AccountBookShelf';
 import {canonicalDraftKey,canonicalTabStorage,readCanonicalSessionDraft,writeCanonicalSessionDraft,clearCanonicalSessionDraft} from '../../features/agreements/canonicalSessionDraft';
 import {AGREEMENT_PREAMBLE_TEXT,DEFAULT_AGREEMENT_CLAUSES} from '../../../../admin/src/features/agreements/standardPublishingTerms';
 import {ReturnedRequestNoticeAndResubmit} from './ReturnedRequestResubmitForm';
@@ -33,17 +33,6 @@ export const hostedIntake = import.meta.env.VITE_PUBLISHING_API_URL === 'same-or
  typeof window !== 'undefined' && window.location.protocol === 'https:'
  ? {apiUrl:window.location.origin,authorPortalUrl:agreementInbox} : null;
 
-export function TermsPreview(){
- return <details className="rounded-xl border border-[#E2E6EC] bg-white text-sm">
-  <summary className="cursor-pointer px-4 py-3.5 font-semibold text-[#0A2A66]">Preview the publishing agreement</summary>
-  <div className="max-h-[45vh] space-y-4 overflow-auto border-t border-[#E2E6EC] p-4 leading-6 text-[#344561]" tabIndex={0}>
-   <p>Standard terms for review. Your final agreement will include your book, plan and approved changes.</p>
-   <p>{AGREEMENT_PREAMBLE_TEXT}</p>
-   {DEFAULT_AGREEMENT_CLAUSES.map(c=><div key={c.id}><h4 className="font-sans font-semibold">{c.heading}</h4><p>{c.body}</p></div>)}
-  </div>
- </details>;
-}
-
 function Progress({step}:{step:number}){
  return <ol aria-label="Publishing progress" className="mb-5 grid grid-cols-5 gap-1 sm:gap-3">
   {['Sign in','Book details','Agreement','Review','Payment'].map((name,i)=>
@@ -55,13 +44,18 @@ function Progress({step}:{step:number}){
 }
 
 export function AgreementInbox({user}:{user:User}){
- return <section className="space-y-4 py-5">
-  <div className="flex items-center justify-between gap-3"><h1 className="font-serif text-3xl">Agreements</h1>
-   <a className={secondary} href="/plans">Choose a plan</a></div>
-  <p className="text-sm leading-6 text-[#53647C]">Choose a plan, add your book details and send your changes for review. Your agreement will appear here before payment.</p>
+ return <section className="space-y-4">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+   <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Agreements</h1>
+   <a className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A]" href="/plans">
+    <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true"/>
+    <span>New book</span>
+   </a>
+  </div>
   {user.emailVerified && hostedIntake ? <RequestStatuses user={user} target={hostedIntake}/> :
-   <a className={secondary} href="/account">{user.emailVerified?'Open publishing records':'Verify your email on the dashboard'}</a>}
-  <TermsPreview/>
+   <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-4">
+    <a className={secondary} href="/account">{user.emailVerified?'Open publishing records':'Verify your email on Dashboard'}</a>
+   </div>}
  </section>;
 }
 
@@ -79,10 +73,10 @@ function SignedCopy({user,id,origin}:{user:User;id:string;origin:string}){
   finally{setBusy(false);}
  }
  return <div>
-  <button type="button" className={secondary} onClick={()=>void download()} disabled={busy}>
-   {busy?'Checking signed copy…':'Download signed PDF'}
+  <button type="button" className="inline-flex min-h-8 w-full items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11.5px] font-semibold text-[#0A2A66] hover:border-[#0A2A66] disabled:opacity-50 cursor-pointer" onClick={()=>void download()} disabled={busy}>
+   {busy?'Checking…':'Download signed PDF'}
   </button>
-  {failed&&<p role="alert" className="mt-2 text-sm text-[#B42318]">Signed PDF unavailable. Refresh the agreement or contact Astralink.</p>}
+  {failed&&<p role="alert" className="mt-1 text-[11px] text-[#B42318]">PDF unavailable.</p>}
  </div>;
 }
 
@@ -107,40 +101,52 @@ function RequestStatuses({user,target}:{user:User;target:CanonicalRequestTarget}
   return ()=>window.removeEventListener('focus',onFocus);
  },[]);
 
- return <section className="rounded-2xl bg-white border border-[#E2E6EC] p-5 space-y-3">
+ const shelfItems:AccountBookCardItem[]=(result?.requests??[]).map(row=>{
+  const isComplete=row.status==='completed';
+  const isVerified=isComplete&&row.progress?.executionVerified===true;
+  const isClosed=row.status==='closed';
+  const isAction=row.status==='ready'||row.status==='invitation_required';
+  const stepIndex:AccountBookCardItem['stepIndex']=isVerified?3:(isAction||isComplete)?1:0;
+  const statusLabel=isComplete&&!row.progress?.executionVerified?'Verification needed':requestStatusLabels[row.status];
+  const statusTone:AccountBookCardItem['statusTone']=isClosed?'muted':isVerified?'done':isAction?'action':'progress';
+  const badgeLabel=row.status==='ready'?'Sign':isVerified?'Signed':row.status==='invitation_required'?'Invite':isClosed?'Closed':undefined;
+  const canOpen=!isClosed&&(target!==hostedIntake||['ready','completed','changes_requested'].includes(row.status));
+  const actionHref=canOpen?(target===hostedIntake?publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'agreements',undefined,row.agreementId):target.authorPortalUrl):undefined;
+  const actionLabel=isVerified?'View agreement':row.status==='ready'?'Review & sign':row.status==='changes_requested'?'View changes':'View status';
+  const hasExtra=Boolean(row.returnedNote||(target===hostedIntake&&isVerified));
+  return {
+   id:row.agreementId,
+   title:row.bookTitle,
+   subtitle:row.planName,
+   stepIndex,
+   stepLabels:['Submitted','Sign','Signed'],
+   statusLabel,
+   statusTone,
+   badgeLabel,
+   actionHref,
+   actionLabel:canOpen?actionLabel:undefined,
+   extraContent:hasExtra?<>
+    {row.returnedNote&&<ReturnedRequestNoticeAndResubmit user={user} target={target} request={row} onResubmitted={()=>setRefresh(v=>v+1)}/>}
+    {target===hostedIntake&&isVerified&&<>
+     <SignedCopy key={'pdf:'+user.uid+':'+row.agreementId} user={user} id={row.agreementId} origin={target.apiUrl}/>
+     <AuthorReceipts key={user.uid+':'+row.agreementId} user={user} id={row.agreementId}/>
+    </>}
+   </>:undefined,
+  };
+ });
+
+ return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-2">
-   <h3 className="font-serif text-xl font-bold text-[#0A2A66]">My publishing requests</h3>
-   <button type="button" className={ghostButton} disabled={loading} onClick={()=>setRefresh(value=>value+1)}>Refresh status</button>
+   <span className="text-[13px] font-medium text-[#6B7280]">{loading?'':`${shelfItems.length} ${shelfItems.length===1?'agreement':'agreements'}`}</span>
+   <button type="button" className={ghostButton} disabled={loading} onClick={()=>setRefresh(value=>value+1)}>Refresh</button>
   </div>
-  {loading&&<AstralinkLoader label="Checking request status" />}
-  {error&&<p role="alert" className="text-sm text-[#B42318]">Request status is unavailable. Try refreshing.</p>}
-  {!loading&&result?.requests.length===0&&<p className="text-sm text-[#53647C]">You have no publishing requests yet.</p>}
+  {loading&&<AstralinkLoader label="Loading agreements" />}
+  {error&&<p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B42318]">Agreements unavailable. Refresh to retry.</p>}
   {target===hostedIntake&&result?.requests.some(row=>row.status==='invitation_required')&&
-   <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm">
-    <p>Use the invitation ID and private code sent to your email to open your agreement.</p>
+   <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm">
     <AuthorInvitation key={user.uid} user={user} origin={target.apiUrl} onLinked={()=>setRefresh(n=>n+1)}/>
    </div>}
-  {result&&result.requests.length>0&&<ul className="divide-y divide-[#E2E6EC]">
-   {result.requests.map(row=><li key={row.agreementId} className="py-3.5 space-y-2 break-words">
-    <p className="text-sm font-semibold text-[#1D1D1F]">{row.bookTitle}</p>
-    <p className="text-sm text-[#53647C]">{row.planName} · {row.status==='completed'&&!row.progress?.executionVerified?'Execution verification required':requestStatusLabels[row.status]}</p>
-    <AgreementMilestones progress={row.progress} status={row.status}/>
-    {row.returnedNote && (
-      <ReturnedRequestNoticeAndResubmit
-        user={user}
-        target={target}
-        request={row}
-        onResubmitted={() => setRefresh((value) => value + 1)}
-      />
-    )}
-    {target===hostedIntake&&row.status==="completed"&&row.progress?.executionVerified&&<>
-      <SignedCopy key={'pdf:'+user.uid+':'+row.agreementId} user={user} id={row.agreementId} origin={target.apiUrl}/>
-      <AuthorReceipts key={user.uid+":"+row.agreementId} user={user} id={row.agreementId}/>
-    </>}
-    {row.status!=='closed'&&(target!==hostedIntake||['ready','completed','changes_requested'].includes(row.status))&&<a className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 text-[#0A2A66]" href={target===hostedIntake?publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'agreements',undefined,row.agreementId):target.authorPortalUrl}>{row.progress?.executionVerified?'View agreement and payment details':row.status==='ready'?'Review agreement':row.status==='changes_requested'?'View requested changes':'Track agreement'}</a>}
-   </li>)}
-  </ul>}
-  {result?.truncated&&<p className="text-sm text-[#53647C]">Contact the publishing team for help finding older requests.</p>}
+  {!loading&&!error&&<AccountBookShelf items={shelfItems} newBookHref="/plans" showNewBookTile ariaLabel="Your agreements"/>}
  </section>;
 }
 
@@ -149,28 +155,19 @@ export function CanonicalPublishingRequestFlow({target,initialPlanId}:{target:Ca
  if(!authReady)return <AstralinkLoader label="Checking your account" />;
  if(target===hostedIntake && !user) return <>
   <Progress step={0}/>
-  <div className="mb-6 space-y-2"><TermsPreview/></div>
-  <section className="rounded-2xl border border-[#E4DFD6] bg-white p-6 sm:p-8 space-y-5 shadow-[0_18px_48px_-34px_rgba(20,24,36,0.16)]">
-   <div className="space-y-2">
-    <h2 className="font-serif text-2xl font-medium text-[#141824]">Sign in to save your book details</h2>
-    <p className="text-sm leading-relaxed text-[#5B6472]">Your publishing request and agreement stay linked safely to your author account. No payment is requested until your agreement is approved.</p>
-   </div>
-   <div className="flex flex-wrap gap-2 text-xs font-medium text-[#334155]">
-    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">1. Author account</span>
-    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">2. Book details</span>
-    <span className="rounded-full border border-[#E4DFD6] bg-[#FAF9F5] px-3 py-1.5">3. Review &amp; sign agreement</span>
-   </div>
+  <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-4">
+   <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Sign in to continue</h2>
    <div className="flex flex-wrap items-center gap-3 pt-1">
-    <button type="button" className={primary} onClick={()=>openAuthModal({initialMode:'login',reason:'Sign in or create your author account to continue with your selected publishing plan.'})}>Continue with Author Account</button>
-    <button type="button" className={secondary} onClick={()=>openAuthModal({initialMode:'register',reason:'Create your author account to start your publishing request.'})}>Create new account</button>
+    <button type="button" className={primary} onClick={()=>openAuthModal({initialMode:'login',reason:'Sign in or create your author account to continue.'})}>Continue with Author Account</button>
+    <button type="button" className={secondary} onClick={()=>openAuthModal({initialMode:'register',reason:'Create your author account to start.'})}>Create account</button>
    </div>
   </section>
  </>;
  if(target===hostedIntake && (!user?.email||isSyntheticMobileEmail(user.email)))return <section className="space-y-4">
-  <p>This plan needs a verified email. Use your Google or email account to continue.</p>
+  <p>This plan needs a verified email.</p>
   <button type="button" className={primary} onClick={()=>openAuthModal({initialMethod:'email'})}>Use another account</button>
  </section>;
- if(!user||!user.email||isSyntheticMobileEmail(user.email))return <section className="bg-white rounded-2xl border border-[#E2E6EC] p-6 space-y-4 max-w-xl mx-auto"><h2 className="font-serif text-2xl font-bold text-[#0A2A66]">Sign in</h2><p className="text-sm text-[#53647C]">Use a verified email address to continue.</p><button className={primary} onClick={()=>openAuthModal({initialMethod:'email',reason:'Sign in with your email for your publishing request.'})}>Sign in</button></section>;
+ if(!user||!user.email||isSyntheticMobileEmail(user.email))return <section className="bg-white rounded-xl border border-[#E5E7EB] p-6 space-y-4 max-w-xl mx-auto"><h2 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Sign in</h2><p className="text-sm text-[#6B7280]">Use a verified email address.</p><button className={primary} onClick={()=>openAuthModal({initialMethod:'email',reason:'Sign in with your email to continue.'})}>Sign in</button></section>;
  return <RequestForm key={user.uid+':'+initialPlanId} user={user} userProfile={userProfile} target={target} initialPlanId={initialPlanId}/>;
 }
 
@@ -308,15 +305,15 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    {selected&&!changePlan?<div className="flex items-center gap-3 rounded-xl border border-[#E2E6EC] p-3.5"><PlanPackageIcon planId={selected.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={36}/><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><strong className="text-[#0A2A66]">{selected.planName}</strong>{selected.isInternalTestPlan&&<span className="text-xs font-medium text-[#AD5528]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</div><p className="text-sm tabular-nums text-[#53647C]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(selected.basePricePaise/100)}</p></div>{target!==hostedIntake&&<button type="button" className="min-h-11 px-2 text-sm font-semibold text-[#0A2A66] underline underline-offset-4 cursor-pointer" onClick={()=>setChangePlan(true)}>Change</button>}</div>:<fieldset className="space-y-2"><legend className="mb-2 text-sm font-semibold text-[#0A2A66]">Choose your plan</legend>{plans.map(p=><label key={p.planId} className={'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-3.5 transition-colors '+(planId===p.planId?'border-[#0A2A66] bg-[#F5F6F8]':'border-[#E2E6EC] hover:border-[#0A2A66]/40')}><input type="radio" name="canonical-plan" value={p.planId} checked={planId===p.planId} onChange={()=>setPlanId(p.planId)} className="size-4 accent-[#0A2A66]"/><PlanPackageIcon planId={p.planId.toLowerCase().replace(/^starlight$/,'starlite')} size={30}/><span className="min-w-0 flex-1 font-medium text-[#1D1D1F]">{p.planName}{p.isInternalTestPlan&&<span className="ml-2 text-xs font-medium text-[#AD5528]">{p.planId===PUBLIC_ZERO_TEST_PLAN_ID?'· ₹0 Testing Plan':'· Internal test'}</span>}</span><span className="text-sm font-semibold tabular-nums text-[#0A2A66]">{new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p.basePricePaise/100)}</span></label>)}{selected&&<button type="button" className={secondary} onClick={()=>setChangePlan(false)}>Done</button>}</fieldset>}
    </section>
    {!selected&&<p className="text-xs text-[#53647C]">{planId&&!loading?'The requested plan is unavailable. Choose a current package to continue.':'Select an available plan.'}</p>}
-   {selected&&<p className="text-xs text-[#53647C]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'₹0 Testing Plan: complete the full agreement review, digital signing, and instant ₹0 workspace activation without payment.':selected.isInternalTestPlan?'Internal Test Plan (₹0, non-production only): requires Admin review, both signatures, and zero-due test settlement. Excluded from commercial billing and GST invoices.':'Final charges are confirmed in your agreement before any payment is requested.'}</p>}
-   <div className="space-y-3.5 border-t border-[#E2E6EC] pt-4">
-    <h3 className="text-base font-semibold text-[#0A2A66]">Author details</h3>
+   {selected&&<p className="text-xs text-[#6B7280]">{selected.planId===PUBLIC_ZERO_TEST_PLAN_ID?'₹0 Testing Plan':selected.isInternalTestPlan?'Internal Test Plan (₹0)':''}</p>}
+   <div className="space-y-3.5 border-t border-[#E5E7EB] pt-4">
+    <h3 className="text-base font-semibold text-[#111827]">Author details</h3>
     <div className="space-y-1">
      <div className="flex flex-wrap items-center justify-between gap-2">
       <label className="text-sm font-medium text-[#1D1D1F]" htmlFor="canonical-author-name">Full legal name</label>
       {linkedAuthor && (
-       <span className="inline-flex items-center rounded-full bg-[#EEF3FB] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
-        Linked to your account
+       <span className="inline-flex items-center rounded-md bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#0A2A66]">
+        Linked to your profile
        </span>
       )}
      </div>
@@ -330,11 +327,6 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
       value={linkedAuthor ? linkedAuthor.name : name}
       onChange={e=>{ if(!linkedAuthor) setName(e.target.value); }}
      />
-     {linkedAuthor && (
-      <p className="text-xs text-[#53647C]">
-       Legal name and email are linked to your verified author account. Use Pen name below for a book pen name, or edit your profile in My Profile.
-      </p>
-     )}
     </div>
     <label className="block text-sm font-medium text-[#1D1D1F]">
      Account email <span className="font-normal text-[#53647C]">(verified)</span>
@@ -354,8 +346,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
     <h3 className="text-base font-semibold text-[#0A2A66]">Book information</h3>
     <div>
      <label className="block text-sm font-medium text-[#1D1D1F]" htmlFor="canonical-book-title">Book title</label>
-     <input id="canonical-book-title" aria-describedby="canonical-book-title-hint" className={inputClass} required maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Echoes of Dawn"/>
-     <p id="canonical-book-title-hint" className="mt-1.5 text-xs text-[#53647C]">A working title is fine — you can finalize it later with our editorial team.</p>
+     <input id="canonical-book-title" className={inputClass} required maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Echoes of Dawn"/>
     </div>
     <div>
      <label className="block text-sm font-medium text-[#1D1D1F]" htmlFor="canonical-book-language">Language <span className="font-normal text-[#53647C]">(optional)</span></label>
@@ -374,7 +365,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
     <label className="block text-sm font-medium text-[#1D1D1F]">Estimated pages <span className="font-normal text-[#53647C]">(optional)</span><input className={inputClass} type="number" min="1" max="10000" value={pages} onChange={e=>setPages(e.target.value)}/></label>
     <label className="block text-sm font-medium text-[#1D1D1F]">Other requirements <span className="font-normal text-[#53647C]">(optional)</span><textarea className={inputClass} rows={3} maxLength={1500} value={requirements} onChange={e=>setRequirements(e.target.value)}/></label>
    </div>
-   <label className="flex items-start gap-2.5 text-sm text-[#53647C] cursor-pointer"><input type="checkbox" className="mt-1 size-4 accent-[#0A2A66]" checked={rememberDraft} onChange={e=>setRememberDraft(e.target.checked)}/><span>Remember this draft in this browser tab (up to two hours). Includes your contact and book details and comments, not your billing address. Avoid this on a shared device.</span></label>
+   <label className="flex items-center gap-2.5 text-sm text-[#53647C] cursor-pointer"><input type="checkbox" className="size-4 accent-[#0A2A66]" checked={rememberDraft} onChange={e=>setRememberDraft(e.target.checked)}/><span>Save draft in this browser</span></label>
    {restored&&<p className="text-xs text-[#53647C]">Draft restored. Review current plan details and re-enter your billing address if needed.</p>}
    {draftStorageFailed&&<p role="status" className="text-xs text-[#B42318]">This browser could not save the draft.</p>}
    {selected&&((!selected.testEnvironmentOnly&&!selected.isInternalTestPlan&&selected.basePricePaise>0)||code)&&<div className="space-y-2">
@@ -391,7 +382,7 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
    <button className={primary} type="submit" disabled={!selected||busy||loading}>Continue to agreement</button>
    </>:<>
    {savings}
-   <p className="rounded-xl border border-[#E2E6EC] bg-[#F8FAFC] px-4 py-3 text-sm text-[#53647C]">Draft for publisher review — not a signed agreement. No payment is collected while our team reviews your request.</p>
+   <p className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-4 py-2.5 text-sm text-[#4B5563]">Draft for review · No payment now</p>
 
    <details open className="group rounded-xl border border-[#E2E6EC] bg-white">
     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
@@ -454,9 +445,8 @@ function RequestForm({user,userProfile,target,initialPlanId}:{user:User;userProf
     </div>
    </details>
 
-   <div className="space-y-2 pt-1">
+   <div className="pt-1">
     <div className="flex flex-wrap gap-2.5"><button type="button" className={secondary} onClick={()=>{setAgreementPlan(null);setError('');}}>Edit book details</button><button className={primary} type="submit" disabled={!currentPlanMatches||busy||loading}>{busy?'Sending…':'Send for review'}</button></div>
-    <p className="text-xs text-[#53647C]">No payment is collected while our team reviews your request.</p>
    </div>
    </>}
   </fieldset></form>}

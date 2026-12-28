@@ -1148,7 +1148,7 @@ export default function AuthorPortal({
 
   return (
     <div
-      className="portal-shell min-h-screen overflow-x-clip bg-[#F8F9FB] font-['Plus_Jakarta_Sans_Variable','Plus_Jakarta_Sans','Noto_Sans_Devanagari',var(--ds-font-sans)] text-[15px] leading-[1.6] text-[#0F172A]"
+      className="portal-shell min-h-screen overflow-x-clip bg-[#F6F7FB] font-['Plus_Jakarta_Sans_Variable','Plus_Jakarta_Sans','Noto_Sans_Devanagari',var(--ds-font-sans)] text-[15px] leading-[1.6] text-[#111827]"
       data-portal-account-state={eligibility.state}
     >
       <a
@@ -1188,10 +1188,10 @@ export default function AuthorPortal({
         )}
 
         <div className="portal-shell-main">
-          {/* Sticky Frosted-Glass Studio Header (hidden on mobile when unifiedShell renders single glass bar) */}
+          {/* Sticky White Hostinger Topbar (hidden on mobile when unifiedShell renders single bar) */}
           <header
             className={cn(
-              'sticky top-0 z-30 border-b border-[#E5E9F0]/85 bg-[#F8F9FB]/86 backdrop-blur-md',
+              'sticky top-0 z-30 border-b border-[#E5E7EB] bg-white',
               unifiedShell && 'hidden md:block',
             )}
           >
@@ -1209,7 +1209,7 @@ export default function AuthorPortal({
                     aria-label="Show sidebar"
                     title="Show sidebar"
                     onClick={() => setPortalShellPref((prev) => toggleFocusModePref(prev))}
-                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5E9F0] bg-white text-[#0A2A66] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] md:inline-flex"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#0A2A66] transition-colors hover:border-[#D1D5DB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] md:inline-flex"
                   >
                     <PanelLeftOpen size={16} aria-hidden="true" />
                   </button>
@@ -1234,7 +1234,7 @@ export default function AuthorPortal({
                 )}
 
                 {/* Desktop Section Title */}
-                <span className="hidden truncate text-[14px] font-semibold tracking-[-0.01em] text-[#0F172A] md:inline">
+                <span className="hidden truncate text-[14px] font-semibold tracking-[-0.01em] text-[#111827] md:inline">
                   {openBookProject ? openBookProject.title : PORTAL_SECTION_TITLES[nav]}
                 </span>
               </div>
@@ -1244,7 +1244,7 @@ export default function AuthorPortal({
                 <button
                   type="button"
                   onClick={handleStartNewBook}
-                  className="hidden h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 sm:inline-flex cursor-pointer"
+                  className="hidden h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#0A2A66] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 sm:inline-flex cursor-pointer"
                 >
                   <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
                   <span>New book</span>
@@ -1436,19 +1436,21 @@ export default function AuthorPortal({
             {/* AGREEMENT VIEW (Publishing Applicants)                         */}
             {/* ============================================================== */}
             {nav === 'agreement' && (
-              <div className="space-y-6" data-testid="portal-agreement-view">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[32px]">
-                    Publishing Agreement
-                  </h1>
-                  <Button
-                    variant="secondary"
-                    className="min-h-[44px]"
-                    onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}
-                  >
-                    Publishing plans
-                  </Button>
-                </div>
+              <div className="space-y-5" data-testid="portal-agreement-view">
+                {!(connected && publishingApi?.configured) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
+                      Agreements
+                    </h1>
+                    <Button
+                      variant="secondary"
+                      className="min-h-[40px]"
+                      onClick={() => unifiedShell ? window.location.assign('/plans') : navigatePortal('plans')}
+                    >
+                      Publishing plans
+                    </Button>
+                  </div>
+                )}
 
                 {connected && publishingApi?.configured ? (
                   <CanonicalAgreementReview
@@ -1565,14 +1567,13 @@ export default function AuthorPortal({
                   onNotice={setNotice}
                 />
               ) : (
-                <div className="space-y-6" data-testid="portal-books-directory">
+                <div className="space-y-5" data-testid="portal-books-directory">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-2.5">
-                      <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] sm:text-[30px]">My Books</h1>
+                    <div className="flex items-baseline gap-2">
+                      <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">My Books</h1>
                       {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length > 0 && (
-                        <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
-                          {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length}{' '}
-                          {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length === 1 ? 'book' : 'books'}
+                        <span className="text-[13px] font-medium tabular-nums text-[#6B7280]">
+                          {directory.length + standaloneNewBookAgreements.length + connectedRequests.filter((r) => r.status !== 'completed' && r.status !== 'closed').length}
                         </span>
                       )}
                     </div>
@@ -1625,6 +1626,7 @@ export default function AuthorPortal({
                           finance && finance.outstandingPaise > 0
                             ? `${formatInrPaise(finance.outstandingPaise)} due`
                             : undefined,
+                        actionLabel: card.pendingActionLabel ? 'Review' : 'Open book',
                         onOpen: () => handleOpenBookWorkspace(card.projectId, targetSection),
                       };
                     });
@@ -1668,6 +1670,8 @@ export default function AuthorPortal({
                                   : ag.status === 'approved_by_admin'
                                     ? 'Sign'
                                     : undefined,
+                              actionLabel:
+                                ag.status === 'approved_by_admin' ? 'Review & sign' : 'View',
                               onOpen: () => navigatePortal('agreement'),
                             })),
                           ...activeConnectedReqs
@@ -1697,6 +1701,7 @@ export default function AuthorPortal({
                                         : 'Preparing agreement',
                                 statusTone: needsSign ? 'action' : 'progress',
                                 badgeLabel: needsSign ? 'Sign' : undefined,
+                                actionLabel: needsSign ? 'Review & sign' : 'View',
                                 onOpen: () => {
                                   if (unifiedShell) {
                                     window.location.assign(
@@ -1727,7 +1732,7 @@ export default function AuthorPortal({
                             <div
                               role="tablist"
                               aria-label="Book categories"
-                              className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#E5E9F0] bg-white p-1"
+                              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white p-1"
                             >
                               {(
                                 [
@@ -1746,17 +1751,17 @@ export default function AuthorPortal({
                                     aria-selected={selected}
                                     onClick={() => setBookCategory(cat.id)}
                                     className={cn(
-                                      'inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer',
+                                      'inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer',
                                       selected
                                         ? 'bg-[#0A2A66] text-white'
-                                        : 'text-[#53647C] hover:bg-[#F5F8FC] hover:text-[#0A2A66]',
+                                        : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]',
                                     )}
                                   >
                                     <span>{cat.label}</span>
                                     <span
                                       className={cn(
                                         'text-[11px] font-semibold tabular-nums',
-                                        selected ? 'text-white/80' : 'text-[#94A3B8]',
+                                        selected ? 'text-white/80' : 'text-[#9CA3AF]',
                                       )}
                                     >
                                       {cat.count}
@@ -1769,8 +1774,8 @@ export default function AuthorPortal({
                             <input
                               type="search"
                               aria-label="Search my books"
-                              placeholder="Search by title"
-                              className="min-h-10 w-full max-w-xs rounded-full border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
+                              placeholder="Search books"
+                              className="min-h-10 w-full max-w-xs rounded-lg border border-[#E5E7EB] bg-white px-3.5 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
                               value={bookSearch}
                               onChange={(event) => setBookSearch(event.target.value)}
                             />
@@ -1785,22 +1790,14 @@ export default function AuthorPortal({
                                 : bookCategory === 'attention'
                                   ? 'No actions pending'
                                   : bookCategory === 'published'
-                                    ? 'No published books yet'
-                                    : 'No books in progress'
+                                    ? 'No published books'
+                                    : 'No active books'
                             }
-                            description={
-                              bookSearch.trim()
-                                ? 'Try another title or show all books.'
-                                : bookCategory === 'attention'
-                                  ? 'Books that need your review or signature will appear here.'
-                                  : bookCategory === 'published'
-                                    ? 'Completed titles appear here once live.'
-                                    : 'Active publishing titles appear here while in production.'
-                            }
+                            description=""
                             action={
                               <Button
                                 variant="secondary"
-                                className="min-h-[44px]"
+                                className="min-h-[40px]"
                                 onClick={() => {
                                   setBookSearch('');
                                   setBookCategory('all');

@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
-import {ChevronDown,MessageSquare,Send,UserCheck,Clock,CheckCircle2,Download,ArrowLeft,FileSignature,LockKeyhole} from 'lucide-react';
+import {ChevronDown,MessageSquare,Send,UserCheck,Clock,CheckCircle2,Download,ArrowLeft,FileSignature} from 'lucide-react';
 import {AstralinkLoader} from '../../../../main/src/components/common/AstralinkLoader';
 import {AgreementMilestones} from '../../../../main/src/components/publish/AgreementMilestones';
 import {Button,Dialog,Input,Section} from '../../design-system';
@@ -319,7 +319,7 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
         {selected ? <Button className="min-h-11" size="sm" variant="ghost" disabled={busy} onClick={()=>{setSelected('');setReview(null);setNotice('');setError('');void loadList();}}>Back to agreements</Button> :
         <div className="min-w-0">
           {standalone&&<p className="text-xs font-medium text-[var(--ds-text-muted)]">Astralink Publishing</p>}
-          <h1 className="font-serif text-[26px] font-semibold tracking-[-0.02em] text-[#0A2A66] lg:text-[30px]">Publishing agreement</h1>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">Agreements</h1>
         </div>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" className="min-h-11" variant="ghost" disabled={loading||busy} onClick={()=>{if(selected)void openReview(selected);else void loadList();}}>Refresh</Button>
@@ -348,6 +348,7 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
                   statusLabel:item.executed?'Signed':'Ready to sign',
                   statusTone:item.executed?'done':'action',
                   badgeLabel:item.executed?'Signed':'Sign',
+                  actionLabel:item.executed?'View':'Review & sign',
                   onOpen:()=>void openReview(item.agreementId),
                 })),
                 ...waitingRequests.map((row):BookShelfItem=>{
@@ -378,10 +379,11 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
                           ?'action'
                           :'progress',
                     badgeLabel:isInvite?'Invite':isReady?'Sign':isClosed?'Closed':undefined,
+                    actionLabel:isInvite?'Enter code':isReady?'Review & sign':'View',
                     onOpen:()=>{
                       if(isInvite){setInviteOpen(true);return;}
                       if(isComplete||isReady){void openReview(row.agreementId);return;}
-                      setNotice(`${row.bookTitle}: ${REQUEST_STATUS_LABELS[row.status]}. Our team is preparing your agreement.`);
+                      setNotice(`${row.bookTitle}: ${REQUEST_STATUS_LABELS[row.status]}.`);
                     },
                   };
                 }),
@@ -389,9 +391,8 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
             />
           )}
 
-          {needsInvitation&&!invitationPending&&<Section title="Check your email for the invitation" className="min-w-0">
-            <p className="text-sm text-[var(--ds-text-muted)]">Open the invitation link sent to your email, or enter your invitation code below.</p>
-            <div className="mt-3"><Button size="sm" variant="primary" onClick={()=>setInviteOpen(true)}>Enter invitation code</Button></div>
+          {needsInvitation&&!invitationPending&&<Section title="Enter your invitation code" className="min-w-0">
+            <div className="mt-1"><Button size="sm" variant="primary" onClick={()=>setInviteOpen(true)}>Enter invitation code</Button></div>
           </Section>}
           {!needsInvitation&&<div className="pt-1"><Button size="sm" variant="ghost" onClick={()=>setInviteOpen(true)}>Have an invitation code?</Button></div>}
         </>}
@@ -479,11 +480,8 @@ export default function CanonicalAgreementReview({api,onSignOut,onOpenProfile,on
             {canRequestChanges&&<div className="rounded-2xl border border-[#DCE5F2] bg-white p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <p className="text-[14.5px] font-semibold text-[#0A2A66]">
+                  <p className="text-[14.5px] font-semibold text-[#111827]">
                     {canAuthorSign ? 'Ready to sign your agreement?' : 'Review complete?'}
-                  </p>
-                  <p className="flex items-center gap-1.5 text-[12.5px] text-[#53647C]">
-                    <LockKeyhole size={13} aria-hidden="true"/> No payment is collected at this step.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">

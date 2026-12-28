@@ -24,15 +24,15 @@
 }
 
 .ua-shell {
-  background: #F8F9FB;
+  background: #F6F7FB;
   min-height: 100dvh;
-  color: #0F172A;
+  color: #111827;
 }
 
 .ua-layout,
 .ua-portal-frame.portal-shell-frame {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100dvh;
   max-width: none;
   margin: 0;
@@ -50,7 +50,7 @@
   display: flex;
   flex-direction: column;
   background: #FFFFFF;
-  border-right: 1px solid #E5E9F0;
+  border-right: 1px solid #E5E7EB;
   padding: 18px 12px 14px;
   box-sizing: border-box;
   overflow-y: auto;
@@ -169,10 +169,10 @@
 }
 
 .ua-menu-item.ua-menu-active {
-  background: #EBF1FA;
+  background: #EEF2FF;
   color: #0A2A66;
   font-weight: 600;
-  box-shadow: inset 3px 0 0 #0A2A66;
+  box-shadow: none;
 }
 
 .ua-menu-item.ua-menu-active svg {
@@ -261,10 +261,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 32px;
-  background: rgba(248, 249, 251, 0.86);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(229, 233, 240, 0.85);
+  background: #FFFFFF;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid #E5E7EB;
 }
 
 .ua-topbar-inner {
@@ -295,15 +295,15 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 0 24px;
+  padding: 0 0 18px;
 }
 
 .ua-greeting {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   text-align: left;
-  color: #0F172A;
+  color: #111827;
   min-width: 0;
 }
 
@@ -313,7 +313,7 @@
   gap: 6px;
   font-size: 12.5px;
   font-weight: 500;
-  color: #64748B;
+  color: #6B7280;
   letter-spacing: 0.01em;
 }
 
@@ -325,11 +325,11 @@
 
 .ua-greeting h1 {
   margin: 0;
-  font-size: clamp(24px, 2.6vw, 30px);
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  color: #0F172A;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: #111827;
   overflow-wrap: anywhere;
 }
 

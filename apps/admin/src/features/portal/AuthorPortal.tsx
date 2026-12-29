@@ -325,7 +325,10 @@ export default function AuthorPortal({
     });
   }, []);
 
-  const atNow = now();
+  // Reuse the minute clock. A new timestamp on every render invalidates the
+  // scoped book list when a production response updates component state.
+  const [greetingTime, setGreetingTime] = useState(() => new Date());
+  const atNow = greetingTime.toISOString();
   const isDemoMode = !connected || isolatedPreview;
 
   // Refresh canonical agreement records without treating a failed read as an empty account.
@@ -415,16 +418,21 @@ export default function AuthorPortal({
     return subscribePreviewProduction(syncPreviewProd);
   }, [isDemoMode, scoped.books, ops]);
 
-  // Fetch connected production state for owned books when connected
+  // Refresh the shelf only when the signed-in scope or its project IDs change.
+  // Opening a book still fetches its latest details in the journey tracker.
+  const productionIds = JSON.stringify(
+    [...new Set(scoped.books.filter(book => !book.manualPublication).map(book => book.id))].sort(),
+  );
   useEffect(() => {
-    if (!connected || !publishingApi?.configured || scoped.books.length === 0) return;
+    if (!connected || !publishingApi?.configured || productionIds === '[]') return;
+    const ids: string[] = JSON.parse(productionIds);
     let cancelled = false;
     void Promise.all(
-      scoped.books.filter(b=>!b.manualPublication).map((b) =>
+      ids.map(id =>
         publishingApi
-          .getProduction(b.id)
-          .then((res) => [b.id, res] as const)
-          .catch(() => [b.id, undefined] as const),
+          .getProduction(id)
+          .then((res) => [id, res] as const)
+          .catch(() => [id, undefined] as const),
       ),
     ).then((entries) => {
       if (cancelled) return;
@@ -439,7 +447,7 @@ export default function AuthorPortal({
     return () => {
       cancelled = true;
     };
-  }, [connected, publishingApi, scoped.books]);
+  }, [connected, publishingApi, effectiveAuthor.id, productionIds]);
 
   const handleProductionLoaded = useCallback((projectId: string, state: BookProductionState) => {
     setProductionByProjectId((prev) =>
@@ -1053,7 +1061,6 @@ export default function AuthorPortal({
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
-  const [greetingTime, setGreetingTime] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setGreetingTime(new Date()), 60000);
     return () => window.clearInterval(timer);

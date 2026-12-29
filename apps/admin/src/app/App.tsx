@@ -1885,7 +1885,13 @@ export default function App() {
               publishingApi={isConnectedAdmin ? publishingApi : undefined}
               commercialApi={isConnectedAdmin ? commercialApi : undefined}
               onOpenRoyalties={()=>navigate('royalties','books-statements')}
-              onPersistedProject={project=>setProjects(old=>[...old.filter(item=>item.id!==project.id),project])}
+              onPersistedProject={project=>{
+                setProjects(old=>{
+                  const next=[...old.filter(item=>item.id!==project.id),project];
+                  syncLiveBooksToRoyalties(next,ops);
+                  return next;
+                });
+              }}
               initialTab={selectedTab}
               state={projects}
               authors={crm.authors}

@@ -1674,6 +1674,7 @@ export default function AuthorPortal({
                     onSignAgreement={onSignAgreement}
                     onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
                     onOpenPaymentsAndDocs={() => navigatePortal('payments')}
+                    onOpenRoyalties={() => navigatePortal('royalties')}
                     onProductionLoaded={handleProductionLoaded}
                     onError={setError}
                     onNotice={setNotice}

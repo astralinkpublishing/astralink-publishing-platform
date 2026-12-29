@@ -1612,6 +1612,7 @@ export function PublishedLinksStageView({
   onPushNotification,
   demo,
   publishingApi,
+  onPersistedProject,
 }: {
   project: Project;
   ops?: OpsState;
@@ -1651,6 +1652,10 @@ export function PublishedLinksStageView({
           url: check.normalized,
         });
         onProductionUpdated?.(updated);
+        if (onPersistedProject) {
+          const refreshedProject = await publishingApi.getProject(project.id).catch(() => null);
+          if (refreshedProject) onPersistedProject(refreshedProject);
+        }
         setNotice('Link saved.');
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to save link.');
@@ -1714,6 +1719,23 @@ export function PublishedLinksStageView({
       </div>
 
       <div className="p-4 space-y-3">
+        {(liveCount > 0 || Boolean(project.publishedAt)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#166534]">
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>
+                Book is live and registered in Royalties
+                {project.isInternalTestRecord ? ' (Internal Test)' : ''}.
+              </span>
+            </div>
+            <a
+              href="#royalties"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#166534]/30 bg-white px-3 text-xs font-semibold text-[#166534] hover:bg-[#F0FDF4]"
+            >
+              Open Royalties
+            </a>
+          </div>
+        )}
         {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
         {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
 

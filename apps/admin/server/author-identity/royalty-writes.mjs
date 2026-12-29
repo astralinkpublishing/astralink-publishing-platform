@@ -96,11 +96,14 @@ export async function saveRoyalty({db,actor,authorId,body,nowMs}) {
     const changed=next.statements.filter((row,index)=>row!==state.statements[index]);
     if (!changed.length) throw conflict();
     if ((action==="create" && changed[0].id!==input.proposedId) || (batch && batch.id!==input.batchId)) throw conflict();
+    const isTestRoyalty = project?.isInternalTestRecord === true || changed.some(row => row.isInternalTestRecord === true);
+    const testFlags = isTestRoyalty ? {isInternalTestRecord:true, excludeFromCommercialReporting:true} : {};
     const updates=changed.map(row=>({
       ...Object.fromEntries(Object.entries(row).filter(([,v])=>v!==undefined)),
+      ...testFlags,
       revision:(row.revision??0)+1,updatedByUid:staff,updatedAt:at,createdAt:row.createdAt??at,
     }));
-    const additions=next.events.slice(events.length).map((row,index)=>clean({...row,createdAt:at,updatedAt:at,updatedByUid:staff,
+    const additions=next.events.slice(events.length).map((row,index)=>clean({...row,...testFlags,createdAt:at,updatedAt:at,updatedByUid:staff,
       ...(batch && index===0 ? {batch} : {})}));
     for (const row of updates) {
       const path='royalty_statements/'+documentId(row.id);

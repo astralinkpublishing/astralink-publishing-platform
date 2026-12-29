@@ -19,7 +19,7 @@ export type Proof={versionId:string;editionId:string;state:'pending'|'approved_d
 export type WorkflowMilestoneId = 'manuscript_review'|'editing'|'proofreading'|'interior_layout'|'cover_design'|'author_proof'|'final_files'|'print_readiness'|'publication_readiness';
 export type WorkflowMilestone = {state:'pending'|'approved'|'awaiting_author'|'changes_requested'|'not_required';at:string|null;fileId:string|null;
   due?:string;priority?:'normal'|'high';feedback?:string;actionRequired?:boolean;productionSource?:string};
-export type Project={manualPublication?:boolean;workflowRevision?:number;progress?:number;coordinatorUid?:string;departmentAssignments?:Record<string,string>;
+export type Project={manualPublication?:boolean;publishedAt?:string|null;isInternalTestRecord?:boolean;workflowRevision?:number;progress?:number;coordinatorUid?:string;departmentAssignments?:Record<string,string>;
   milestones?:Partial<Record<WorkflowMilestoneId,WorkflowMilestone>>|Array<WorkflowMilestone & {id:WorkflowMilestoneId}>;id:string;authorId:string;bookId:string;authorEmail?:string;title:string;plan:{name:Plan;capturedAt:string;source:'demo_reference'|'authorized_activation'};target:string;stage:Stage;state:'active'|'on_hold'|'archived';publishedDemo:boolean;versions:Version[];finalManuscriptId:string|null;tasks:Task[];editions:Edition[];proofs:Proof[];events:{at:string;action:string}[]};
 export type ProjectState=Project[];
 const initialAt='2026-11-30T09:00:00.000Z';

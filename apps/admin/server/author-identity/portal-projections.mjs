@@ -10,7 +10,7 @@ const rows = (records, allowed) => (Array.isArray(records) ? records : [])
 export function projectForAuthor(project) {
   const milestones = authorMilestones(project);
   return {
-    ...fields(project,['id','authorId','bookId','title','target','stage','state','publishedDemo','manualPublication','finalManuscriptId','workflowRevision','progress','isInternalTestRecord']),
+    ...fields(project,['id','authorId','bookId','title','target','stage','state','publishedDemo','manualPublication','publishedAt','finalManuscriptId','workflowRevision','progress','isInternalTestRecord']),
     plan:fields(project.plan,['planId','name','capturedAt','source']),
     versions:rows(project.versions?.filter(version=>version.kind==='manuscript'),['id','kind','editionId','number','name','at']),
     tasks:[],events:[],proofs:[],
@@ -66,7 +66,7 @@ export function requestForAuthor(request) {
 
 export function royaltyForAuthor(row) {
   return fields(row,['id','projectId','authorId','bookId','editionId','title','format','period','channel','units',
-    'netRate','amount','plan','at','status','paperbackQty','paperbackRate','ebookQty','ebookRate','royaltyRateLabel','publishedAt','publishedToAuthor','contractualRoyaltyTerms','editionLabel','isbn',
+    'netRate','amount','plan','at','status','paperbackQty','paperbackRate','ebookQty','ebookRate','royaltyRateLabel','publishedAt','publishedToAuthor','contractualRoyaltyTerms','editionLabel','isbn','isInternalTestRecord',
     ...(row.status==='Paid' ? ['utrReference','paymentDate'] : [])]);
 }
 

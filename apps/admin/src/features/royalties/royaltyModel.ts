@@ -126,6 +126,8 @@ export type Statement = {
   contractualRoyaltyTerms?: string;
   publishedToAuthor?: boolean;
   publishedAt?: string;
+  isInternalTestRecord?: boolean;
+  excludeFromCommercialReporting?: boolean;
   updatedAt?: string;
   auditTrail?: StatementAuditEntry[];
 };
@@ -190,6 +192,8 @@ export type RegisteredRoyaltyBook = {
   registeredAt: string;
   lastSyncedAt: string;
   source: 'project_live' | 'catalogue_live' | 'historical_ledger';
+  isInternalTestRecord?: boolean;
+  excludeFromCommercialReporting?: boolean;
 };
 
 export type RoyaltyState = {
@@ -320,7 +324,9 @@ export function isProjectLiveForRoyalties(project: Project, ops?: OpsState): boo
     return projectCatalogue.some((c) => c.state === 'published_demo');
   }
 
-  return Boolean(project.publishedDemo);
+  return Boolean(
+    project.publishedDemo || (Boolean(project.publishedAt) && project.state === 'active'),
+  );
 }
 
 export function getAllowedChannelsForBook(book: Pick<RegisteredRoyaltyBook, 'supportedFormats'>): Channel[] {
@@ -409,11 +415,13 @@ export function reconcileLiveBooksForRoyalties(
           ];
 
     const supportedFormats = Array.from(new Set(editions.map((e) => e.format)));
-    const source: RegisteredRoyaltyBook['source'] = project.manualPublication || project.publishedDemo
-      ? 'project_live'
-      : ops?.catalogue.some((c) => c.projectId === project.id && c.state === 'published_demo')
-        ? 'catalogue_live'
-        : prev?.source ?? 'historical_ledger';
+    const source: RegisteredRoyaltyBook['source'] =
+      project.manualPublication || project.publishedDemo || Boolean(project.publishedAt)
+        ? 'project_live'
+        : ops?.catalogue.some((c) => c.projectId === project.id && c.state === 'published_demo')
+          ? 'catalogue_live'
+          : prev?.source ?? 'historical_ledger';
+    const isInternalTest = project.isInternalTestRecord === true || (Boolean(prev?.isInternalTestRecord) && !liveNow);
 
     result.set(project.id, {
       projectId: project.id,
@@ -431,6 +439,9 @@ export function reconcileLiveBooksForRoyalties(
       registeredAt: prev?.registeredAt ?? at,
       lastSyncedAt: at,
       source,
+      ...(isInternalTest
+        ? { isInternalTestRecord: true, excludeFromCommercialReporting: true }
+        : {}),
     });
   }
 

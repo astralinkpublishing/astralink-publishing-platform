@@ -117,37 +117,9 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
     },
   ],
   support: [
-    { slug: '', label: 'Inbox' },
-    {
-      slug: 'awaiting-author',
-      label: 'Awaiting author',
-      intro: 'Threads waiting on an author reply or confirmation.',
-    },
-    {
-      slug: 'resolved',
-      label: 'Resolved',
-      intro: 'Resolved and closed support conversations.',
-    },
-    {
-      slug: 'assigned-to-me',
-      label: 'Assigned to me',
-      intro: 'Active author threads assigned for publisher follow-up.',
-    },
-    {
-      slug: 'escalations',
-      label: 'Escalations',
-      intro: 'Escalate overdue or unresolved author requests.',
-    },
-    {
-      slug: 'saved-replies',
-      label: 'Saved replies',
-      intro: 'Reusable response templates for common publishing questions.',
-    },
-    {
-      slug: 'help-centre',
-      label: 'Help centre',
-      intro: 'Author-facing guidance for submissions, agreements, proofs, and royalties.',
-    },
+    { slug: '', label: 'Needs Reply' },
+    { slug: 'awaiting-author', label: 'Awaiting Author' },
+    { slug: 'resolved', label: 'Resolved' },
   ],
   settings: [
     { slug: '', label: 'General' },

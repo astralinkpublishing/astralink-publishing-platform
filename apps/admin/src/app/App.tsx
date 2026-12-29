@@ -1850,9 +1850,7 @@ export default function App() {
           {activeNonEmptySubmenu &&
           !(route === 'authors' && selected === 'enquiries') &&
           !(route === 'projects' && ['active','needs-attention','on-hold','completed'].includes(selected)) &&
-          (route === 'authors' ||
-            route === 'projects' ||
-            route === 'support') ? (
+          (route === 'authors' || route === 'projects') ? (
             <ModuleSubmenuViews
               route={route}
               submenu={selected}
@@ -1967,10 +1965,12 @@ export default function App() {
             <SupportWorkspace
               key={sessionKey}
               preview={isPreviewMode}
+              publishingApi={isConnectedAdmin ? publishingApi : undefined}
               state={support}
               projects={projects}
               authors={crm.authors}
               onChange={handleSupportChange}
+              onSyncTickets={setSupport}
               selected={selected}
               navigate={(id) => navigate('support', id)}
             />

@@ -308,6 +308,8 @@ export default function AuthorPortal({
   const [ticketPriority, setTicketPriority] = useState<SupportPriority>('normal');
   const [ticketMessage, setTicketMessage] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [liveSupportTickets, setLiveSupportTickets] = useState<Ticket[] | null>(null);
+  const [supportSubmitting, setSupportSubmitting] = useState(false);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -388,6 +390,29 @@ export default function AuthorPortal({
     };
   }, [refreshConnectedAgreements,connected,publishingApi]);
 
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      setLiveSupportTickets(null);
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMySupportTickets()
+      .then((res) => {
+        if (alive) {
+          setLiveSupportTickets(
+            (res.items as unknown as Ticket[]).map((t) => ({ ...t, authorId: effectiveAuthor.id })),
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
+
+  const effectiveSupport = liveSupportTickets ?? support;
+
   const scoped = useMemo(
     () =>
       scopeAuthorPortalData({
@@ -396,12 +421,12 @@ export default function AuthorPortal({
         agreements,
         ops,
         royalties,
-        support,
+        support: effectiveSupport,
         selectedProjectId: openBookId ?? undefined,
         demo: isDemoMode,
         atNow,
       }),
-    [effectiveAuthor, projects, agreements, ops, royalties, support, openBookId, isDemoMode, atNow],
+    [effectiveAuthor, projects, agreements, ops, royalties, effectiveSupport, openBookId, isDemoMode, atNow],
   );
 
   // Sync preview book production states for all owned books so My Books shows accurate 6-stage progress & covers
@@ -780,19 +805,50 @@ export default function AuthorPortal({
     }
   }
 
-  function handleNewTicket(e: FormEvent) {
+  async function handleNewTicket(e: FormEvent) {
     e.preventDefault();
+    if (supportSubmitting) return;
     setError('');
     setNotice('');
+    const targetProjectId = ticketProjectId || null;
+
+    if (connected && !isAdminPreview && publishingApi?.configured) {
+      setSupportSubmitting(true);
+      try {
+        const res = await publishingApi.createMySupportTicket({
+          projectId: targetProjectId,
+          subject: ticketSubject.trim(),
+          category: ticketCategory,
+          priority: ticketPriority,
+          message: ticketMessage.trim(),
+        });
+        const createdTicket: Ticket = {
+          ...(res.ticket as unknown as Ticket),
+          authorId: effectiveAuthor.id,
+        };
+        setLiveSupportTickets((prev) => [createdTicket, ...(prev ?? support)]);
+        setTicketSubject('');
+        setTicketMessage('');
+        setSupportCompose(false);
+        setSupportConversationId(createdTicket.id);
+        setNotice('Message sent to Astralink Support.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to send your message.');
+      } finally {
+        setSupportSubmitting(false);
+      }
+      return;
+    }
+
     try {
-      const targetProjectId = ticketProjectId || openBookId || scoped.books[0]?.id || null;
+      const fallbackProjectId = ticketProjectId || openBookId || scoped.books[0]?.id || null;
       const next = createTicket(
-        support,
+        effectiveSupport,
         [effectiveAuthor],
         scoped.books,
         {
           authorId: effectiveAuthor.id,
-          projectId: targetProjectId,
+          projectId: fallbackProjectId,
           subject: ticketSubject,
           category: ticketCategory,
           priority: ticketPriority,
@@ -813,16 +869,40 @@ export default function AuthorPortal({
     }
   }
 
-  function handleReplySubmit(e: FormEvent, ticketId: string) {
+  async function handleReplySubmit(e: FormEvent, ticketId: string) {
     e.preventDefault();
+    if (supportSubmitting) return;
     setError('');
     setNotice('');
-    const full = support.find((t) => t.id === ticketId && t.authorId === effectiveAuthor.id);
+    const text = (replyDrafts[ticketId] ?? '').trim();
+    if (!text) return;
+
+    if (connected && !isAdminPreview && publishingApi?.configured) {
+      setSupportSubmitting(true);
+      try {
+        const res = await publishingApi.replyMySupportTicket(ticketId, { message: text });
+        const updatedTicket: Ticket = {
+          ...(res.ticket as unknown as Ticket),
+          authorId: effectiveAuthor.id,
+        };
+        setLiveSupportTickets((prev) =>
+          (prev ?? support).map((t) => (t.id === ticketId ? updatedTicket : t)),
+        );
+        setReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }));
+        setNotice('Reply sent.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to send your reply.');
+      } finally {
+        setSupportSubmitting(false);
+      }
+      return;
+    }
+
+    const full = effectiveSupport.find((t) => t.id === ticketId && t.authorId === effectiveAuthor.id);
     if (!full) return;
-    const text = replyDrafts[ticketId] ?? '';
     try {
       const next = simulateAuthorReply(
-        support,
+        effectiveSupport,
         ticketId,
         effectiveAuthor.id,
         full.revision,
@@ -1053,7 +1133,7 @@ export default function AuthorPortal({
   );
 
   const canUsePortalSupportTickets =
-    eligibility.state === 'activated_author' || !connected;
+    eligibility.state === 'activated_author' || Boolean(publishingApi?.configured) || !connected;
 
   const initials = (effectiveAuthor.name || 'A')
     .split(/\s+/)

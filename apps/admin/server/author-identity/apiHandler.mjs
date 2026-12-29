@@ -6,6 +6,7 @@ import {
 } from '../foundation/auth.mjs';
 import { documentId } from '../submissions/access.mjs';
 import { createCentralIdentityService } from './repository.mjs';
+import { createSupportService } from '../support/supportService.mjs';
 import {createAgreementInvitationDelivery} from './agreement-email.mjs';
 
 /**
@@ -66,6 +67,7 @@ export function createAuthorIdentityApiHandler({
     clock,
     idGenerator,
   });
+  const supportService = createSupportService({ db, clock });
 
   const emailDelivery=createAgreementInvitationDelivery({db,identity:service,delivery:agreementEmailDelivery,clock});
   return async function handleAuthorIdentityRequest({ method, url, headers = {}, body = null }) {
@@ -123,6 +125,38 @@ export function createAuthorIdentityApiHandler({
         const id=documentId(decodeURIComponent(emailMatch[1]));
         const result=httpMethod==='GET'?await emailDelivery.status(actor,id):await emailDelivery.send(actor,id,body);
         return {status:200,body:result};
+      }
+
+      // 0. Support Endpoints — Author Portal & Staff
+      if (pathname === '/api/v1/author-portal/support-tickets' && httpMethod === 'GET') {
+        const result = await supportService.listAuthorTickets(actor, nowMs);
+        return { status: 200, body: result };
+      }
+      if (pathname === '/api/v1/author-portal/support-tickets' && httpMethod === 'POST') {
+        const result = await supportService.createAuthorTicket(actor, body ?? {}, nowMs);
+        return { status: 201, body: result };
+      }
+      const authorSupportReplyMatch = pathname.match(
+        /^\/api\/v1\/author-portal\/support-tickets\/([^/]+)\/replies$/,
+      );
+      if (authorSupportReplyMatch && httpMethod === 'POST') {
+        const ticketId = decodeURIComponent(authorSupportReplyMatch[1]);
+        const result = await supportService.replyAuthorTicket(actor, ticketId, body ?? {}, nowMs);
+        return { status: 200, body: result };
+      }
+      if (pathname === '/api/v1/support-tickets' && httpMethod === 'GET') {
+        const result = await supportService.listStaffTickets(actor, nowMs);
+        return { status: 200, body: result };
+      }
+      if (pathname === '/api/v1/support-tickets' && httpMethod === 'POST') {
+        const result = await supportService.createStaffTicket(actor, body ?? {}, nowMs);
+        return { status: 201, body: result };
+      }
+      const staffSupportPatchMatch = pathname.match(/^\/api\/v1\/support-tickets\/([^/]+)$/);
+      if (staffSupportPatchMatch && httpMethod === 'PATCH') {
+        const ticketId = decodeURIComponent(staffSupportPatchMatch[1]);
+        const result = await supportService.updateStaffTicket(actor, ticketId, body ?? {}, nowMs);
+        return { status: 200, body: result };
       }
 
       // 1. UID-Based Author Portal Endpoints

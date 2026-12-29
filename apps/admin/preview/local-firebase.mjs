@@ -2,7 +2,7 @@ const firebaseImports = {
   'firebase/app': ['initializeApp'],
   'firebase/auth': ['connectAuthEmulator', 'GoogleAuthProvider', 'getAuth', 'onAuthStateChanged', 'signInWithPopup', 'signOut', 'sendEmailVerification'],
   'firebase/firestore': [
-    'collection', 'connectFirestoreEmulator', 'doc', 'getDoc', 'getDocs', 'getDocFromServer', 'getDocsFromServer', 'getFirestore', 'limit', 'query',
+    'collection', 'connectFirestoreEmulator', 'doc', 'getDoc', 'getDocs', 'getDocFromServer', 'getDocsFromServer', 'getFirestore', 'initializeFirestore', 'limit', 'query',
     'startAfter', 'runTransaction', 'serverTimestamp', 'setDoc', 'updateDoc', 'where', 'writeBatch',
   ],
 };

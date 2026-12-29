@@ -123,6 +123,7 @@ export interface AuthorBookJourneyTrackerProps {
   onSignAgreement?: (nextAgreements: AgreementState, updated: DemoAgreement) => void;
   onOpenProfile?: () => void;
   onOpenPaymentsAndDocs?: () => void;
+  onOpenRoyalties?: () => void;
   onProductionLoaded?: (projectId: string, state: BookProductionState) => void;
   onError?: (msg: string) => void;
   onNotice?: (msg: string) => void;
@@ -557,6 +558,7 @@ export function computeJourneyTrackerState(input: {
   const projectDone = Boolean(
     project?.manualPublication === true ||
       project?.publishedDemo ||
+      Boolean(project?.publishedAt) ||
       (productionState?.publishing.publishedAt && Number.isFinite(Date.parse(productionState.publishing.publishedAt))) ||
       liveLinks.length > 0,
   );
@@ -929,6 +931,7 @@ export default function AuthorBookJourneyTracker({
   onSignAgreement,
   onOpenProfile,
   onOpenPaymentsAndDocs,
+  onOpenRoyalties,
   onProductionLoaded,
   onError,
   onNotice,
@@ -2168,16 +2171,34 @@ export default function AuthorBookJourneyTracker({
                   onToggle={() => toggleSub('4.7')}
                 >
                   {project ? (
-                    <AuthorBookProductionPanel
-                      key={`links-${project.id}`}
-                      project={project}
-                      ops={ops}
-                      connected={connected}
-                      isAdminPreview={isAdminPreview}
-                      publishingApi={publishingApi}
-                      embeddedSingleSection="published-links"
-                      onChanged={onRefresh}
-                    />
+                    <div className="space-y-3">
+                      <AuthorBookProductionPanel
+                        key={`links-${project.id}`}
+                        project={project}
+                        ops={ops}
+                        connected={connected}
+                        isAdminPreview={isAdminPreview}
+                        publishingApi={publishingApi}
+                        embeddedSingleSection="published-links"
+                        onChanged={onRefresh}
+                      />
+                      {onOpenRoyalties &&
+                        (snapshot.projectSubSteps[6]?.status === 'done' ||
+                          Boolean(project.publishedAt)) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE5F2] bg-[#F8FAFC] px-3.5 py-2.5">
+                            <span className="text-xs font-medium text-[#334155]">
+                              Sales statements and payouts appear in Royalties.
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={onOpenRoyalties}
+                            >
+                              Open Royalties
+                            </Button>
+                          </div>
+                        )}
+                    </div>
                   ) : (
                     <p className="text-[13px] text-[#64748B]">
                       Live bookstore links appear here once published.

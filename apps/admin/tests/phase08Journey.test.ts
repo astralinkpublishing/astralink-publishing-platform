@@ -14,6 +14,8 @@ import { createCentralIdentityService } from '../server/author-identity/reposito
 import { createAgreementPaymentService } from '../server/commercial/agreement-payments.mjs';
 import { createCrmService } from '../server/crm/repository.mjs';
 import { createFinanceService } from '../server/commercial/finance.mjs';
+import { saveRoyalty } from '../server/author-identity/royalty-writes.mjs';
+import { isProjectLiveForRoyalties } from '../src/features/royalties/royaltyModel.ts';
 
 const NOW='2026-12-08T12:00:00.000Z';
 const admin={uid:'asm-admin',role:'admin',email:'admin@example.com',emailVerified:true,tokenExpiresAtMs:Date.now()+3600000};
@@ -187,17 +189,55 @@ test('website intake through ₹0 activation, proof approval and isolated public
  const published=await reloaded.getState(actor,id);
  assert.ok(published.publishing.publishedAt);
  assert.equal(published.publishing.isInternalTestRecord,true);
- await assert.rejects(production.updatePublishing(admin,id,{
+ const withLink=await production.updatePublishing(admin,id,{
    action:'save_platform_link',platform:'amazon',url:'https://www.amazon.in/dp/1234567890',
- },'no-test-listing'),{code:'PRODUCTION_CONFLICT'});
+ },'test-listing');
+ assert.ok(withLink.publishing.availableOnlineAt);
+ assert.ok(withLink.publishing.publishedAt);
+ assert.equal(withLink.publishing.isInternalTestRecord,true);
+ assert.equal(withLink.publishing.excludeFromCommercialReporting,true);
+ const savedProject=(await db.getDoc('projects/'+id)).data();
+ assert.ok(savedProject.publishedAt);
+ assert.equal(isProjectLiveForRoyalties(savedProject),true);
+ const royaltyResult=await saveRoyalty({
+   db,
+   actor:admin,
+   authorId:savedProject.authorId,
+   nowMs:Date.parse(NOW),
+   body:{
+     action:'create',
+     expected:[],
+     input:{
+       proposedId:'DEMO-ROY-001',
+       projectId:id,
+       editionId:editions[0].id,
+       period:'2026-12',
+       channel:'Amazon India',
+       reportRef:'TEST-REPORT-01',
+       paperbackQty:2,
+       paperbackRate:5000,
+       ebookQty:0,
+       ebookRate:0,
+       reviewed:true,
+       publishToAuthor:true,
+     },
+   },
+ });
+ assert.equal(royaltyResult.statements.length,1);
+ assert.equal(royaltyResult.statements[0].isInternalTestRecord,true);
+ assert.equal(royaltyResult.statements[0].excludeFromCommercialReporting,true);
  await publishStep('published');
  const notices=await production.listNotifications(actor);
  const publishedNotices=notices.items.filter(item=>item.eventType==='book_published');
  assert.equal(publishedNotices.length,1);
  assert.equal(publishedNotices[0].title,'Test publication complete');
  assert.deepEqual((await db.getDoc('project_payment_plans/'+id)).data(),plan);
- assert.equal(published.publishing.availableOnlineAt,null);
- assert.equal((await nextSession.getAuthorPortalWorkspace(actor)).projects[0].progress,100);
+ const authorWorkspace=await nextSession.getAuthorPortalWorkspace(actor);
+ assert.equal(authorWorkspace.projects[0].progress,100);
+ assert.ok(authorWorkspace.projects[0].publishedAt);
+ assert.equal(authorWorkspace.royalties.length,1);
+ assert.equal(authorWorkspace.royalties[0].id,'DEMO-ROY-001');
+ assert.equal(authorWorkspace.royalties[0].isInternalTestRecord,true);
 });
 
 for(const staged of [false,true]) test('signed website plan through two Razorpay installments and isolated staging author login '+(staged?'₹300 + ₹700':'standard'),async()=>{

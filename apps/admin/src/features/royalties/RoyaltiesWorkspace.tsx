@@ -1078,6 +1078,7 @@ export default function RoyaltiesWorkspace(props: RoyaltiesWorkspaceProps) {
             <div className="text-[12px] text-[var(--ds-text-muted)]">
               {authorName} · {s.id}
               {s.publishedToAuthor === false ? ' · Internal draft' : ''}
+              {s.isInternalTestRecord ? ' · Internal Test' : ''}
             </div>
           </button>
         );
@@ -1520,6 +1521,9 @@ export default function RoyaltiesWorkspace(props: RoyaltiesWorkspaceProps) {
                             tone={book.liveStatus === 'live' ? 'success' : 'neutral'}
                             label={book.liveStatus === 'live' ? 'Live' : 'Archived · History preserved'}
                           />
+                          {book.isInternalTestRecord && (
+                            <Status tone="info" label="Internal Test" />
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--ds-text-muted)]">
                           <span>{book.authorName}</span>

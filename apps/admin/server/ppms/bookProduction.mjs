@@ -1527,13 +1527,47 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
         execute: async () => {
           const state = await readOrDefaultState(tx.get, project);
           const testProject = project.isInternalTestRecord === true;
-          if (testProject && action === 'save_platform_link') {
-            throw conflict('Store listings are unavailable for internal test projects.');
-          }
           const publishing = {
             ...(testProject ? {isInternalTestRecord:true, excludeFromCommercialReporting:true} : {}),
             ...state.publishing,
             platformLinks: {...state.publishing.platformLinks},
+          };
+
+          const markProjectPublished = () => {
+            const publishedAt = project.publishedAt ?? publishing.publishedAt ?? at;
+            publishing.publishedAt = publishing.publishedAt ?? publishedAt;
+            let nextEditions = Array.isArray(project.editions) ? project.editions : [];
+            if (nextEditions.length === 0) {
+              const derived = Object.values(state.isbnByEdition ?? {})
+                .filter((rec) => rec && rec.status !== 'not_required')
+                .map((rec) => ({
+                  id: rec.editionId,
+                  format: ['paperback', 'ebook', 'hardcover'].includes(String(rec.format || '').toLowerCase())
+                    ? String(rec.format).toLowerCase()
+                    : 'paperback',
+                  language: rec.language || 'English',
+                  isbnStatus: rec.status === 'isbn_received' ? 'reviewed_demo' : 'not_recorded',
+                }));
+              nextEditions = derived.length > 0
+                ? derived
+                : [{
+                    id: `${pid}-ed-paperback`,
+                    format: 'paperback',
+                    language: 'English',
+                    isbnStatus: 'not_recorded',
+                  }];
+            }
+            const nextProgress = Math.max(Number(project.progress ?? 0), 100);
+            const editionsChanged = nextEditions !== project.editions;
+            if (!project.publishedAt || editionsChanged || Number(project.progress ?? 0) < nextProgress) {
+              tx.set(`projects/${pid}`, {
+                ...project,
+                editions: nextEditions,
+                publishedAt,
+                progress: nextProgress,
+                updatedAt: at,
+              });
+            }
           };
 
           if (action === 'update_step') {
@@ -1601,6 +1635,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
               }
               publishing.publishedAt = completed ? publishing.publishedAt ?? at : null;
               if (completed) {
+                markProjectPublished();
                 await writeDedupedNotification(tx, {
                   dedupeKey: `book_published:${pid}`,
                   eventType: 'book_published',
@@ -1610,7 +1645,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
                   bookTitle: project.title,
                   targetStage: 'publishing',
                   title: testProject ? 'Test publication complete' : 'Your book has been published',
-                  message: testProject ? `"${project.title}" completed the internal test. No store listing was created.` : `"${project.title}" has been marked as published.`,
+                  message: testProject ? `"${project.title}" completed the internal test. Store links and royalty testing are now unlocked.` : `"${project.title}" has been marked as published.`,
                   at,
                 });
               }
@@ -1629,6 +1664,9 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
             };
             const anyLive = Object.values(publishing.platformLinks).some((l) => l.status === 'live');
             publishing.availableOnlineAt = anyLive ? publishing.availableOnlineAt ?? at : null;
+            if (anyLive) {
+              markProjectPublished();
+            }
 
             if (isNowLive && prev?.url !== normalizedUrl) {
               await writeDedupedNotification(tx, {

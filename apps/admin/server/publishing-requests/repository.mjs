@@ -3259,7 +3259,18 @@ export function createPublishingRequestService({
           account.identityProofMethod === 'invitation_acceptance' &&
           account.identityVerifiedAt,
       );
-      const linkedIds = isLinkedAccount && Array.isArray(account.linkedPublishingRequestIds)
+      const isActiveWorkspaceAccount = Boolean(
+        account &&
+          account.firebaseUid === actor.uid &&
+          account.status === 'active' &&
+          account.authorWorkspaceEligible === true,
+      );
+      const canReadByAuthorId = Boolean(
+        (isLinkedAccount || isActiveWorkspaceAccount) &&
+          typeof account?.authorId === 'string' &&
+          DOC_ID_RE.test(account.authorId),
+      );
+      const linkedIds = (isLinkedAccount || isActiveWorkspaceAccount) && Array.isArray(account.linkedPublishingRequestIds)
         ? new Set(account.linkedPublishingRequestIds.slice(0, 50))
         : new Set();
 
@@ -3270,7 +3281,7 @@ export function createPublishingRequestService({
           direction: 'desc',
           limit: 51,
         }),
-        isLinkedAccount && typeof account.authorId === 'string' && DOC_ID_RE.test(account.authorId)
+        canReadByAuthorId
           ? db.query(PUBLISHING_REQUEST_COLLECTION, {
               filters: { authorId: account.authorId },
               sort: 'updatedAt',

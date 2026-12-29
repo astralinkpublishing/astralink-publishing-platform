@@ -3218,7 +3218,7 @@ export function createCentralIdentityService({
       query(PUBLISHING_REQUEST_COLLECTION),
       publishedRoyaltyHistory(),
       query(SUPPORT_TICKETS_COLLECTION),
-      db.query('publishing_tasks',{filters:{authorId,state:'awaiting_author'},sort:'__name__',direction:'asc',limit:50}),
+      db.query('publishing_tasks',{filters:{authorId},sort:'__name__',direction:'asc',limit:50}).then(rows=>rows.filter(task=>task.state==='awaiting_author')),
     ]);
     const own = record => record.authorId === authorId;
     const authorized = record => own(record) && allowedProjectIds.has(record.projectId);

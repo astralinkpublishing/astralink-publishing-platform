@@ -118,6 +118,7 @@ export default function PublishingPlansFlow({
   onSubmittedConnected,
   onSubmitPreviewRequest,
   onCancel,
+  onChangePlan,
 }: {
   initialPlanId?: string;
   intakeUid?: string;
@@ -131,6 +132,7 @@ export default function PublishingPlansFlow({
   isAdditionalBook?: boolean;
   embedded?: boolean;
   onPlanSelected?: (plan: { planId: string; planName: string; priceLabel: string }) => void;
+  onChangePlan?: () => void;
   onSubmittedConnected?: (result: { id: string; bookTitle: string; planName: string }) => void;
   onSubmitPreviewRequest?: (payload: PreviewPlanRequestPayload) => void;
   onCancel?: () => void;
@@ -141,6 +143,7 @@ export default function PublishingPlansFlow({
   );
   const [loadingPlans, setLoadingPlans] = useState(isLiveApi);
   const [plansError, setPlansError] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(initialPlanId || null);
   useEffect(() => {
@@ -252,7 +255,7 @@ export default function PublishingPlansFlow({
     return () => {
       cancelled = true;
     };
-  }, [isLiveApi, publishingApi]);
+  }, [isLiveApi, publishingApi, retryNonce]);
 
   const selectedPlan = useMemo(
     () =>
@@ -589,8 +592,8 @@ export default function PublishingPlansFlow({
             )}
           </div>
         </details>
-        <button type="button" disabled={submitting || submitted} className="min-h-11 text-sm font-semibold text-[#14213D]"
-          onClick={()=>{showReview(false);setSelectedPlanId(null);}}>Change plan</button>
+        <button type="button" disabled={submitting || submitted} className="min-h-11 text-sm font-semibold text-[#14213D] cursor-pointer hover:underline"
+          onClick={()=>{showReview(false);setSelectedPlanId(null);onChangePlan?.();}}>Change plan</button>
 
         <form onSubmit={(e) => void handleSubmitAgreementRequest(e)} className="space-y-5">
           {/* Book & Author Identification */}
@@ -853,36 +856,60 @@ export default function PublishingPlansFlow({
 
   /* Step 1: Plan Selection Directory */
   return (
-    <div className="space-y-6" data-testid="portal-publishing-plans">
-      <PublishingTracker current="plan" detail="Choose a plan" />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          {onCancel && (
-            <button
-              type="button"
-              onClick={()=>{if(!hasUnsentEdits || window.confirm("Discard unsaved changes?")) onCancel();}}
-              className="mb-1 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>Back to Dashboard</span>
-            </button>
-          )}
-          <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">
-            {isAdditionalBook ? 'Publish a book' : 'Choose your plan'}
-          </h1>
+    <div className="space-y-5" data-testid="portal-publishing-plans">
+      {!embedded && <PublishingTracker current="plan" detail="Choose a plan" />}
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            {onCancel && (
+              <button
+                type="button"
+                onClick={()=>{if(!hasUnsentEdits || window.confirm("Discard unsaved changes?")) onCancel();}}
+                className="mb-1 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-[var(--ds-slate)] hover:text-[var(--ds-navy)]"
+              >
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                <span>Back to Dashboard</span>
+              </button>
+            )}
+            <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">
+              {isAdditionalBook ? 'Publish a book' : 'Choose your plan'}
+            </h1>
+          </div>
         </div>
-      </div>
+      )}
 
-      {plansError && <InlineFeedback tone="danger" message={plansError} />}
+      {plansError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F3D0B8] bg-[#FFF4EC] p-3">
+          <div className="min-w-0 flex-1">
+            <InlineFeedback tone="danger" message={plansError} />
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-[40px] shrink-0"
+            onClick={() => setRetryNonce((n) => n + 1)}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
 
       {!loadingPlans && selectedPlanId && !selectedPlan && plans.length > 0 && (
-        <p role="status">Your selected plan is unavailable. Choose a current plan to continue.</p>
+        <p role="status" className="text-[13.5px] text-[#64748B]">Your selected plan is unavailable. Choose a current plan to continue.</p>
       )}
       {loadingPlans ? (
         <AstralinkLoader label="Loading publishing plans" />
       ) : plans.length === 0 ? (
-        <div className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 text-[15px] text-[var(--ds-slate)]">
-          Publishing plans unavailable. Contact support.
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 text-[15px] text-[var(--ds-slate)]">
+          <span>Publishing plans unavailable. Contact support or retry.</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="min-h-[40px]"
+            onClick={() => setRetryNonce((n) => n + 1)}
+          >
+            Retry
+          </Button>
         </div>
       ) : (
         <div className="mx-auto max-w-[740px] space-y-3">

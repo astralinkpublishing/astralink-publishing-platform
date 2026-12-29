@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import { createCentralIdentityService } from '../server/author-identity/repository.mjs';
 import { createPublishingRequestService } from '../server/publishing-requests/repository.mjs';
 import { createBookProductionService } from '../server/ppms/bookProduction.mjs';
+import { registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+const mainModulesDir = path.resolve(import.meta.dirname, '../../main/node_modules');
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('firebase-admin/')) {
+      const sub = specifier.slice('firebase-admin/'.length);
+      return {
+        url: pathToFileURL(path.join(mainModulesDir, 'firebase-admin/lib', sub, 'index.js')).href,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { createPublishingDbAdapter } = await import('../server/foundation/firebase.mjs');
 
 function createMemoryDb(seed: Record<string, Record<string, unknown>> = {}) {
   const store = new Map<string, Record<string, unknown>>(
@@ -230,3 +248,94 @@ test('bookProduction persists backCoverBlurb, authorBio, authorCopiesDispatch, a
   assert.equal(storeUpdated.publishing.platformLinks.astralink_store.status, 'live');
   assert.equal(storeUpdated.publishing.platformLinks.astralink_store.label, 'Astralink Store');
 });
+
+test('createPublishingDbAdapter.query falls back cleanly on missing composite index (code 9)', async () => {
+  const docs = [
+    { id: 'REQ-1', data: () => ({ id: 'REQ-1', authorUid: 'u1', updatedAt: '2026-01-01T00:00:00.000Z' }) },
+    { id: 'REQ-2', data: () => ({ id: 'REQ-2', authorUid: 'u1', updatedAt: '2026-01-03T00:00:00.000Z' }) },
+    { id: 'REQ-3', data: () => ({ id: 'REQ-3', authorUid: 'u1', updatedAt: '2026-01-03T00:00:00.000Z' }) },
+    { id: 'REQ-OTHER', data: () => ({ id: 'REQ-OTHER', authorUid: 'u2', updatedAt: '2026-01-05T00:00:00.000Z' }) },
+  ];
+  const makeQuery = (filters: Array<[string, string, unknown]> = [], ordered = false) => ({
+    where: (f: string, op: string, v: unknown) => makeQuery([...filters, [f, op, v]], ordered),
+    orderBy: () => makeQuery(filters, true),
+    startAfter: () => makeQuery(filters, ordered),
+    limit: (n: number) => ({
+      get: async () => {
+        if (ordered) {
+          throw Object.assign(new Error('The query requires an index.'), { code: 9 });
+        }
+        const filtered = docs
+          .filter((d) =>
+            filters.every(([f, op, v]) => op === '==' && (d.data() as Record<string, unknown>)[f] === v),
+          )
+          .slice(0, n);
+        return { docs: filtered };
+      },
+    }),
+  });
+  const native = {
+    doc: () => ({ get: async () => ({ exists: false }) }),
+    collection: () => makeQuery(),
+    runTransaction: async <T,>(fn: () => Promise<T>) => fn(),
+  };
+  const db = createPublishingDbAdapter(native);
+  const page1 = await db.query('publishing_requests', {
+    filters: { authorUid: 'u1' },
+    sort: 'updatedAt',
+    direction: 'desc',
+    limit: 2,
+  });
+  assert.deepEqual(
+    page1.map((r: Record<string, unknown>) => r.id),
+    ['REQ-3', 'REQ-2'],
+  );
+  const page2 = await db.query('publishing_requests', {
+    filters: { authorUid: 'u1' },
+    sort: 'updatedAt',
+    direction: 'desc',
+    after: ['2026-01-03T00:00:00.000Z', 'REQ-2'],
+    limit: 2,
+  });
+  assert.deepEqual(
+    page2.map((r: Record<string, unknown>) => r.id),
+    ['REQ-1'],
+  );
+});
+
+test('listMyAgreementRequests discovers authorId requests for active workspace accounts without invitation_acceptance', async () => {
+  const db = createMemoryDb({
+    'author_accounts/uid-active-ws': {
+      firebaseUid: 'uid-active-ws',
+      authorId: 'AUTH-WS-1',
+      status: 'active',
+      authorWorkspaceEligible: true,
+      roles: ['author'],
+      verifiedEmail: 'isrupsc@gmail.com',
+    },
+    'publishing_requests/REQ-WS-1': {
+      id: 'REQ-WS-1',
+      authorId: 'AUTH-WS-1',
+      authorName: 'Test Author',
+      authorEmail: 'isrupsc@gmail.com',
+      bookTitle: 'Active Workspace Book',
+      stage: 'request_received',
+      revision: 1,
+      updatedAt: '2026-01-04T00:00:00.000Z',
+      selectedPlanSnapshot: { planId: 'sandbox-zero', planName: 'Testing ₹0', basePricePaise: 0 },
+    },
+  });
+  const service = createPublishingRequestService({ db, planCatalog: {} });
+  const result = await service.listMyAgreementRequests({
+    uid: 'uid-active-ws',
+    email: 'isrupsc@gmail.com',
+    emailVerified: true,
+    tokenExpiresAtMs: Date.now() + 60_000,
+    role: 'author',
+    authorId: 'AUTH-WS-1',
+  });
+  assert.equal(result.requests.length, 1);
+  assert.equal(result.requests[0].agreementId, 'REQ-WS-1');
+  assert.equal(result.requests[0].bookTitle, 'Active Workspace Book');
+});
+

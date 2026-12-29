@@ -31,6 +31,7 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   ChevronDown,
   FolderOpen,
   Headphones,
@@ -638,27 +639,32 @@ export default function AuthorPortal({
       if (!isNavAllowed(nextNav, eligibility)) return;
       if(nextNav==='home'&&import.meta.env.BASE_URL==='/author-portal/'&&connected===true&&!isAdminPreview&&!isDemoMode&&window.location.pathname===ACCOUNT_PUBLISHING_PATH){window.location.assign('/account');return;}
       pendingInitialLink.current = null;
-      if (nextNav !== 'plans') setIncomingPlanId(undefined);
+      if (nextNav !== 'plans') {
+        setIncomingPlanId(undefined);
+        setTrackerNewBook(false);
+      }
       if (import.meta.env.BASE_URL === '/author-portal/' && connected && !isAdminPreview && !isDemoMode && window.location.pathname === ACCOUNT_PUBLISHING_PATH) {
         const section = nextNav === 'books' ? 'projects' : nextNav === 'agreement' ? 'agreements' : nextNav === 'home' ? 'overview' : nextNav;
-        if (nextNav !== 'plans' || nav !== 'plans') window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, section, opts?.projectId ?? undefined));
+        window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, section, opts?.projectId ?? undefined));
       }
       scrollPositionsRef.current[viewKey] = window.scrollY;
       setRequestedAgreement(undefined);
       setNav(nextNav);
       if (nextNav === 'books' && opts?.projectId) {
         setOpenBookId(opts.projectId);
+        setOpenRequestId(null);
         if (opts.section) setBookSection(opts.section);
         restoreScrollFor(`book:${opts.projectId}`, 0);
       } else {
         setOpenBookId(null);
+        setOpenRequestId(null);
         if (opts?.section) setBookSection(opts.section);
         restoreScrollFor(`nav:${nextNav}`, 0);
       }
       setError('');
       setNotice('');
     },
-    [eligibility, viewKey, restoreScrollFor, connected, isAdminPreview, isDemoMode, nav],
+    [eligibility, viewKey, restoreScrollFor, connected, isAdminPreview, isDemoMode],
   );
 
   const handleOpenBookWorkspace = useCallback(
@@ -666,6 +672,10 @@ export default function AuthorPortal({
       pendingInitialLink.current = null;
       scrollPositionsRef.current[viewKey] = window.scrollY;
       setNav('books');
+      setTrackerNewBook(false);
+      setIncomingPlanId(undefined);
+      setRequestedAgreement(undefined);
+      setOpenRequestId(null);
       setOpenBookId(projectId);
       setBookSection(section);
       setProductionFocus(null);
@@ -681,9 +691,17 @@ export default function AuthorPortal({
   const handleBackToBooks = useCallback(() => {
     scrollPositionsRef.current[viewKey] = window.scrollY;
     setOpenBookId(null);
+    setOpenRequestId(null);
+    setTrackerNewBook(false);
+    setIncomingPlanId(undefined);
+    setRequestedAgreement(undefined);
+    setNav('books');
     setProductionFocus(null);
+    if (import.meta.env.BASE_URL === '/author-portal/' && connected && !isAdminPreview && !isDemoMode && window.location.pathname === ACCOUNT_PUBLISHING_PATH) {
+      window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'projects'));
+    }
     restoreScrollFor('nav:books', 0);
-  }, [viewKey, restoreScrollFor]);
+  }, [viewKey, restoreScrollFor, connected, isAdminPreview, isDemoMode]);
 
   function handleSelectNotification(item: BookProductionNotification) {
     if (connected && publishingApi?.configured) {
@@ -1265,10 +1283,17 @@ export default function AuthorPortal({
   };
   const handleStartNewBook = () => {
     setIncomingPlanId(undefined);
+    setRequestedAgreement(undefined);
     setOpenBookId(null);
     setOpenRequestId(null);
     setTrackerNewBook(true);
-    setNav('books');
+    setNav('plans');
+    if (import.meta.env.BASE_URL === '/author-portal/' && connected && !isAdminPreview && !isDemoMode && window.location.pathname === ACCOUNT_PUBLISHING_PATH) {
+      window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'plans'));
+    }
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
   };
 
   const mobileAccountTrigger = (
@@ -1555,8 +1580,7 @@ export default function AuthorPortal({
                 trackerNewBook ||
                 Boolean(openBookProject) ||
                 Boolean(openRequestId) ||
-                Boolean(requestedAgreement && nav === 'agreement') ||
-                unifiedBooks.length === 0;
+                Boolean(requestedAgreement && nav === 'agreement');
 
               if (openBookProject?.manualPublication) {
                 return (
@@ -1617,7 +1641,7 @@ export default function AuthorPortal({
                     atNow={atNow}
                     downloadingId={downloadingId}
                     coverUrl={trackerCover}
-                    showBackToBooks={unifiedBooks.length > 0}
+                    showBackToBooks
                     onBackToBooks={handleBackToBooks}
                     onRefresh={() => {
                       refreshNotifications();
@@ -1686,6 +1710,27 @@ export default function AuthorPortal({
                     />
                   )}
 
+                  {unifiedBooks.length === 0 ? (
+                    <section className="flex flex-col items-center justify-center rounded-2xl border border-[#E5E9F0] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                      <span className="mb-4 grid size-12 place-items-center rounded-2xl bg-[#EEF3FB] text-[#0A2A66]">
+                        <BookOpen className="size-6" strokeWidth={1.75} aria-hidden="true" />
+                      </span>
+                      <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[#0F172A]">
+                        Start your first book
+                      </h2>
+                      <p className="mt-1.5 max-w-md text-[14px] text-[#64748B]">
+                        Choose a publishing plan to begin your agreement, payment, and production journey in one place.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleStartNewBook}
+                        className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#0A2A66] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
+                      >
+                        <Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
+                        <span>New Book</span>
+                      </button>
+                    </section>
+                  ) : (
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     {filteredUnified.map((entry) => (
                       <article
@@ -1767,6 +1812,7 @@ export default function AuthorPortal({
                       <span className="text-[14.5px] font-semibold">New Book</span>
                     </button>
                   </div>
+                  )}
                 </div>
               );
             })()}

@@ -3,14 +3,27 @@ import type { FormEvent, ReactNode } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Barcode,
+  BookOpen,
   Check,
   ChevronDown,
+  ClipboardCheck,
+  Clock,
   Download,
   ExternalLink,
+  FileCheck2,
   FileSignature,
+  FileText,
+  FileUp,
   Globe,
-  LockKeyhole,
+  Image,
+  Layers,
+  LayoutTemplate,
   Package,
+  PackageCheck,
+  Palette,
+  PenTool,
+  ReceiptIndianRupee,
   RefreshCw,
   Truck,
 } from 'lucide-react';
@@ -134,6 +147,101 @@ function formatShortDate(iso?: string | null): string {
   });
 }
 
+function getSubStepIcon(code: string) {
+  switch (code) {
+    case '2.1':
+      return FileText;
+    case '2.2':
+      return PenTool;
+    case '2.3':
+      return FileCheck2;
+    case '4.1':
+      return FileUp;
+    case '4.2':
+      return ClipboardCheck;
+    case '4.3':
+      return Palette;
+    case '4.4':
+      return Image;
+    case '4.5':
+      return LayoutTemplate;
+    case '4.6':
+      return Barcode;
+    case '4.7':
+      return PackageCheck;
+    case '4.8':
+      return Globe;
+    default:
+      return FileText;
+  }
+}
+
+function MajorIconBadge({
+  icon: Icon,
+  state,
+}: {
+  icon: typeof Layers;
+  state: 'done' | 'active' | 'upcoming' | 'partial' | 'warning';
+}) {
+  return (
+    <span
+      className={cn(
+        'grid size-10 shrink-0 place-items-center rounded-xl transition-colors',
+        state === 'done'
+          ? 'bg-[#ECFDF5] text-[#116344] ring-1 ring-[#BBF7D0]'
+          : state === 'warning' || state === 'partial'
+            ? 'bg-[#FFF4EC] text-[#AD5528] ring-1 ring-[#F3D0B8]'
+            : state === 'active'
+              ? 'bg-[#0A2A66] text-white shadow-[0_6px_16px_-6px_rgba(10,42,102,0.55)]'
+              : 'bg-[#EEF2F6] text-[#94A3B8]',
+      )}
+      aria-hidden="true"
+    >
+      <Icon className="size-[19px]" strokeWidth={1.8} />
+    </span>
+  );
+}
+
+function SubStepChipStrip({
+  subSteps,
+  onSelect,
+}: {
+  subSteps: JourneySubStepSummary[];
+  onSelect: (subId: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5 border-t border-[#EEF2F6] bg-[#FAFBFD] px-4 py-3 sm:px-5">
+      {subSteps.map((sub) => {
+        const Icon = getSubStepIcon(sub.code);
+        const isDone = sub.status === 'done';
+        const isWarn = sub.status === 'changes_requested';
+        const isActive = sub.status === 'active' || sub.status === 'waiting';
+        return (
+          <button
+            key={sub.id}
+            type="button"
+            onClick={() => onSelect(sub.id)}
+            className={cn(
+              'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]',
+              isDone
+                ? 'border-[#BBF7D0] bg-[#ECFDF5] text-[#116344] hover:bg-[#DCFCE7]'
+                : isWarn
+                  ? 'border-[#F3D0B8] bg-[#FFF4EC] text-[#AD5528] hover:bg-[#FFECDD]'
+                  : isActive
+                    ? 'border-[#C7D7F2] bg-[#EEF3FB] text-[#0A2A66] hover:bg-[#E1EAF8]'
+                    : 'border-[#E5E9F0] bg-white text-[#64748B] hover:border-[#CBD5E1] hover:text-[#334155]',
+            )}
+          >
+            <Icon className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span className="tabular-nums opacity-75">{sub.code}</span>
+            <span>{sub.title}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function StepNode({
   state,
   number,
@@ -148,7 +256,7 @@ function StepNode({
     return (
       <span
         className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#DCF7EB] font-semibold text-[#116344] ring-4 ring-white',
+          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#116344] font-semibold text-white ring-4 ring-[#ECFDF5]',
           sizeClass,
         )}
         aria-label="Completed"
@@ -161,9 +269,10 @@ function StepNode({
     return (
       <span
         className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#FFF4EC] font-semibold text-[#AD5528] ring-4 ring-white',
+          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#AD5528] font-semibold text-white ring-4 ring-[#FFF4EC]',
           sizeClass,
         )}
+        aria-label={state === 'warning' ? 'Action needed' : 'Partially paid'}
       >
         {state === 'warning' ? (
           <AlertCircle className={small ? 'size-3.5' : 'size-4'} aria-hidden="true" />
@@ -177,9 +286,10 @@ function StepNode({
     return (
       <span
         className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#0A2A66] font-semibold text-white ring-4 ring-[#EEF3FB]',
+          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#0A2A66] font-semibold text-white ring-4 ring-[#E6EEF9]',
           sizeClass,
         )}
+        aria-label="Current step"
       >
         {number}
       </span>
@@ -188,12 +298,12 @@ function StepNode({
   return (
     <span
       className={cn(
-        'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#EFF2F7] font-semibold text-[#657187] ring-4 ring-white',
+        'relative z-10 grid shrink-0 place-items-center rounded-full border border-[#D8E0EA] bg-[#F1F5F9] font-semibold tabular-nums text-[#94A3B8] ring-4 ring-white',
         sizeClass,
       )}
-      aria-label="Locked"
+      aria-label="Upcoming"
     >
-      <LockKeyhole className={small ? 'size-3' : 'size-3.5'} aria-hidden="true" />
+      {number}
     </span>
   );
 }
@@ -658,60 +768,111 @@ function SubStepAccordion({
   onToggle: () => void;
   children?: ReactNode;
 }) {
-  const locked = subStep.status === 'locked';
-  const nodeState =
-    subStep.status === 'done'
-      ? 'done'
-      : subStep.status === 'changes_requested'
-        ? 'warning'
-        : subStep.status === 'active' || subStep.status === 'waiting'
-          ? 'active'
-          : 'locked';
+  const upcoming = subStep.status === 'locked';
+  const isDone = subStep.status === 'done';
+  const isWarn = subStep.status === 'changes_requested';
+  const isActive = subStep.status === 'active' || subStep.status === 'waiting';
+  const SubIcon = getSubStepIcon(subStep.code);
 
   return (
-    <div className="rounded-xl border border-[#E5E9F0] bg-white">
+    <div
+      className={cn(
+        'overflow-hidden rounded-xl border transition-colors',
+        isDone
+          ? 'border-[#D9E2EC] bg-white'
+          : isActive
+            ? 'border-[#0A2A66]/30 bg-white shadow-[0_6px_20px_-14px_rgba(10,42,102,0.28)]'
+            : isWarn
+              ? 'border-[#F3D0B8] bg-white'
+              : 'border-[#E8EDF4] bg-[#F8FAFC]',
+      )}
+    >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="flex min-h-[50px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
+        className={cn(
+          'flex min-h-[54px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0A2A66] cursor-pointer',
+          upcoming ? 'hover:bg-[#F1F5F9]/80' : 'hover:bg-[#F8FAFC]',
+        )}
       >
-        <StepNode state={nodeState} number={subStep.code} small />
+        <span
+          className={cn(
+            'grid size-8 shrink-0 place-items-center rounded-lg transition-colors',
+            isDone
+              ? 'bg-[#ECFDF5] text-[#116344] ring-1 ring-[#BBF7D0]'
+              : isWarn
+                ? 'bg-[#FFF4EC] text-[#AD5528] ring-1 ring-[#F3D0B8]'
+                : isActive
+                  ? 'bg-[#0A2A66] text-white'
+                  : 'bg-[#EEF2F6] text-[#94A3B8]',
+          )}
+          aria-hidden="true"
+        >
+          {isDone ? (
+            <Check className="size-4" strokeWidth={2.5} />
+          ) : (
+            <SubIcon className="size-4" strokeWidth={1.85} />
+          )}
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-[11.5px] font-semibold tabular-nums text-[#64748B]">
+            <span
+              className={cn(
+                'text-[11.5px] font-semibold tabular-nums',
+                upcoming ? 'text-[#94A3B8]' : 'text-[#64748B]',
+              )}
+            >
               {subStep.code}
             </span>
-            <span className={cn('text-[14px] font-semibold', locked ? 'text-[#64748B]' : 'text-[#0F172A]')}>
+            <span
+              className={cn(
+                'text-[14px] font-semibold',
+                upcoming ? 'text-[#64748B]' : 'text-[#0F172A]',
+              )}
+            >
               {subStep.title}
             </span>
           </div>
-          <p className="truncate text-[12px] text-[#64748B]">{subStep.summary}</p>
+          <p className={cn('truncate text-[12px]', upcoming ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
+            {subStep.summary}
+          </p>
         </div>
         <span
           className={cn(
-            'hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:inline-flex',
-            subStep.status === 'done'
-              ? 'bg-[#DCF7EB] text-[#116344]'
-              : subStep.status === 'changes_requested'
+            'hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline-flex',
+            isDone
+              ? 'bg-[#ECFDF5] text-[#116344]'
+              : isWarn
                 ? 'bg-[#FFF4EC] text-[#AD5528]'
                 : subStep.status === 'active'
                   ? 'bg-[#EEF3FB] text-[#0A2A66]'
-                  : 'bg-[#F1F5F9] text-[#64748B]',
+                  : subStep.status === 'waiting'
+                    ? 'bg-[#EEF3FB] text-[#0A2A66]'
+                    : 'bg-[#EEF2F6] text-[#64748B]',
           )}
         >
-          {subStep.status === 'done'
-            ? 'Done'
-            : subStep.status === 'changes_requested'
-              ? 'Changes requested'
-              : subStep.status === 'active'
-                ? 'Action'
-                : subStep.status === 'waiting'
-                  ? 'In progress'
-                  : 'Locked'}
+          {isDone ? (
+            'Completed'
+          ) : isWarn ? (
+            'Action needed'
+          ) : subStep.status === 'active' ? (
+            'In progress'
+          ) : subStep.status === 'waiting' ? (
+            <>
+              <Clock className="size-3" aria-hidden="true" />
+              <span>In review</span>
+            </>
+          ) : (
+            'Upcoming'
+          )}
         </span>
         <ChevronDown
-          className={cn('size-4 shrink-0 text-[#64748B] transition-transform', expanded && 'rotate-180')}
+          className={cn(
+            'size-4 shrink-0 transition-transform',
+            upcoming ? 'text-[#94A3B8]' : 'text-[#64748B]',
+            expanded && 'rotate-180',
+          )}
           aria-hidden="true"
         />
       </button>
@@ -719,10 +880,9 @@ function SubStepAccordion({
       {expanded && (
         <div
           className={cn(
-            'border-t border-[#EEF2F6] px-4 py-4',
-            locked && 'pointer-events-none select-none opacity-55 blur-[1.5px]',
+            'border-t px-4 py-4',
+            upcoming ? 'border-[#E8EDF4] bg-[#F8FAFC] text-[#64748B]' : 'border-[#EEF2F6] bg-white',
           )}
-          aria-hidden={locked || undefined}
         >
           {children}
         </div>
@@ -773,7 +933,11 @@ export default function AuthorBookJourneyTracker({
     planName: string;
     priceLabel: string;
   } | null>(null);
-  const [planPickerOpen, setPlanPickerOpen] = useState(Boolean(initialPlanId));
+  const [activePlanId, setActivePlanId] = useState<string | undefined>(initialPlanId);
+  useEffect(() => {
+    setActivePlanId(initialPlanId);
+  }, [initialPlanId]);
+  const [planPickerOpen, setPlanPickerOpen] = useState(true);
   const [paymentSummary, setPaymentSummary] = useState<AgreementPaymentSummary | null>(null);
   const [productionState, setProductionState] = useState<BookProductionState | null>(() =>
     project && isDemoMode ? getPreviewBookProduction(project, ops) : null,
@@ -877,7 +1041,7 @@ export default function AuthorBookJourneyTracker({
         reviewSummary,
         activeAgreement,
         selectedPlan,
-        initialPlanId,
+        initialPlanId: activePlanId,
         paymentSummary,
         financeRecord,
         productionState,
@@ -889,7 +1053,7 @@ export default function AuthorBookJourneyTracker({
       reviewSummary,
       activeAgreement,
       selectedPlan,
-      initialPlanId,
+      activePlanId,
       paymentSummary,
       financeRecord,
       productionState,
@@ -910,6 +1074,18 @@ export default function AuthorBookJourneyTracker({
     expandedSubs[id] ?? snapshot.activeSubStepId === id;
   const toggleSub = (id: string) =>
     setExpandedSubs((prev) => ({ ...prev, [id]: !isSubOpen(id) }));
+
+  const openMajorAndSub = (majorId: TrackerMajorStepId, subId: string) => {
+    setExpandedMajors((prev) => ({ ...prev, [majorId]: true }));
+    setExpandedSubs((prev) => ({ ...prev, [subId]: true }));
+  };
+
+  const handleResetPlanChoice = () => {
+    setSelectedPlan(null);
+    setActivePlanId(undefined);
+    setPlanPickerOpen(true);
+    setExpandedMajors((prev) => ({ ...prev, plan: true, agreement: false }));
+  };
 
   const title =
     project?.title || reviewSummary?.bookTitle || request?.bookTitle || activeAgreement?.snapshot?.title || 'New Book';
@@ -1144,35 +1320,44 @@ export default function AuthorBookJourneyTracker({
         {/* STEP 1: PLAN SELECTION                                           */}
         {/* ================================================================ */}
         <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-plan">
-          <div className="pt-3 pl-0 sm:pl-1">
+          <div className="pt-3.5 pl-0 sm:pl-1">
             <StepNode state={snapshot.planDone ? 'done' : 'active'} number={1} />
           </div>
-          <section className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#E5E9F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <section
+            className={cn(
+              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
+              snapshot.planDone
+                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
+            )}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
               <button
                 type="button"
                 onClick={() => {
                   if (!snapshot.planDone) {
                     setPlanPickerOpen(true);
+                    setExpandedMajors((prev) => ({ ...prev, plan: true }));
                   } else {
                     toggleMajor('plan');
                   }
                 }}
                 aria-expanded={isMajorOpen('plan')}
-                className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none cursor-pointer"
+                className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none cursor-pointer"
               >
-                <div className="min-w-0">
-                  <h2 className="text-[15.5px] font-semibold text-[#0F172A]">
-                    1. Plan Selected
+                <MajorIconBadge icon={Layers} state={snapshot.planDone ? 'done' : 'active'} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
+                    1. Plan Selection
                   </h2>
                   <p className="truncate text-[12.5px] text-[#64748B]">
                     {snapshot.planDone
                       ? `${snapshot.planLabel}${snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}`
-                      : 'Orbit, Galaxy, Infinity, or Testing ₹0'}
+                      : 'Compare Orbit, Galaxy, Infinity, or Testing ₹0'}
                   </p>
                 </div>
                 {snapshot.planDone && (
-                  <span className="ml-auto hidden rounded-full bg-[#DCF7EB] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344] sm:inline-flex">
+                  <span className="ml-auto hidden rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344] sm:inline-flex">
                     {snapshot.planLabel}{snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}
                   </span>
                 )}
@@ -1182,11 +1367,7 @@ export default function AuthorBookJourneyTracker({
                   size="sm"
                   variant="ghost"
                   className="min-h-[36px]"
-                  onClick={() => {
-                    setSelectedPlan(null);
-                    setPlanPickerOpen(true);
-                    setExpandedMajors((prev) => ({ ...prev, plan: true }));
-                  }}
+                  onClick={handleResetPlanChoice}
                 >
                   Change
                 </Button>
@@ -1203,39 +1384,11 @@ export default function AuthorBookJourneyTracker({
               )}
             </div>
 
-            {!snapshot.planDone && !planPickerOpen && (
-              <div className="relative border-t border-[#EEF2F6] p-4 sm:p-5">
-                <div
-                  aria-hidden="true"
-                  className="grid grid-cols-2 gap-3 opacity-55 blur-[2px] select-none pointer-events-none sm:grid-cols-4"
-                >
-                  {['Orbit', 'Galaxy', 'Infinity', 'Testing ₹0'].map((name) => (
-                    <div key={name} className="rounded-xl border border-[#DCE5F2] bg-[#F8FAFC] p-3 text-center">
-                      <div className="text-[13px] font-semibold text-[#0A2A66]">{name}</div>
-                      <div className="mt-1 h-2.5 w-12 mx-auto rounded bg-[#CBD5E1]" />
-                    </div>
-                  ))}
-                </div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Button
-                    variant="primary"
-                    className="min-h-[46px] px-6 shadow-md"
-                    onClick={() => {
-                      setPlanPickerOpen(true);
-                      setExpandedMajors((prev) => ({ ...prev, plan: true }));
-                    }}
-                  >
-                    Choose Plan
-                  </Button>
-                </div>
-              </div>
-            )}
-
             {((!snapshot.planDone && planPickerOpen) || (isMajorOpen('plan') && !request && !reviewSummary && !project)) && (
-              <div className="border-t border-[#EEF2F6] p-4 sm:p-5">
+              <div className="border-t border-[#EEF2F6] bg-[#FAFBFD] p-4 sm:p-5">
                 <PublishingPlansFlow
                   embedded
-                  initialPlanId={selectedPlan?.planId ?? initialPlanId}
+                  initialPlanId={selectedPlan?.planId ?? activePlanId}
                   intakeUid={intakeUid}
                   defaultAuthorName={author.name}
                   defaultAuthorPhone={author.whatsappNumber || author.mobileNumber || ''}
@@ -1246,17 +1399,17 @@ export default function AuthorBookJourneyTracker({
                   isAdditionalBook={Boolean(project)}
                   onPlanSelected={(plan) => {
                     setSelectedPlan(plan);
+                    setActivePlanId(plan.planId);
                     setExpandedMajors((prev) => ({ ...prev, plan: false, agreement: true }));
+                    setExpandedSubs((prev) => ({ ...prev, '2.1': true }));
                   }}
+                  onChangePlan={handleResetPlanChoice}
                   onSubmittedConnected={(res) => {
                     onNotice?.(`${res.planName} agreement submitted for "${res.bookTitle}".`);
                     onSubmittedRequest?.(res);
                   }}
                   onSubmitPreviewRequest={onSubmitPreviewRequest}
-                  onCancel={() => {
-                    setPlanPickerOpen(false);
-                    setExpandedMajors((prev) => ({ ...prev, plan: false }));
-                  }}
+                  onCancel={onBackToBooks}
                 />
               </div>
             )}
@@ -1267,7 +1420,7 @@ export default function AuthorBookJourneyTracker({
         {/* STEP 2: AGREEMENT (2.1, 2.2, 2.3)                                */}
         {/* ================================================================ */}
         <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-agreement">
-          <div className="pt-3 pl-0 sm:pl-1">
+          <div className="pt-3.5 pl-0 sm:pl-1">
             <StepNode
               state={
                 snapshot.agreementDone
@@ -1281,27 +1434,57 @@ export default function AuthorBookJourneyTracker({
               number={2}
             />
           </div>
-          <section className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#E5E9F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <section
+            className={cn(
+              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
+              snapshot.agreementDone
+                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                : !snapshot.planDone
+                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
+                  : request?.status === 'changes_requested'
+                    ? 'border-[#F3D0B8] bg-white shadow-[0_8px_24px_-14px_rgba(173,85,40,0.2)]'
+                    : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
+            )}
+          >
             <button
               type="button"
               onClick={() => toggleMajor('agreement')}
               aria-expanded={isMajorOpen('agreement')}
-              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
+              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
             >
-              <div className="min-w-0">
-                <h2 className="text-[15.5px] font-semibold text-[#0F172A]">
-                  2. Agreement
-                </h2>
-                <p className="truncate text-[12.5px] text-[#64748B]">
-                  {snapshot.agreementDone
-                    ? 'Signed & executed · Download PDF'
-                    : !snapshot.planDone
-                      ? 'Draft review, E-Sign & signed copy'
-                      : `${snapshot.agreementSubSteps.filter((s) => s.status === 'done').length} of 3 sub-steps complete`}
-                </p>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <MajorIconBadge
+                  icon={FileSignature}
+                  state={
+                    snapshot.agreementDone
+                      ? 'done'
+                      : !snapshot.planDone
+                        ? 'upcoming'
+                        : request?.status === 'changes_requested'
+                          ? 'warning'
+                          : 'active'
+                  }
+                />
+                <div className="min-w-0">
+                  <h2
+                    className={cn(
+                      'text-[15.5px] font-semibold tracking-[-0.01em]',
+                      !snapshot.planDone ? 'text-[#64748B]' : 'text-[#0F172A]',
+                    )}
+                  >
+                    2. Agreement
+                  </h2>
+                  <p className={cn('truncate text-[12.5px]', !snapshot.planDone ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
+                    {snapshot.agreementDone
+                      ? 'Signed & executed · Download PDF'
+                      : !snapshot.planDone
+                        ? 'Draft review, E-Sign & signed copy'
+                        : `${snapshot.agreementSubSteps.filter((s) => s.status === 'done').length} of 3 sub-steps complete`}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {snapshot.agreementDone && (
+                {snapshot.agreementDone ? (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -1315,34 +1498,31 @@ export default function AuthorBookJourneyTracker({
                   >
                     Download PDF
                   </Button>
-                )}
+                ) : !snapshot.planDone ? (
+                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
+                    Upcoming
+                  </span>
+                ) : null}
                 <ChevronDown
-                  className={cn('size-4 text-[#64748B] transition-transform', isMajorOpen('agreement') && 'rotate-180')}
+                  className={cn(
+                    'size-4 transition-transform',
+                    !snapshot.planDone ? 'text-[#94A3B8]' : 'text-[#64748B]',
+                    isMajorOpen('agreement') && 'rotate-180',
+                  )}
                 />
               </div>
             </button>
 
-            {/* Collapsed soft-blur preview when Step 1 is not done yet */}
-            {!snapshot.planDone && !isMajorOpen('agreement') && (
-              <div
-                aria-hidden="true"
-                className="space-y-1.5 border-t border-[#EEF2F6] px-4 py-3 opacity-50 blur-[2px] select-none pointer-events-none sm:px-5"
-              >
-                {snapshot.agreementSubSteps.map((sub) => (
-                  <div key={sub.id} className="text-[12.5px] text-[#64748B]">
-                    {sub.code} · {sub.title}
-                  </div>
-                ))}
-              </div>
+            {/* Collapsed unblurred icon chip strip showing all 3 sub-steps clearly */}
+            {!isMajorOpen('agreement') && (
+              <SubStepChipStrip
+                subSteps={snapshot.agreementSubSteps}
+                onSelect={(subId) => openMajorAndSub('agreement', subId)}
+              />
             )}
 
             {isMajorOpen('agreement') && (
-              <div
-                className={cn(
-                  'space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4',
-                  !snapshot.planDone && 'pointer-events-none select-none opacity-55 blur-[2px]',
-                )}
-              >
+              <div className="space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4">
                 {/* 2.1 Book Details & Draft Review */}
                 <SubStepAccordion
                   subStep={snapshot.agreementSubSteps[0]}
@@ -1352,7 +1532,7 @@ export default function AuthorBookJourneyTracker({
                   {!request && !reviewSummary && !project && !activeAgreement && snapshot.planDone ? (
                     <PublishingPlansFlow
                       embedded
-                      initialPlanId={selectedPlan?.planId ?? initialPlanId}
+                      initialPlanId={selectedPlan?.planId ?? activePlanId}
                       intakeUid={intakeUid}
                       defaultAuthorName={author.name}
                       defaultAuthorPhone={author.whatsappNumber || author.mobileNumber || ''}
@@ -1361,18 +1541,22 @@ export default function AuthorBookJourneyTracker({
                       connected={connected}
                       publishingApi={publishingApi}
                       isAdditionalBook={Boolean(project)}
-                      onPlanSelected={(plan) => setSelectedPlan(plan)}
+                      onPlanSelected={(plan) => {
+                        setSelectedPlan(plan);
+                        setActivePlanId(plan.planId);
+                      }}
+                      onChangePlan={handleResetPlanChoice}
                       onSubmittedConnected={(res) => {
                         onNotice?.(`${res.planName} agreement submitted for "${res.bookTitle}".`);
                         onSubmittedRequest?.(res);
                       }}
                       onSubmitPreviewRequest={onSubmitPreviewRequest}
-                      onCancel={() => {
-                        setSelectedPlan(null);
-                        setPlanPickerOpen(true);
-                        setExpandedMajors({ plan: true, agreement: false });
-                      }}
+                      onCancel={handleResetPlanChoice}
                     />
+                  ) : !request && !reviewSummary && !project && !activeAgreement ? (
+                    <p className="text-[13px] text-[#64748B]">
+                      Select a publishing plan in Step 1 to enter your book details and preview your draft publishing agreement.
+                    </p>
                   ) : request?.status === 'invitation_required' ? (
                     <div className="space-y-3">
                       <p className="text-[13.5px] text-[#334155]">
@@ -1597,7 +1781,7 @@ export default function AuthorBookJourneyTracker({
         {/* STEP 3: PAYMENT & GST INVOICE                                    */}
         {/* ================================================================ */}
         <li ref={step3Ref} className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-payment">
-          <div className="pt-3 pl-0 sm:pl-1">
+          <div className="pt-3.5 pl-0 sm:pl-1">
             <StepNode
               state={
                 snapshot.paymentDone
@@ -1611,51 +1795,92 @@ export default function AuthorBookJourneyTracker({
               number={3}
             />
           </div>
-          <section className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#E5E9F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <section
+            className={cn(
+              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
+              snapshot.paymentDone
+                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                : !snapshot.agreementDone
+                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
+                  : snapshot.paymentPartial
+                    ? 'border-[#F3D0B8] bg-white shadow-[0_8px_24px_-14px_rgba(173,85,40,0.2)]'
+                    : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
+            )}
+          >
             <button
               type="button"
               onClick={() => toggleMajor('payment')}
               aria-expanded={isMajorOpen('payment')}
-              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
+              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
             >
-              <div className="min-w-0">
-                <h2 className="text-[15.5px] font-semibold text-[#0F172A]">
-                  3. Payment &amp; GST Invoice
-                </h2>
-                <p className="truncate text-[12.5px] text-[#64748B]">
-                  {snapshot.paymentSummaryLabel}
-                </p>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <MajorIconBadge
+                  icon={ReceiptIndianRupee}
+                  state={
+                    snapshot.paymentDone
+                      ? 'done'
+                      : snapshot.paymentPartial
+                        ? 'partial'
+                        : snapshot.agreementDone
+                          ? 'active'
+                          : 'upcoming'
+                  }
+                />
+                <div className="min-w-0">
+                  <h2
+                    className={cn(
+                      'text-[15.5px] font-semibold tracking-[-0.01em]',
+                      !snapshot.agreementDone ? 'text-[#64748B]' : 'text-[#0F172A]',
+                    )}
+                  >
+                    3. Payment &amp; GST Invoice
+                  </h2>
+                  <p className={cn('truncate text-[12.5px]', !snapshot.agreementDone ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
+                    {snapshot.paymentSummaryLabel}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {snapshot.paymentDone ? (
-                  <span className="rounded-full bg-[#DCF7EB] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
+                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
                     Paid
                   </span>
                 ) : snapshot.paymentPartial ? (
                   <span className="rounded-full bg-[#FFF4EC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#AD5528] tabular-nums">
                     Partially Paid
                   </span>
+                ) : !snapshot.agreementDone ? (
+                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
+                    Upcoming
+                  </span>
                 ) : null}
                 <ChevronDown
-                  className={cn('size-4 text-[#64748B] transition-transform', isMajorOpen('payment') && 'rotate-180')}
+                  className={cn(
+                    'size-4 transition-transform',
+                    !snapshot.agreementDone ? 'text-[#94A3B8]' : 'text-[#64748B]',
+                    isMajorOpen('payment') && 'rotate-180',
+                  )}
                 />
               </div>
             </button>
 
             {!snapshot.agreementDone && !isMajorOpen('payment') && (
-              <div
-                aria-hidden="true"
-                className="border-t border-[#EEF2F6] px-4 py-3 text-[12.5px] text-[#64748B] opacity-50 blur-[2px] select-none pointer-events-none sm:px-5"
-              >
-                Full / Partial installment · Razorpay · ₹0 Testing Settlement · GST Invoice PDF
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#EEF2F6] bg-[#FAFBFD] px-4 py-2.5 text-[12px] text-[#64748B] sm:px-5">
+                <span>Full or partial installment</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                <span>Razorpay checkout</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                <span>₹0 Testing settlement</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                <span>GST Invoice PDF</span>
               </div>
             )}
 
             {isMajorOpen('payment') && (
               <div
                 className={cn(
-                  'border-t border-[#EEF2F6] p-4 sm:p-5',
-                  !snapshot.agreementDone && 'pointer-events-none select-none opacity-55 blur-[2px]',
+                  'border-t p-4 sm:p-5',
+                  !snapshot.agreementDone ? 'border-[#E8EDF4] bg-[#F8FAFC] text-[#64748B]' : 'border-[#EEF2F6] bg-white',
                 )}
               >
                 {isConnectedApi && publishingApi && effectiveAgreementId ? (
@@ -1711,7 +1936,7 @@ export default function AuthorBookJourneyTracker({
         {/* STEP 4: BOOK PROJECT (4.1 – 4.8)                                 */}
         {/* ================================================================ */}
         <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-project">
-          <div className="pt-3 pl-0 sm:pl-1">
+          <div className="pt-3.5 pl-0 sm:pl-1">
             <StepNode
               state={
                 snapshot.projectDone
@@ -1723,57 +1948,80 @@ export default function AuthorBookJourneyTracker({
               number={4}
             />
           </div>
-          <section className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-[#E5E9F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <section
+            className={cn(
+              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
+              snapshot.projectDone
+                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                : !snapshot.projectUnlocked
+                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
+                  : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
+            )}
+          >
             <button
               type="button"
               onClick={() => toggleMajor('project')}
               aria-expanded={isMajorOpen('project')}
-              className="flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
+              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
             >
-              <div className="min-w-0">
-                <h2 className="text-[15.5px] font-semibold text-[#0F172A]">
-                  4. Book Project
-                </h2>
-                <p className="truncate text-[12.5px] text-[#64748B]">
-                  {snapshot.projectDone
-                    ? 'Published & live · 100% Complete'
-                    : snapshot.projectUnlocked
-                      ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 8 milestones complete`
-                      : 'Unlocks after payment (partial or full)'}
-                </p>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <MajorIconBadge
+                  icon={BookOpen}
+                  state={
+                    snapshot.projectDone
+                      ? 'done'
+                      : snapshot.projectUnlocked
+                        ? 'active'
+                        : 'upcoming'
+                  }
+                />
+                <div className="min-w-0">
+                  <h2
+                    className={cn(
+                      'text-[15.5px] font-semibold tracking-[-0.01em]',
+                      !snapshot.projectUnlocked ? 'text-[#64748B]' : 'text-[#0F172A]',
+                    )}
+                  >
+                    4. Book Project
+                  </h2>
+                  <p className={cn('truncate text-[12.5px]', !snapshot.projectUnlocked ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
+                    {snapshot.projectDone
+                      ? 'Published & live · 100% Complete'
+                      : snapshot.projectUnlocked
+                        ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 8 milestones complete`
+                        : 'Activates after payment (partial or full)'}
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {snapshot.projectDone && (
-                  <span className="rounded-full bg-[#DCF7EB] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
+                {snapshot.projectDone ? (
+                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
                     100% Complete
                   </span>
-                )}
+                ) : !snapshot.projectUnlocked ? (
+                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
+                    Upcoming
+                  </span>
+                ) : null}
                 <ChevronDown
-                  className={cn('size-4 text-[#64748B] transition-transform', isMajorOpen('project') && 'rotate-180')}
+                  className={cn(
+                    'size-4 transition-transform',
+                    !snapshot.projectUnlocked ? 'text-[#94A3B8]' : 'text-[#64748B]',
+                    isMajorOpen('project') && 'rotate-180',
+                  )}
                 />
               </div>
             </button>
 
-            {!snapshot.projectUnlocked && !isMajorOpen('project') && (
-              <div
-                aria-hidden="true"
-                className="grid grid-cols-1 gap-1.5 border-t border-[#EEF2F6] px-4 py-3 opacity-50 blur-[2px] select-none pointer-events-none sm:grid-cols-2 sm:px-5"
-              >
-                {snapshot.projectSubSteps.map((sub) => (
-                  <div key={sub.id} className="text-[12.5px] text-[#64748B]">
-                    {sub.code} · {sub.title}
-                  </div>
-                ))}
-              </div>
+            {!isMajorOpen('project') && (
+              <SubStepChipStrip
+                subSteps={snapshot.projectSubSteps}
+                onSelect={(subId) => openMajorAndSub('project', subId)}
+              />
             )}
 
             {isMajorOpen('project') && (
-              <div
-                className={cn(
-                  'space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4',
-                  !snapshot.projectUnlocked && 'pointer-events-none select-none opacity-55 blur-[2px]',
-                )}
-              >
+              <div className="space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4">
                 {/* 4.1 Manuscript Upload */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[0]}

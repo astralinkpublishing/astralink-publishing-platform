@@ -100,7 +100,35 @@ export type AgreementProgress = {
   awaitingParty?:'author'|'publisher';
   executionRef?:string;
 };
-export type AgreementRequestStatus={agreementId:string;bookTitle:string;planName:string;status:'received'|'preparing'|'changes_requested'|'ready'|'invitation_required'|'completed'|'closed';progress?:AgreementProgress};
+export type AgreementRequestStatus={
+  agreementId:string;
+  projectId?:string|null;
+  bookTitle:string;
+  planName:string;
+  planId?:string;
+  isInternalTestRecord?:boolean;
+  authorName?:string;
+  authorPhone?:string;
+  penName?:string;
+  billingAddress?:string;
+  manuscriptSummary?:string;
+  customRequirements?:string;
+  agreedAmountPaise?:number;
+  basePricePaise?:number;
+  includedAuthorCopies?:number;
+  royaltyTerms?:string;
+  publishingTimeline?:string;
+  includedServices?:string[];
+  deliverables?:string[];
+  approvedRevision?:number|null;
+  updatedAt?:string;
+  returnedNote?:string;
+  returnedAt?:string;
+  requestRevision?:number;
+  identityLocked?:boolean;
+  status:'received'|'preparing'|'changes_requested'|'ready'|'invitation_required'|'completed'|'closed';
+  progress?:AgreementProgress;
+};
 export type AgreementReviewSummary = {
   agreementId: string; bookTitle: string; planName: string; approvedRevision: number; signingWindowExpiresAt: string; executed?:boolean;
 };
@@ -204,6 +232,22 @@ export class PublishingOperationsAdapter {
     return this.request<unknown>('/author-invitations/accept','POST',{invitationId,invitationToken},key);
   }
   listMyAgreementRequests(){return this.request<{requests:AgreementRequestStatus[];truncated:boolean}>('/my-agreement-requests');}
+  resubmitReturnedRequest(
+    id: string,
+    input: {
+      expectedRevision: number;
+      authorName: string;
+      authorPhone?: string;
+      bookTitle: string;
+      customRequirements?: string;
+    },
+  ) {
+    return this.request<{ agreementId: string; status: string }>(
+      '/publishing-requests/' + encodeURIComponent(id) + '/author-resubmit',
+      'POST',
+      input,
+    );
+  }
   getAgreementPaymentSummary(id:string){return this.request<AgreementPaymentSummary>('/publishing-requests/'+encodeURIComponent(id)+'/payment-summary');}
   financialRecords(id:string,cursor?:string){return this.request<{items:PaymentAcknowledgment[];nextCursor:string|null}>('/publishing-requests/'+encodeURIComponent(id)+'/financial-records'+(cursor?'?cursor='+encodeURIComponent(cursor):''));}
   financialRecord(id:string,recordId:string){return this.request<PaymentAcknowledgment>('/publishing-requests/'+encodeURIComponent(id)+'/financial-records/'+encodeURIComponent(recordId));}

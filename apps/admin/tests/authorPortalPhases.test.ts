@@ -52,16 +52,13 @@ test('Phase 03: Registered User only sees Home, Publishing Plans, and Support (n
   const desktop = getEligibleDesktopNav(eligibility).map((i) => i.label);
   const mobile = getEligibleMobileNav(eligibility).map((i) => i.mobileLabel);
   assert.deepEqual(desktop, [
-    'Home',
-    'Publishing Plans',
-    'Agreements',
     'My Books',
-    'Payments',
+    'Payments & Documents',
     'Royalties',
-    'My Documents',
+    'My Profile',
     'Support',
   ]);
-  assert.deepEqual(mobile, ['Home', 'Books', 'Agreements', 'Royalties', 'Profile']);
+  assert.deepEqual(mobile, ['Books', 'Payments', 'Royalties', 'Profile']);
 
   assert.equal(isNavAllowed('books', eligibility), true);
   assert.equal(isNavAllowed('royalties', eligibility), true);
@@ -94,7 +91,7 @@ test('Phase 03: Publishing Applicant tracks execution state cleanly while keepin
   assert.equal(pendingApplicant.canAccessDocuments, false);
   assert.deepEqual(
     getEligibleDesktopNav(pendingApplicant).map((i) => i.label),
-    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
+    ['My Books', 'Payments & Documents', 'Royalties', 'My Profile', 'Support'],
   );
 
   // After agreement execution, before server-confirmed workspace activation
@@ -132,7 +129,7 @@ test('Phase 03: Publishing Applicant tracks execution state cleanly while keepin
   assert.equal(isNavAllowed('royalties', executedApplicant), true);
   assert.deepEqual(
     getEligibleDesktopNav(executedApplicant).map((i) => i.label),
-    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
+    ['My Books', 'Payments & Documents', 'Royalties', 'My Profile', 'Support'],
   );
 
   const steps = evaluateActivationPrerequisites(executedApplicant);
@@ -140,7 +137,7 @@ test('Phase 03: Publishing Applicant tracks execution state cleanly while keepin
   assert.equal(steps.find((s) => s.id === 'activation')?.done, false);
 });
 
-test('Phase 01 & 03: Activated Author gets unified desktop & 5-slot mobile menus and retains full access while starting an additional book', () => {
+test('Phase 01 & 03: Activated Author gets unified desktop & 4-slot mobile menus and retains full access while starting an additional book', () => {
   const crm = createDemoCrm();
   const authorA = crm.authors.find((a) => a.id === 'DEMO-A01')!;
   const projects = createDemoProjects().filter((p) => p.authorId === authorA.id);
@@ -168,11 +165,11 @@ test('Phase 01 & 03: Activated Author gets unified desktop & 5-slot mobile menus
 
   assert.deepEqual(
     getEligibleDesktopNav(eligibility).map((i) => i.label),
-    ['Home', 'Publishing Plans', 'Agreements', 'My Books', 'Payments', 'Royalties', 'My Documents', 'Support'],
+    ['My Books', 'Payments & Documents', 'Royalties', 'My Profile', 'Support'],
   );
   assert.deepEqual(
     getEligibleMobileNav(eligibility).map((i) => i.mobileLabel),
-    ['Home', 'Books', 'Agreements', 'Royalties', 'Profile'],
+    ['Books', 'Payments', 'Royalties', 'Profile'],
   );
 });
 

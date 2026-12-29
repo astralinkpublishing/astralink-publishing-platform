@@ -94,7 +94,9 @@ function StandaloneAuthorPortal() {
     isAdmin,
     adminChecked,
     authorProfile,
+    accountProfile,
     authorChecked,
+    refreshIdentity,
     authError,
     demoMode,
     sessionKey,
@@ -290,8 +292,8 @@ function StandaloneAuthorPortal() {
           initialTab={initialTab}
           initialPlanId={initialPlanId}
           intakeUid={user && !isAdmin && !demoMode ? user.uid : undefined}
-        initialProjectId={initialProjectId}
-          author={null}
+          initialProjectId={initialProjectId}
+          author={accountProfile}
           signedInUser={{
             uid: user.uid,
             displayName: user.displayName,
@@ -304,7 +306,9 @@ function StandaloneAuthorPortal() {
           royalties={{ statements: [], events: [] }}
           support={[]}
           publishingApi={publishingApi}
+          commercialApi={commercialApi}
           connected
+          onRefresh={refreshIdentity}
           onSignOut={() => void signOutUser()}
           onConfirmAgreement={() => undefined}
           onSignAgreement={() => undefined}

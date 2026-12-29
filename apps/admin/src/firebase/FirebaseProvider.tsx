@@ -5,7 +5,7 @@ import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from
 import type { User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
-import { loadAuthorProfileByUid } from './authorPortalStore';
+import { loadAuthorPortalAccessState } from './authorPortalStore';
 import { buildSessionKey } from '../domain/sessionGuard';
 import type { Author } from '../features/authors/crmModel';
 
@@ -18,7 +18,9 @@ interface FirebaseContextValue {
   isAdmin: boolean;
   adminChecked: boolean;
   authorProfile: Author | null;
+  accountProfile: Author | null;
   authorChecked: boolean;
+  refreshIdentity: () => void;
   authError: string;
   sessionExpiredNotice: string;
   signingIn: boolean;
@@ -65,7 +67,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
   const [authorProfile, setAuthorProfile] = useState<Author | null>(null);
+  const [accountProfile, setAccountProfile] = useState<Author | null>(null);
   const [authorChecked, setAuthorChecked] = useState(false);
+  const [identityRefreshNonce, setIdentityRefreshNonce] = useState(0);
   const [authError, setAuthError] = useState('');
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -92,6 +96,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         // Immediately revoke prior user's identity claims before any async verification runs
         setIsAdmin(false);
         setAuthorProfile(null);
+        setAccountProfile(null);
         setAuthError('');
       }
       setUser(nextUser);
@@ -106,6 +111,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setIsAdmin(false);
         setAdminChecked(true);
         setAuthorProfile(null);
+        setAccountProfile(null);
         setAuthorChecked(true);
       }
     });
@@ -122,10 +128,14 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       sessionGenRef.current === capturedGen &&
       currentUidRef.current === capturedUid;
 
-    setIsAdmin(false);
-    setAdminChecked(false);
-    setAuthorChecked(false);
-    setAuthorProfile(null);
+    const isRefresh = identityRefreshNonce > 0;
+    if (!isRefresh) {
+      setIsAdmin(false);
+      setAdminChecked(false);
+      setAuthorChecked(false);
+      setAuthorProfile(null);
+      setAccountProfile(null);
+    }
     setAuthError('');
 
     const verifyIdentity = async () => {
@@ -173,9 +183,10 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
       if (!adminAllowed && user.emailVerified && user.email) {
         try {
-          const found = await loadAuthorProfileByUid(() => user.getIdToken());
+          const access = await loadAuthorPortalAccessState(() => user.getIdToken(isRefresh));
           if (isStillCurrent()) {
-            setAuthorProfile(found);
+            setAuthorProfile(access.author);
+            setAccountProfile(access.accountProfile);
           }
         } catch (err) {
           if (isStillCurrent()) {
@@ -193,7 +204,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [authReady, user, identityRefreshNonce]);
 
   // 15-minute inactivity auto-logout protection for authenticated Administrators
   useEffect(() => {
@@ -307,12 +318,17 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     // Immediately clear identity flags before awaiting network signOut
     setIsAdmin(false);
     setAuthorProfile(null);
+    setAccountProfile(null);
     setDemoMode(false);
     try {
       await signOut(auth);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-out failed.');
     }
+  };
+
+  const refreshIdentity = () => {
+    setIdentityRefreshNonce((n) => n + 1);
   };
 
   const derivedMode =
@@ -327,7 +343,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         isAdmin,
         adminChecked,
         authorProfile,
+        accountProfile,
         authorChecked,
+        refreshIdentity,
         authError,
         sessionExpiredNotice,
         signingIn,

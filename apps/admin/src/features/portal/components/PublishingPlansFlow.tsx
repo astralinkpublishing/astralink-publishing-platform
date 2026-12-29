@@ -113,6 +113,8 @@ export default function PublishingPlansFlow({
   connected,
   publishingApi,
   isAdditionalBook = false,
+  embedded = false,
+  onPlanSelected,
   onSubmittedConnected,
   onSubmitPreviewRequest,
   onCancel,
@@ -127,6 +129,8 @@ export default function PublishingPlansFlow({
   connected: boolean;
   publishingApi?: PublishingOperationsAdapter;
   isAdditionalBook?: boolean;
+  embedded?: boolean;
+  onPlanSelected?: (plan: { planId: string; planName: string; priceLabel: string }) => void;
   onSubmittedConnected?: (result: { id: string; bookTitle: string; planName: string }) => void;
   onSubmitPreviewRequest?: (payload: PreviewPlanRequestPayload) => void;
   onCancel?: () => void;
@@ -257,6 +261,15 @@ export default function PublishingPlansFlow({
         : null,
     [plans, selectedPlanId],
   );
+  useEffect(() => {
+    if (selectedPlan) {
+      onPlanSelected?.({
+        planId: selectedPlan.planId,
+        planName: selectedPlan.planName,
+        priceLabel: selectedPlan.priceLabel,
+      });
+    }
+  }, [selectedPlan?.planId, selectedPlan?.planName, selectedPlan?.priceLabel]);
 
   const activeClauses = useMemo(
     () =>
@@ -465,11 +478,13 @@ export default function PublishingPlansFlow({
   /* Step 2: Plan Selected + Book Details + Live Sample Agreement PDF Preview */
   if (selectedPlan) {
     return (
-      <div className="mx-auto max-w-[880px] space-y-6" data-testid="portal-four-section-request">
-        <div ref={formTop} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
-          <PublishingTracker current="agreement" plan={selectedPlan.planName}
-            detail={submitted ? 'Under review' : reviewing ? 'Review draft' : 'Book details'} />
-        </div>
+      <div className={embedded ? "space-y-5" : "mx-auto max-w-[880px] space-y-6"} data-testid="portal-four-section-request">
+        {!embedded && (
+          <div ref={formTop} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+            <PublishingTracker current="agreement" plan={selectedPlan.planName}
+              detail={submitted ? 'Under review' : reviewing ? 'Review draft' : 'Book details'} />
+          </div>
+        )}
 
         {submitError && <InlineFeedback tone="danger" message={submitError} />}
         {submitted && <p role="status">Request sent for review. Your agreement will appear when your account refreshes.</p>}

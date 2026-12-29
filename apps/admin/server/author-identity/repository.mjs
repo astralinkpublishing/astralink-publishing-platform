@@ -2055,14 +2055,21 @@ export function createCentralIdentityService({
       hasVerifiedExecutedAgreement(authorId, merged),
       countPublishedBooksForAuthor(authorId),
     ]);
-    return buildCanonicalProfilePayload(
-      authorId,
-      crmData,
-      legacyData,
-      account.verifiedEmail,
-      agreementExecuted,
-      publishedBooksCount,
+    const workspaceActivated = Boolean(
+      account.activated === true ||
+        (account.status === 'active' && account.authorWorkspaceEligible === true),
     );
+    return {
+      ...buildCanonicalProfilePayload(
+        authorId,
+        crmData,
+        legacyData,
+        account.verifiedEmail,
+        agreementExecuted,
+        publishedBooksCount,
+      ),
+      workspaceActivated,
+    };
   }
 
   async function updateAuthorPortalProfile(actor, input) {

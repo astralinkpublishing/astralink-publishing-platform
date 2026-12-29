@@ -35,6 +35,7 @@ const PLATFORMS = {
   amazon: 'Amazon',
   google_play_books: 'Google Play Books',
   kindle_kdp: 'Kindle / KDP',
+  astralink_store: 'Astralink Store',
 };
 
 const PRIVATE_PUBLISHER_HOSTS = [
@@ -206,6 +207,8 @@ function defaultState(project) {
         style: '',
         colors: '',
         suggestions: '',
+        backCoverBlurb: '',
+        authorBio: '',
         referenceImages: [],
         updatedAt: null,
       },
@@ -230,11 +233,19 @@ function defaultState(project) {
       printingCompletedAt: null,
       publishedAt: null,
       availableOnlineAt: null,
+      authorCopiesDispatch: {
+        count: 0,
+        courier: '',
+        trackingId: '',
+        dispatchedAt: null,
+        status: 'pending',
+      },
       platformLinks: {
         flipkart: {platform: 'flipkart', label: 'Flipkart', url: '', status: 'not_listed', updatedAt: null},
         amazon: {platform: 'amazon', label: 'Amazon', url: '', status: 'not_listed', updatedAt: null},
         google_play_books: {platform: 'google_play_books', label: 'Google Play Books', url: '', status: 'not_listed', updatedAt: null},
         kindle_kdp: {platform: 'kindle_kdp', label: 'Kindle / KDP', url: '', status: 'not_listed', updatedAt: null},
+        astralink_store: {platform: 'astralink_store', label: 'Astralink Store', url: '', status: 'not_listed', updatedAt: null},
       },
     },
     revision: 1,
@@ -244,9 +255,30 @@ function defaultState(project) {
 
 async function readOrDefaultState(read, project) {
   const existing = (await read(`${STATE_COLLECTION}/${project.id}`)).data();
-  if (!existing) return defaultState(project);
-  const isbnByEdition = {...defaultState(project).isbnByEdition, ...(existing.isbnByEdition ?? {})};
-  return {...existing, isbnByEdition};
+  const base = defaultState(project);
+  if (!existing) return base;
+  const isbnByEdition = {...base.isbnByEdition, ...(existing.isbnByEdition ?? {})};
+  const cover = {
+    ...base.cover,
+    ...(existing.cover ?? {}),
+    preferences: {
+      ...base.cover.preferences,
+      ...(existing.cover?.preferences ?? {}),
+    },
+  };
+  const publishing = {
+    ...base.publishing,
+    ...(existing.publishing ?? {}),
+    authorCopiesDispatch: {
+      ...base.publishing.authorCopiesDispatch,
+      ...(existing.publishing?.authorCopiesDispatch ?? {}),
+    },
+    platformLinks: {
+      ...base.publishing.platformLinks,
+      ...(existing.publishing?.platformLinks ?? {}),
+    },
+  };
+  return {...existing, isbnByEdition, cover, publishing};
 }
 
 function sanitizeForAuthor(state) {
@@ -740,6 +772,8 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
                 style: boundedText(input.style ?? '', 300),
                 colors: boundedText(input.colors ?? '', 300),
                 suggestions: boundedText(input.suggestions ?? '', 1500),
+                backCoverBlurb: boundedText(input.backCoverBlurb ?? '', 2000),
+                authorBio: boundedText(input.authorBio ?? '', 1500),
                 referenceImages,
                 updatedAt: at,
               },
@@ -1088,7 +1122,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
     staffOnly(actor);
     const pid = documentId(projectId);
     const action = input?.action;
-    if (!['update_step', 'save_platform_link'].includes(action)) {
+    if (!['update_step', 'save_platform_link', 'save_author_copies'].includes(action)) {
       throw invalid('INVALID_ACTION', 'Choose a valid publishing action.');
     }
     const at = now();
@@ -1220,6 +1254,44 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
                 targetItemId: platform,
                 title: `Your book is now listed on ${PLATFORMS[platform]}`,
                 message: `"${project.title}" is now available on ${PLATFORMS[platform]}. You can open the store link from your workspace.`,
+                at,
+              });
+            }
+          } else if (action === 'save_author_copies') {
+            const allowedStatuses = ['pending', 'packing', 'dispatched', 'delivered'];
+            const status = allowedStatuses.includes(input.status) ? input.status : 'pending';
+            const rawCount = input.count === undefined || input.count === null || input.count === '' ? 0 : Number(input.count);
+            if (!Number.isInteger(rawCount) || rawCount < 0 || rawCount > 100000) {
+              throw invalid('INVALID_COPY_COUNT', 'Author copy count must be a non-negative integer.');
+            }
+            const courier = boundedText(input.courier ?? '', 120);
+            const trackingId = boundedText(input.trackingId ?? '', 120);
+            const prevDispatch = publishing.authorCopiesDispatch ?? {};
+            const dispatchedAt =
+              status === 'dispatched' || status === 'delivered'
+                ? (typeof input.dispatchedAt === 'string' && input.dispatchedAt.trim()
+                    ? input.dispatchedAt.trim().slice(0, 40)
+                    : prevDispatch.dispatchedAt ?? at)
+                : null;
+            publishing.authorCopiesDispatch = {
+              count: rawCount,
+              courier,
+              trackingId,
+              dispatchedAt,
+              status,
+            };
+            if (status === 'dispatched' && prevDispatch.status !== 'dispatched') {
+              await writeDedupedNotification(tx, {
+                dedupeKey: `author_copies_dispatched:${pid}:${digest(`${courier}:${trackingId}:${rawCount}`)}`,
+                eventType: 'book_published',
+                recipientRole: 'author',
+                projectId: pid,
+                authorId: project.authorId,
+                bookTitle: project.title,
+                targetStage: 'publishing',
+                targetItemId: 'author_copies',
+                title: 'Your author copies have been dispatched',
+                message: `${rawCount || 'Your'} author copies of "${project.title}"${courier ? ` via ${courier}` : ''}${trackingId ? ` (Tracking: ${trackingId})` : ''} are on the way.`,
                 at,
               });
             }

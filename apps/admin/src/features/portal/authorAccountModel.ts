@@ -349,28 +349,25 @@ export function getEligibleDesktopNav(
   badges: NavBadgeCounts = {},
 ): PortalNavDescriptor[] {
   return [
-    { id: 'home', label: 'Home', mobileLabel: 'Home' },
-    { id: 'plans', label: 'Publishing Plans', mobileLabel: 'Plans' },
-    {
-      id: 'agreement',
-      label: 'Agreements',
-      mobileLabel: 'Agreements',
-      badge: badges.pendingAgreement || undefined,
-    },
     {
       id: 'books',
       label: 'My Books',
       mobileLabel: 'Books',
-      badge: badges.pendingBookActions || undefined,
+      badge: (badges.pendingBookActions ?? 0) + (badges.pendingAgreement ?? 0) || undefined,
     },
     {
       id: 'payments',
-      label: 'Payments',
+      label: 'Payments & Documents',
       mobileLabel: 'Payments',
       badge: badges.pendingPayments || undefined,
     },
     { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
-    { id: 'documents', label: 'My Documents', mobileLabel: 'Documents' },
+    {
+      id: 'profile',
+      label: 'My Profile',
+      mobileLabel: 'Profile',
+      badge: badges.profilePending || undefined,
+    },
     {
       id: 'support',
       label: 'Support',
@@ -381,26 +378,25 @@ export function getEligibleDesktopNav(
 }
 
 /**
- * Returns unified mobile bottom navigation items (5 slots) for all signed-in users.
- * Secondary sections (Plans, Payments, Documents, Support) live in the mobile drawer/sheet.
+ * Returns unified mobile bottom navigation items (4 slots) for all signed-in users.
+ * Support lives in the compact mobile header icon.
  */
 export function getEligibleMobileNav(
   _eligibility: AccountEligibilitySnapshot,
   badges: NavBadgeCounts = {},
 ): PortalNavDescriptor[] {
   return [
-    { id: 'home', label: 'Home', mobileLabel: 'Home' },
     {
       id: 'books',
       label: 'My Books',
       mobileLabel: 'Books',
-      badge: badges.pendingBookActions || undefined,
+      badge: (badges.pendingBookActions ?? 0) + (badges.pendingAgreement ?? 0) || undefined,
     },
     {
-      id: 'agreement',
-      label: 'Agreements',
-      mobileLabel: 'Agreements',
-      badge: badges.pendingAgreement || undefined,
+      id: 'payments',
+      label: 'Payments & Documents',
+      mobileLabel: 'Payments',
+      badge: badges.pendingPayments || undefined,
     },
     { id: 'royalties', label: 'Royalties', mobileLabel: 'Royalties' },
     {

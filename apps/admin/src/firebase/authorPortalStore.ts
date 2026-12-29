@@ -131,17 +131,50 @@ export function hydrateCanonicalAuthor(
   };
 }
 
-export async function loadAuthorProfileByUid(getBearerToken: () => Promise<string | null>): Promise<Author | null> {
+export async function loadAuthorPortalAccessState(
+  getBearerToken: () => Promise<string | null>,
+): Promise<{ author: Author | null; accountProfile: Author | null; workspaceActivated: boolean }> {
   const apiBaseUrl = publishingApiUrl();
-  if (!apiBaseUrl) return null;
-  const adapter = new ConnectedAuthorPortalAdapter({apiBaseUrl,getBearerToken});
+  if (!apiBaseUrl) {
+    return { author: null, accountProfile: null, workspaceActivated: false };
+  }
+  const adapter = new ConnectedAuthorPortalAdapter({ apiBaseUrl, getBearerToken });
   try {
     const profile = await adapter.getProfile();
-    return hydrateCanonicalAuthor(profile as Record<string, unknown>);
+    const hydrated = hydrateCanonicalAuthor(profile as Record<string, unknown>);
+    let workspaceActivated = profile.workspaceActivated === true;
+    if (profile.workspaceActivated === undefined) {
+      // Compatibility fallback for older servers that do not return workspaceActivated yet.
+      try {
+        const token = await getBearerToken();
+        if (token) {
+          const res = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/v1/author-portal/profile?view=access`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+            credentials: 'omit',
+            cache: 'no-store',
+          });
+          workspaceActivated = res.ok;
+        }
+      } catch {
+        workspaceActivated = false;
+      }
+    }
+    return {
+      author: workspaceActivated ? hydrated : null,
+      accountProfile: hydrated,
+      workspaceActivated,
+    };
   } catch (error) {
-    if (error && typeof error === 'object' && 'status' in error && error.status === 403) return null;
+    if (error && typeof error === 'object' && 'status' in error && error.status === 403) {
+      return { author: null, accountProfile: null, workspaceActivated: false };
+    }
     throw error;
   }
+}
+
+export async function loadAuthorProfileByUid(getBearerToken: () => Promise<string | null>): Promise<Author | null> {
+  const access = await loadAuthorPortalAccessState(getBearerToken);
+  return access.author;
 }
 
 export async function updateAuthorProfileViaApi(

@@ -83,10 +83,13 @@ function AuthorThreadList({entries}:{entries:AgreementCustomizationCommentV1[]})
   );
 }
 
-export default function CanonicalAgreementReview({api,onDashboard,paymentHref,onSignOut,onOpenProfile,onStartNewBook,standalone=false,initialAgreementId}:{
+export default function CanonicalAgreementReview({api,onDashboard,paymentHref,onSignOut,onOpenProfile,onStartNewBook,onAccountLinked,onExecuted,embedded=false,standalone=false,initialAgreementId}:{
   onDashboard?:()=>void;
   paymentHref?:(agreementId:string)=>string;
   initialAgreementId?:string;
+  onAccountLinked?:()=>void;
+  onExecuted?:(review:AgreementReview)=>void;
+  embedded?:boolean;
   api:PublishingOperationsAdapter;onSignOut?:()=>void;onOpenProfile?:()=>void;onStartNewBook?:()=>void;standalone?:boolean;
 }) {
   const [items,setItems]=useState<AgreementReviewSummary[]>([]);
@@ -218,6 +221,7 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
       await api.acceptAgreementInvitation(inviteId.trim(),inviteCode.trim(),crypto.randomUUID());
       setInviteId('');setInviteCode('');setInviteOpen(false);
       setNotice('Invitation accepted. Loading your linked agreements.');
+      onAccountLinked?.();
       await loadList();
     } catch(err){setError(err instanceof Error?err.message:'Unable to accept invitation.');}
     finally{setBusy(false);}
@@ -231,6 +235,9 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
       const result=await api.signAgreement(review,typedName,consent,appearance);
       setReview(result.agreement);setSignOpen(false);
       setNotice(result.agreement.executed?'':'Your signature is recorded. Awaiting publisher countersignature.');
+      if(result.agreement.executed){
+        onExecuted?.(result.agreement);
+      }
       void loadList();
     } catch(e){setError(e instanceof Error?e.message:'Unable to record your signature.');}
     finally{setBusy(false);}
@@ -317,8 +324,8 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
   const totalDiscussionCount=planThread.length+agreementThread.length;
 
   return (
-    <div className="mx-auto w-full max-w-[900px] min-w-0 space-y-6">
-      {!signOpen&&<div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={embedded ? "w-full min-w-0 space-y-4" : "mx-auto w-full max-w-[900px] min-w-0 space-y-6"}>
+      {!signOpen&&!embedded&&<div className="flex flex-wrap items-center justify-between gap-2">
         {onDashboard && <Button variant="ghost" size="sm" disabled={busy} onClick={onDashboard}>← Back to Dashboard</Button>}
         {selected ? <Button className="min-h-11" size="sm" variant="ghost" disabled={busy} onClick={()=>{setSelected('');setReview(null);setNotice('');setError('');void loadList();}}>Back to agreements</Button> :
         <div className="min-w-0">
@@ -407,12 +414,12 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
         {review&&<div className="space-y-5 min-w-0">
           {!signOpen&&<div className="space-y-5 min-w-0 text-sm">
             {/* Editorial Agreement Header */}
-          <PublishingTracker current="agreement" plan={review.contract.selectedPlanSnapshot.planName}
+          {!embedded&&<PublishingTracker current="agreement" plan={review.contract.selectedPlanSnapshot.planName}
             signed={review.executed && review.progress?.executionVerified === true}
             detail={review.executed ? undefined : pendingChanges ? 'Changes requested' : review.authorSignature ? 'Awaiting publisher' : undefined}
             download={review.pdfAvailable && <button type="button" disabled={busy} className="min-h-11 text-xs font-semibold underline underline-offset-4" onClick={()=>void downloadPdf()}>Download PDF</button>}
-          />
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          />}
+            {!embedded&&<div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#CE6C2F]">
                   {review.contract.selectedPlanSnapshot.planName} · Version {review.approvedRevision}
@@ -431,9 +438,9 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
                   {money(review.contract.negotiatedTerms.agreedAmountPaise)}
                 </div>
               </div>
-            </div>
+            </div>}
 
-            <AgreementMilestones progress={review.progress} status={review.executed?'completed':pendingChanges?'changes_requested':'ready'}/>
+            {!embedded&&<AgreementMilestones progress={review.progress} status={review.executed?'completed':pendingChanges?'changes_requested':'ready'}/>}
 
             {/* Post-Execution Confirmation Card */}
             {review.executed&&<div className="rounded-2xl border border-[#B7DFC7] bg-[#ECF8F1] p-4 space-y-2.5">

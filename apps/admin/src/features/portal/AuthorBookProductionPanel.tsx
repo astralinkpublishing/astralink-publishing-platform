@@ -56,6 +56,8 @@ type Props = {
   isAdminPreview?: boolean;
   publishingApi?: PublishingOperationsAdapter;
   focusSection?: AuthorProductionFocus;
+  embeddedSingleSection?: AuthorProductionFocus;
+  coverMode?: 'brief' | 'design' | 'both';
   onChanged?: () => void;
 };
 
@@ -100,6 +102,8 @@ export default function AuthorBookProductionPanel({
   isAdminPreview = false,
   publishingApi,
   focusSection = null,
+  embeddedSingleSection = null,
+  coverMode = 'both',
   onChanged,
 }: Props) {
   const isConnected = Boolean(connected && publishingApi?.configured);
@@ -123,6 +127,8 @@ export default function AuthorBookProductionPanel({
   const [style, setStyle] = useState('');
   const [colors, setColors] = useState('');
   const [suggestions, setSuggestions] = useState('');
+  const [backCoverBlurb, setBackCoverBlurb] = useState('');
+  const [authorBio, setAuthorBio] = useState('');
   const [refImages, setRefImages] = useState<AuthorCoverReferenceImage[]>([]);
   const [oversizedFile, setOversizedFile] = useState<File | null>(null);
   const [refError, setRefError] = useState('');
@@ -182,6 +188,8 @@ export default function AuthorBookProductionPanel({
     setStyle(prefs.style || '');
     setColors(prefs.colors || '');
     setSuggestions(prefs.suggestions || '');
+    setBackCoverBlurb(prefs.backCoverBlurb || '');
+    setAuthorBio(prefs.authorBio || '');
     setRefImages(prefs.referenceImages || []);
     setSelectedSlot(
       state.cover.selectedSlot ??
@@ -531,6 +539,8 @@ export default function AuthorBookProductionPanel({
           style: style.trim(),
           colors: colors.trim(),
           suggestions: suggestions.trim(),
+          backCoverBlurb: backCoverBlurb.trim(),
+          authorBio: authorBio.trim(),
           referenceFileIds: refImages.map((img) => img.fileId).filter(Boolean),
         });
         setState(next);
@@ -542,6 +552,8 @@ export default function AuthorBookProductionPanel({
             style: style.trim(),
             colors: colors.trim(),
             suggestions: suggestions.trim(),
+            backCoverBlurb: backCoverBlurb.trim(),
+            authorBio: authorBio.trim(),
             referenceImages: refImages,
             updatedAt: new Date().toISOString(),
           },
@@ -657,7 +669,8 @@ export default function AuthorBookProductionPanel({
   ] as const;
   const available = sections.filter(item => item.id !== 'publishing' || publicStoreLinks.length > 0);
   const current = Math.max(0, available.findIndex(item => item.id === section));
-  const show = (id: AuthorProductionFocus) => isAdminPreview || available[current]?.id === id;
+  const show = (id: AuthorProductionFocus) =>
+    embeddedSingleSection ? id === embeddedSingleSection : isAdminPreview || available[current]?.id === id;
   function visit(index: number) {
     const item = available[index];
     if (!item || busyKey) return;
@@ -666,7 +679,7 @@ export default function AuthorBookProductionPanel({
   }
   return (
     <div className="space-y-5">
-      {!isAdminPreview && <nav ref={sectionNav} aria-label="Production sections" className="flex flex-wrap gap-2">
+      {!isAdminPreview && !embeddedSingleSection && <nav ref={sectionNav} aria-label="Production sections" className="flex flex-wrap gap-2">
         {available.map((item,index) => (
           <Button key={item.id} type="button" disabled={Boolean(busyKey)}
             variant={current === index ? 'primary' : 'secondary'} className="min-h-11"
@@ -872,21 +885,23 @@ export default function AuthorBookProductionPanel({
       {/* 2. BOOK COVER — PREFERENCES & THREE COVER OPTIONS */}
       <div hidden={!show('cover')} id="author-section-cover" className="space-y-4">
         <Section
-          title="Book cover options"
+          title={coverMode === 'brief' ? 'Cover brief & creative preferences' : coverMode === 'design' ? 'Cover design options & approval' : 'Book cover options'}
 
           action={
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon={<ImagePlus className="size-3.5" />}
-              onClick={() => setPrefsOpen((prev) => !prev)}
-            >
-              {prefsOpen ? 'Hide cover preferences' : 'Share cover ideas (optional)'}
-            </Button>
+            coverMode === 'both' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<ImagePlus className="size-3.5" />}
+                onClick={() => setPrefsOpen((prev) => !prev)}
+              >
+                {prefsOpen ? 'Hide cover preferences' : 'Share cover ideas (optional)'}
+              </Button>
+            ) : undefined
           }
         >
           {/* Optional Author Cover Preferences */}
-          {prefsOpen && (
+          {(prefsOpen || coverMode === 'brief') && coverMode !== 'design' && (
             <div className="mb-5 rounded-[var(--radius-control-lg)] border border-[var(--ds-border)] bg-[var(--ds-surface-subtle)] p-4 space-y-4">
               <div>
                 <h3 className="text-[14px] font-semibold text-[var(--ds-text)]">
@@ -1023,6 +1038,28 @@ export default function AuthorBookProductionPanel({
                     className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3 py-2 text-[13px] font-normal text-[var(--ds-text)]"
                   />
                 </label>
+                <label className="space-y-1 text-[12px] font-semibold text-[var(--ds-slate)] sm:col-span-2">
+                  Back-cover blurb
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={backCoverBlurb}
+                    onChange={(e) => setBackCoverBlurb(e.target.value)}
+                    placeholder="Short book description for the back cover"
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3 py-2 text-[13px] font-normal text-[var(--ds-text)]"
+                  />
+                </label>
+                <label className="space-y-1 text-[12px] font-semibold text-[var(--ds-slate)] sm:col-span-2">
+                  Author bio (for back cover)
+                  <textarea
+                    rows={3}
+                    maxLength={1500}
+                    value={authorBio}
+                    onChange={(e) => setAuthorBio(e.target.value)}
+                    placeholder="Brief author biography for the back cover"
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3 py-2 text-[13px] font-normal text-[var(--ds-text)]"
+                  />
+                </label>
               </div>
 
               <div className="flex justify-end gap-2">
@@ -1043,7 +1080,7 @@ export default function AuthorBookProductionPanel({
           )}
 
           {/* Available Cover Options */}
-          {availableSamples.length === 0 ? (
+          {coverMode !== 'brief' && (availableSamples.length === 0 ? (
             <p className="text-[13px] text-[var(--ds-text-muted)]">
               Your cover design options have not been shared yet. You can share optional cover ideas above anytime while our designer prepares options.
             </p>
@@ -1214,7 +1251,7 @@ export default function AuthorBookProductionPanel({
                 </div>
               )}
             </div>
-          )}
+          ))}
         </Section>
       </div>
 
@@ -1341,7 +1378,7 @@ export default function AuthorBookProductionPanel({
         </div>
       )}
 
-      {!isAdminPreview && <div className="flex flex-wrap justify-between gap-2">
+      {!isAdminPreview && !embeddedSingleSection && <div className="flex flex-wrap justify-between gap-2">
         {current > 0 && <Button type="button" variant="ghost" disabled={Boolean(busyKey)}
           onClick={() => visit(current - 1)}>← {available[current - 1]?.label}</Button>}
         {current + 1 < available.length && <Button type="button" variant="secondary" className="ml-auto min-h-11"

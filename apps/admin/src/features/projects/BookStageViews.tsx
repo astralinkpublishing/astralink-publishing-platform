@@ -847,6 +847,8 @@ export function BookCoverStageView({
       prefs.style ||
       prefs.colors ||
       prefs.suggestions ||
+      prefs.backCoverBlurb ||
+      prefs.authorBio ||
       prefs.referenceImages.length > 0,
   );
 
@@ -1137,6 +1139,18 @@ export function BookCoverStageView({
                 <div className="sm:col-span-2">
                   <dt>Additional suggestions</dt>
                   <dd>{prefs.suggestions}</dd>
+                </div>
+              )}
+              {prefs.backCoverBlurb && (
+                <div className="sm:col-span-2">
+                  <dt>Back-cover blurb</dt>
+                  <dd className="whitespace-pre-wrap">{prefs.backCoverBlurb}</dd>
+                </div>
+              )}
+              {prefs.authorBio && (
+                <div className="sm:col-span-2">
+                  <dt>Author bio (for back cover)</dt>
+                  <dd className="whitespace-pre-wrap">{prefs.authorBio}</dd>
                 </div>
               )}
             </dl>
@@ -2866,6 +2880,62 @@ export function PublishingStageView({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const initialDispatch = publishingProgress.authorCopiesDispatch ?? {
+    count: 0,
+    courier: '',
+    trackingId: '',
+    dispatchedAt: null,
+    status: 'pending' as const,
+  };
+  const [copyCount, setCopyCount] = useState(String(initialDispatch.count ?? 0));
+  const [copyStatus, setCopyStatus] = useState<'pending' | 'packing' | 'dispatched' | 'delivered'>(
+    initialDispatch.status ?? 'pending',
+  );
+  const [copyCourier, setCopyCourier] = useState(initialDispatch.courier ?? '');
+  const [copyTrackingId, setCopyTrackingId] = useState(initialDispatch.trackingId ?? '');
+
+  async function handleSaveAuthorCopies() {
+    setError('');
+    setNotice('');
+    const count = Number.parseInt(copyCount || '0', 10);
+    if (!Number.isInteger(count) || count < 0 || count > 100000) {
+      setError('Enter a valid non-negative copy count.');
+      return;
+    }
+    const payload = {
+      count,
+      status: copyStatus,
+      courier: copyCourier.trim(),
+      trackingId: copyTrackingId.trim(),
+    };
+    if (!demo && publishingApi) {
+      setBusyKey('author_copies');
+      try {
+        const updated = await publishingApi.updatePublishing(project.id, {
+          action: 'save_author_copies',
+          ...payload,
+        });
+        onProductionUpdated?.(updated);
+        setNotice('Author copies dispatch updated.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to save author copies dispatch.');
+      } finally {
+        setBusyKey(null);
+      }
+      return;
+    }
+    onChangePublishingProgress({
+      ...publishingProgress,
+      authorCopiesDispatch: {
+        ...payload,
+        dispatchedAt:
+          copyStatus === 'dispatched' || copyStatus === 'delivered'
+            ? initialDispatch.dispatchedAt ?? new Date().toISOString()
+            : null,
+      },
+    });
+    setNotice('Author copies dispatch updated.');
+  }
 
   async function handleToggleStep(
     step: 'ready_for_printing' | 'printing_completed' | 'published',
@@ -3212,6 +3282,90 @@ export function PublishingStageView({
             );
           })}
         </ul>
+      </section>
+
+      <section className="book-stage-section space-y-4">
+        <div className="book-stage-section__head">
+          <div>
+            <h2>Author copies dispatch</h2>
+            <p className="book-stage-muted">
+              Record complimentary author copy count, courier, and tracking ID. Updates appear in the Author Portal.
+            </p>
+          </div>
+          <StageStatusText
+            tone={copyStatus === 'delivered' ? 'done' : copyStatus === 'dispatched' ? 'active' : 'muted'}
+            label={
+              copyStatus === 'delivered'
+                ? 'Delivered'
+                : copyStatus === 'dispatched'
+                  ? 'Dispatched'
+                  : copyStatus === 'packing'
+                    ? 'Packing'
+                    : 'Pending'
+            }
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1 text-[13px] font-medium text-[#242A30]">
+            Copies count
+            <input
+              type="number"
+              min={0}
+              max={100000}
+              value={copyCount}
+              onChange={(e) => setCopyCount(e.target.value)}
+              className="mt-1 block min-h-[40px] w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-[14px]"
+            />
+          </label>
+          <label className="space-y-1 text-[13px] font-medium text-[#242A30]">
+            Dispatch status
+            <select
+              value={copyStatus}
+              onChange={(e) =>
+                setCopyStatus(e.target.value as 'pending' | 'packing' | 'dispatched' | 'delivered')
+              }
+              className="mt-1 block min-h-[40px] w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-[14px]"
+            >
+              <option value="pending">Pending</option>
+              <option value="packing">Packing</option>
+              <option value="dispatched">Dispatched</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-[13px] font-medium text-[#242A30]">
+            Courier
+            <input
+              type="text"
+              maxLength={120}
+              placeholder="e.g. BlueDart, Delhivery"
+              value={copyCourier}
+              onChange={(e) => setCopyCourier(e.target.value)}
+              className="mt-1 block min-h-[40px] w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-[14px]"
+            />
+          </label>
+          <label className="space-y-1 text-[13px] font-medium text-[#242A30]">
+            Tracking ID
+            <input
+              type="text"
+              maxLength={120}
+              placeholder="AWB / Tracking number"
+              value={copyTrackingId}
+              onChange={(e) => setCopyTrackingId(e.target.value)}
+              className="mt-1 block min-h-[40px] w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-[14px]"
+            />
+          </label>
+        </div>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            loading={busyKey === 'author_copies'}
+            onClick={() => void handleSaveAuthorCopies()}
+          >
+            Save dispatch details
+          </Button>
+        </div>
       </section>
 
       <section className="book-stage-section">

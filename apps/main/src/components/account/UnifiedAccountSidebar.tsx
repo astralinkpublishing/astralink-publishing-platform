@@ -38,18 +38,18 @@ export interface AccountMenuItem {
 }
 
 const menu = {
-  home: { label: 'Dashboard', shortLabel: 'Home', icon: House },
+  home: { label: 'My Books', shortLabel: 'Books', icon: BookOpen },
   books: { label: 'My Books', shortLabel: 'Books', icon: BookOpen },
   agreement: { label: 'Agreements', shortLabel: 'Agreements', icon: FileSignature },
   plans: { label: 'Publishing Plans', shortLabel: 'Plans', icon: Sparkles },
-  payments: { label: 'Payments', shortLabel: 'Payments', icon: Wallet },
+  payments: { label: 'Payments & Documents', shortLabel: 'Payments', icon: Wallet },
   royalties: { label: 'Royalties', shortLabel: 'Royalties', icon: ChartNoAxesColumn },
-  documents: { label: 'Documents', shortLabel: 'Documents', icon: FileText },
+  documents: { label: 'Payments & Documents', shortLabel: 'Docs', icon: FileText },
   profile: { label: 'My Profile', shortLabel: 'Profile', icon: UserRound },
   support: { label: 'Support', shortLabel: 'Support', icon: Headphones },
 } as const;
 
-const desktopIds: AccountMenuId[] = ['home', 'payments', 'documents', 'royalties', 'profile', 'support'];
+const desktopIds: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile', 'support'];
 
 const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile'];
 
@@ -155,6 +155,16 @@ export default function UnifiedAccountSidebar({
             <span className="ua-mobile-title">{selected.label}</span>
           </div>
           <div className="ua-mobile-actions">
+            {byId.get('support') && (
+              <a
+                href={byId.get('support')!.href}
+                className="ua-mobile-site-icon"
+                aria-label="Support"
+                onClick={(event) => handleNavigate(event, byId.get('support')!)}
+              >
+                <Headphones size={16} strokeWidth={1.85} aria-hidden="true" />
+              </a>
+            )}
             {newBookHref && (
               <a
                 href={newBookHref}
@@ -176,16 +186,19 @@ export default function UnifiedAccountSidebar({
         <nav className="ua-menu" aria-label="Author Studio sections">
           <div className="ua-menu-group">
             {desktopIds.map(id => {
-              const item = byId.get(id);
+              const item = byId.get(id) ?? (id === 'books' ? byId.get('home') : undefined);
               if (!item) return null;
               const { label, icon: Icon } = menu[id];
-              const selected = active === id || (id === 'home' && !desktopIds.includes(active));
+              const isSelected =
+                active === id ||
+                (id === 'books' && ['home', 'plans', 'agreement'].includes(active)) ||
+                (id === 'payments' && active === 'documents');
               return (
                 <a key={id} href={item.href} aria-label={label}
-                  aria-current={selected ? 'page' : undefined}
-                  className={'ua-menu-item' + (selected ? ' ua-menu-active' : '')}
+                  aria-current={isSelected ? 'page' : undefined}
+                  className={'ua-menu-item' + (isSelected ? ' ua-menu-active' : '')}
                   onClick={event => handleNavigate(event, item)}>
-                  <Icon size={19} strokeWidth={selected ? 2 : 1.7} aria-hidden="true" />
+                  <Icon size={19} strokeWidth={isSelected ? 2 : 1.7} aria-hidden="true" />
                   <span>{label}</span>
                   {!!item.badge && <span className="ua-menu-count">{item.badge}</span>}
                 </a>

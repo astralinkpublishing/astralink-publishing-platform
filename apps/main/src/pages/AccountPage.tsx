@@ -285,13 +285,6 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
       })
     : [];
   const accountItems: AccountMenuItem[] = [
-    { id: 'home', href: '/account', onSelect: () => selectAccountTab('overview') },
-    { id: 'plans', href: publishingPlanHref() },
-    {
-      id: 'agreement',
-      href: hostedIntake ? agreementInbox : publishingSectionHref(authorPortalHref, 'agreements'),
-      onSelect: hostedIntake ? () => selectAccountTab('agreements') : undefined,
-    },
     { id: 'books', href: publishingSectionHref(authorPortalHref, 'projects') },
     { id: 'payments', href: publishingSectionHref(authorPortalHref, 'payments') },
     {
@@ -299,16 +292,15 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
       href: legacy.rows && !authorStatus.isActivatedAuthor ? '/account' : publishingSectionHref(authorPortalHref, 'royalties'),
       onSelect: legacy.rows && !authorStatus.isActivatedAuthor ? () => selectAccountTab('overview') : undefined,
     },
-    { id: 'documents', href: '/account?accountTab=documents', onSelect: () => selectAccountTab('documents') },
     { id: 'profile', href: '/account?accountTab=profile', onSelect: () => selectAccountTab('profile') },
     { id: 'support', href: publishingSectionHref(authorPortalHref, 'support') },
   ];
-  const accountActive: AccountMenuId = activeTab === 'agreements' ? 'agreement' : activeTab === 'overview' ? 'home' : activeTab === 'publishing' ? 'books' : activeTab;
+  const accountActive: AccountMenuId = activeTab === 'documents' ? 'payments' : activeTab === 'agreements' || activeTab === 'overview' || activeTab === 'publishing' ? 'books' : activeTab;
   const activeTabTitle: Record<AccountTab, string> = {
-    overview: 'Dashboard',
+    overview: 'My Books',
     publishing: 'Publishing Records',
-    agreements: 'Agreements',
-    documents: 'Documents',
+    agreements: 'My Books',
+    documents: 'Payments & Documents',
     profile: 'My Profile',
   };
   return (

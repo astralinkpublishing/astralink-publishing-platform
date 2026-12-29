@@ -3263,16 +3263,36 @@ export function createPublishingRequestService({
         ? new Set(account.linkedPublishingRequestIds.slice(0, 50))
         : new Set();
 
-      const ownedRows = await db.query(PUBLISHING_REQUEST_COLLECTION, {
-        filters: { authorUid: actor.uid },
-        sort: 'updatedAt',
-        direction: 'desc',
-        limit: 51,
-      });
+      const [ownedRows, authorIdRows] = await Promise.all([
+        db.query(PUBLISHING_REQUEST_COLLECTION, {
+          filters: { authorUid: actor.uid },
+          sort: 'updatedAt',
+          direction: 'desc',
+          limit: 51,
+        }),
+        isLinkedAccount && typeof account.authorId === 'string' && DOC_ID_RE.test(account.authorId)
+          ? db.query(PUBLISHING_REQUEST_COLLECTION, {
+              filters: { authorId: account.authorId },
+              sort: 'updatedAt',
+              direction: 'desc',
+              limit: 51,
+            })
+          : Promise.resolve([]),
+      ]);
 
       const byId = new Map();
       for (const row of ownedRows.slice(0, 50)) {
         byId.set(row.id, row);
+      }
+      for (const row of authorIdRows.slice(0, 50)) {
+        if (
+          byId.size < 50 &&
+          !byId.has(row.id) &&
+          row.authorId === account.authorId &&
+          (!row.authorUid || row.authorUid === actor.uid)
+        ) {
+          byId.set(row.id, row);
+        }
       }
       for (const id of linkedIds) {
         if (!byId.has(id) && byId.size < 50) {
@@ -3324,10 +3344,28 @@ export function createPublishingRequestService({
           status = 'preparing';
         }
 
+        const planSnap = doc.selectedPlanSnapshot ?? {};
+        const negotiated = doc.negotiatedTerms ?? {};
         requests.push({
           agreementId: doc.id,
+          projectId: doc.projectId ?? null,
           bookTitle: doc.bookTitle,
-          planName: doc.selectedPlanSnapshot?.planName ?? 'Publishing Plan',
+          planName: planSnap.planName ?? 'Publishing Plan',
+          authorName: existingCrmAuthor?.name ?? doc.authorName ?? '',
+          authorPhone: doc.authorPhone ?? '',
+          manuscriptSummary: doc.manuscriptSummary ?? '',
+          customRequirements: doc.customRequirements ?? '',
+          agreedAmountPaise: negotiated.agreedAmountPaise ?? planSnap.basePricePaise ?? 0,
+          basePricePaise: planSnap.basePricePaise ?? 0,
+          includedAuthorCopies: negotiated.includedAuthorCopies ?? planSnap.includedAuthorCopies ?? 0,
+          royaltyTerms: negotiated.royaltyTerms ?? planSnap.royaltyTerms ?? '',
+          publishingTimeline: negotiated.publishingTimeline ?? planSnap.publishingTimeline ?? '',
+          includedServices: Array.isArray(planSnap.includedServices) ? planSnap.includedServices : [],
+          deliverables: Array.isArray(negotiated.customizedDeliverables) && negotiated.customizedDeliverables.length > 0
+            ? negotiated.customizedDeliverables
+            : (Array.isArray(planSnap.deliverables) ? planSnap.deliverables : []),
+          approvedRevision: doc.approvedRevision ?? null,
+          updatedAt: doc.updatedAt ?? doc.createdAt ?? '',
           ...(isVerifiedInternalTestRequest(doc)
             ? { isInternalTestRecord: true, planId: doc.selectedPlanSnapshot.planId }
             : {}),
@@ -3349,7 +3387,10 @@ export function createPublishingRequestService({
 
       return {
         requests,
-        truncated: ownedRows.length > 50 || (account?.linkedPublishingRequestIds?.length ?? 0) > 50,
+        truncated:
+          ownedRows.length > 50 ||
+          authorIdRows.length > 50 ||
+          (account?.linkedPublishingRequestIds?.length ?? 0) > 50,
       };
     },
 

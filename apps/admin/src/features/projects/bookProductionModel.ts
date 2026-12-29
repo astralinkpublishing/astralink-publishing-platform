@@ -529,6 +529,8 @@ export interface AuthorCoverPreferences {
   style: string;
   colors: string;
   suggestions: string;
+  backCoverBlurb?: string;
+  authorBio?: string;
   referenceImages: AuthorCoverReferenceImage[];
   updatedAt: string | null;
 }
@@ -1010,7 +1012,17 @@ export function validateIsbn13(raw: string): { valid: boolean; normalized: strin
 /* Publishing Progress & Validated Online Availability Links                  */
 /* -------------------------------------------------------------------------- */
 
-export type PlatformLinkKey = 'flipkart' | 'amazon' | 'google_play_books' | 'kindle_kdp';
+export type PlatformLinkKey = 'flipkart' | 'amazon' | 'google_play_books' | 'kindle_kdp' | 'astralink_store';
+
+export type AuthorCopiesDispatchStatus = 'pending' | 'packing' | 'dispatched' | 'delivered';
+
+export interface AuthorCopiesDispatchInfo {
+  count: number;
+  courier: string;
+  trackingId: string;
+  dispatchedAt: string | null;
+  status: AuthorCopiesDispatchStatus;
+}
 
 export interface PlatformLinkRecord {
   platform: PlatformLinkKey;
@@ -1037,6 +1049,11 @@ export const PLATFORM_DEFINITIONS: readonly {
     label: 'Kindle / KDP',
     placeholder: 'https://www.amazon.in/dp/... (public Kindle store link)',
   },
+  {
+    key: 'astralink_store',
+    label: 'Astralink Store',
+    placeholder: 'https://astralink.in/books/...',
+  },
 ] as const;
 
 export interface PublishingProgressState {
@@ -1044,6 +1061,7 @@ export interface PublishingProgressState {
   printingCompletedAt: string | null;
   publishedAt: string | null;
   availableOnlineAt: string | null;
+  authorCopiesDispatch?: AuthorCopiesDispatchInfo;
   platformLinks: Record<PlatformLinkKey, PlatformLinkRecord>;
 }
 
@@ -1146,6 +1164,13 @@ export function createInitialPublishingProgress(
       status: 'not_listed',
       updatedAt: null,
     },
+    astralink_store: {
+      platform: 'astralink_store',
+      label: 'Astralink Store',
+      url: '',
+      status: 'not_listed',
+      updatedAt: null,
+    },
   };
 
   for (const item of existingCatalogue) {
@@ -1158,6 +1183,12 @@ export function createInitialPublishingProgress(
     } else if (lower.includes('play.google.com')) {
       platformLinks.google_play_books = {
         ...platformLinks.google_play_books,
+        url: check.normalized,
+        status: 'live',
+      };
+    } else if (lower.includes('astralink.in')) {
+      platformLinks.astralink_store = {
+        ...platformLinks.astralink_store,
         url: check.normalized,
         status: 'live',
       };
@@ -1177,6 +1208,13 @@ export function createInitialPublishingProgress(
     printingCompletedAt: project.publishedDemo || completedPrint ? fallbackAt : null,
     publishedAt: project.publishedDemo ? fallbackAt : null,
     availableOnlineAt: hasLiveLink ? fallbackAt : null,
+    authorCopiesDispatch: {
+      count: 0,
+      courier: '',
+      trackingId: '',
+      dispatchedAt: null,
+      status: 'pending',
+    },
     platformLinks,
   };
 }

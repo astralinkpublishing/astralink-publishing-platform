@@ -100,6 +100,9 @@ import type {
 import PortalAdaptiveSidebar from './components/PortalAdaptiveSidebar';
 import UnifiedAccountSidebar, { type AccountMenuItem } from '../../../../main/src/components/account/UnifiedAccountSidebar';
 import { ACCOUNT_PUBLISHING_PATH, publishingPlanHref, publishingSectionHref, readPublishingAgreement } from '../../../../main/src/lib/unifiedAccountRoutes';
+import AuthorBookJourneyTracker, {
+  computeJourneyTrackerState,
+} from './components/AuthorBookJourneyTracker';
 import PortalBookCover from './components/PortalBookCover';
 import PortalBookWorkspace from './components/PortalBookWorkspace';
 import PortalDashboardHome from './components/PortalDashboardHome';
@@ -261,6 +264,10 @@ export default function AuthorPortal({
   const [profileOpened, setProfileOpened] = useState(initialMapping.nav === 'profile');
   useEffect(() => { if (nav === 'profile') setProfileOpened(true); }, [nav]);
   const [openBookId, setOpenBookId] = useState<string | null>(null);
+  const [openRequestId, setOpenRequestId] = useState<string | null>(() =>
+    initialTab === 'agreements' && requestedAgreement ? requestedAgreement : null,
+  );
+  const [trackerNewBook, setTrackerNewBook] = useState<boolean>(() => initialTab === 'plans');
   const [bookSection, setBookSection] = useState<BookWorkspaceSectionId>(
     initialMapping.bookSection,
   );
@@ -336,7 +343,12 @@ export default function AuthorPortal({
     try {
       const [reqRes, revRes] = await Promise.all([
         publishingApi.listMyAgreementRequests(),
-        publishingApi.listAgreementReviews(),
+        publishingApi.listAgreementReviews().catch((err) => {
+          if (err && typeof err === 'object' && 'status' in err && err.status === 403) {
+            return { agreements: [], truncated: false };
+          }
+          throw err;
+        }),
       ]);
       if(sequence!==agreementReadSequence.current)return;
       setConnectedRequests(reqRes.requests ?? []);
@@ -1057,16 +1069,145 @@ export default function AuthorPortal({
     [directory, bookCategory, bookSearch],
   );
 
+  const unifiedBooks = useMemo(() => {
+    type UnifiedEntry = {
+      key: string;
+      kind: 'project' | 'request';
+      projectId?: string;
+      agreementId?: string;
+      title: string;
+      planName: string;
+      coverUrl: string | null;
+      statusLabel: string;
+      progressPercent: number;
+      isDone: boolean;
+      outstandingPaise: number;
+      paymentPartial: boolean;
+      paymentDone: boolean;
+    };
+    const entries: UnifiedEntry[] = [];
+    const pairedAgreementIds = new Set<string>();
+    const pairedProjectIds = new Set<string>();
+    const reqById = new Map(connectedRequests.map((r) => [r.agreementId, r]));
+    const revById = new Map(connectedReviews.map((r) => [r.agreementId, r]));
+
+    for (const card of directory) {
+      const proj = scoped.books.find((b) => b.id === card.projectId) ?? null;
+      const fin = authorFinanceRecords.find((f) => f.projectId === card.projectId) ?? null;
+      const matchedReq =
+        connectedRequests.find((r) => r.projectId === card.projectId) ??
+        null;
+      const matchedRev = matchedReq ? revById.get(matchedReq.agreementId) ?? null : null;
+      if (matchedReq) pairedAgreementIds.add(matchedReq.agreementId);
+      pairedProjectIds.add(card.projectId);
+      const snap = computeJourneyTrackerState({
+        project: proj,
+        request: matchedReq,
+        reviewSummary: matchedRev,
+        activeAgreement: agreements.find((a) => a.projectId === card.projectId) ?? null,
+        financeRecord: fin,
+        productionState: productionByProjectId[card.projectId] ?? null,
+        ops,
+      });
+      entries.push({
+        key: `proj:${card.projectId}`,
+        kind: 'project',
+        projectId: card.projectId,
+        agreementId: matchedReq?.agreementId,
+        title: card.title,
+        planName: snap.planLabel || card.planName,
+        coverUrl: card.coverUrl,
+        statusLabel: snap.statusLabel,
+        progressPercent: snap.overallPercent,
+        isDone: snap.projectDone,
+        outstandingPaise: snap.outstandingPaise,
+        paymentPartial: snap.paymentPartial,
+        paymentDone: snap.paymentDone,
+      });
+    }
+
+    const requestIds = new Set<string>([
+      ...connectedRequests.map((r) => r.agreementId),
+      ...connectedReviews.map((r) => r.agreementId),
+    ]);
+    for (const agId of requestIds) {
+      if (pairedAgreementIds.has(agId)) continue;
+      const req = reqById.get(agId) ?? null;
+      const rev = revById.get(agId) ?? null;
+      if (req?.projectId && pairedProjectIds.has(req.projectId)) continue;
+      if (req?.status === 'closed') continue;
+      const snap = computeJourneyTrackerState({
+        project: null,
+        request: req,
+        reviewSummary: rev,
+        ops,
+      });
+      entries.push({
+        key: `req:${agId}`,
+        kind: 'request',
+        agreementId: agId,
+        title: rev?.bookTitle || req?.bookTitle || 'Publishing Request',
+        planName: snap.planLabel || rev?.planName || req?.planName || 'Publishing Plan',
+        coverUrl: null,
+        statusLabel: snap.statusLabel,
+        progressPercent: snap.overallPercent,
+        isDone: false,
+        outstandingPaise: snap.outstandingPaise,
+        paymentPartial: snap.paymentPartial,
+        paymentDone: snap.paymentDone,
+      });
+    }
+
+    if (!connected) {
+      for (const ag of standaloneNewBookAgreements) {
+        const snap = computeJourneyTrackerState({
+          project: null,
+          activeAgreement: ag,
+          ops,
+        });
+        entries.push({
+          key: `ag:${ag.id}`,
+          kind: 'request',
+          agreementId: ag.id,
+          title: ag.snapshot.title,
+          planName: ag.snapshot.plan,
+          coverUrl: null,
+          statusLabel: snap.statusLabel,
+          progressPercent: snap.overallPercent,
+          isDone: false,
+          outstandingPaise: 0,
+          paymentPartial: false,
+          paymentDone: false,
+        });
+      }
+    }
+
+    return entries;
+  }, [
+    directory,
+    scoped.books,
+    connectedRequests,
+    connectedReviews,
+    agreements,
+    authorFinanceRecords,
+    productionByProjectId,
+    ops,
+    connected,
+    standaloneNewBookAgreements,
+  ]);
+
   const unifiedShell = import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode && typeof window !== 'undefined' && window.location.pathname === ACCOUNT_PUBLISHING_PATH;
   const accountItems: AccountMenuItem[] = [
-    { id: 'home', href: '/account' },
-    { id: 'plans', href: publishingPlanHref(), onSelect: () => navigatePortal('plans') },
-    { id: 'agreement', href: '/account?accountTab=agreements', badge: pendingAgreementCount || undefined },
     {
       id: 'books',
       href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'projects'),
-      badge: pendingBookActions || undefined,
-      onSelect: () => navigatePortal('books'),
+      badge: (pendingBookActions + pendingAgreementCount) || undefined,
+      onSelect: () => {
+        setOpenBookId(null);
+        setOpenRequestId(null);
+        setTrackerNewBook(false);
+        navigatePortal('books');
+      },
     },
     {
       id: 'payments',
@@ -1079,8 +1220,11 @@ export default function AuthorPortal({
       href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'royalties'),
       onSelect: () => navigatePortal('royalties'),
     },
-    { id: 'documents', href: '/account?accountTab=documents' },
-    { id: 'profile', href: '/account?accountTab=profile', badge: profilePendingCount || undefined },
+    {
+      id: 'profile',
+      href: '/account?accountTab=profile',
+      badge: profilePendingCount || undefined,
+    },
     {
       id: 'support',
       href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'support'),
@@ -1109,19 +1253,22 @@ export default function AuthorPortal({
   }
 
   const PORTAL_SECTION_TITLES: Record<PortalNavId, string> = {
-    home: 'Dashboard',
+    home: 'My Books',
     books: 'My Books',
-    agreement: 'Agreements',
-    plans: 'Publishing Plans',
-    payments: 'Payments',
+    agreement: 'My Books',
+    plans: 'New Book',
+    payments: 'Payments & Documents',
     royalties: 'Royalties',
-    documents: 'Documents',
+    documents: 'Payments & Documents',
     profile: 'My Profile',
     support: 'Support',
   };
   const handleStartNewBook = () => {
     setIncomingPlanId(undefined);
-    navigatePortal('plans');
+    setOpenBookId(null);
+    setOpenRequestId(null);
+    setTrackerNewBook(true);
+    setNav('books');
   };
 
   const mobileAccountTrigger = (
@@ -1381,205 +1528,142 @@ export default function AuthorPortal({
         ) : (
           <>
             {/* ============================================================== */}
-            {/* HOME — Redesigned Adaptive Author Dashboard                    */}
+            {/* MY BOOKS — Unified Book Cards Shelf & 4-Stage Vertical Tracker */}
             {/* ============================================================== */}
-            {nav === 'home' && (
-              <PortalDashboardHome
-                greeting={greeting}
-                hour={hour}
-                eligibility={eligibility}
-                homeModel={homeModel}
-                activationSteps={activationSteps}
-                directory={directory}
-                authorFinanceRecords={authorFinanceRecords}
-                pendingPaymentsCount={pendingPaymentsCount}
-                paidRoyaltyPaise={scoped.earnings.paidTotal}
-                pendingRoyaltyPaise={scoped.earnings.pendingTotal}
-                documentsList={documentsList}
-                onNavigate={navigatePortal}
-                onOpenBookWorkspace={handleOpenBookWorkspace}
-                onStartNewBook={handleStartNewBook}
-              />
-            )}
+            {(nav === 'home' || nav === 'books' || nav === 'plans' || nav === 'agreement') && (() => {
+              const activeRequestObj = openRequestId
+                ? connectedRequests.find((r) => r.agreementId === openRequestId) ?? null
+                : requestedAgreement
+                  ? connectedRequests.find((r) => r.agreementId === requestedAgreement) ?? null
+                  : null;
+              const activeReviewObj = openRequestId
+                ? connectedReviews.find((r) => r.agreementId === openRequestId) ?? null
+                : requestedAgreement
+                  ? connectedReviews.find((r) => r.agreementId === requestedAgreement) ?? null
+                  : null;
+              const activeLocalAg = !openBookProject && openRequestId
+                ? agreements.find((a) => a.id === openRequestId) ?? null
+                : scoped.activeAgreement;
+              const projectRequest = openBookProject
+                ? connectedRequests.find((r) => r.projectId === openBookProject.id) ?? null
+                : activeRequestObj;
+              const projectReview = projectRequest
+                ? connectedReviews.find((r) => r.agreementId === projectRequest.agreementId) ?? null
+                : activeReviewObj;
+              const showTracker =
+                nav === 'plans' ||
+                trackerNewBook ||
+                Boolean(openBookProject) ||
+                Boolean(openRequestId) ||
+                Boolean(requestedAgreement && nav === 'agreement') ||
+                unifiedBooks.length === 0;
 
-            {/* ============================================================== */}
-            {/* PUBLISHING PLANS (Registered Users + Additional Book Package)  */}
-            {/* ============================================================== */}
-            {nav === 'plans' && (
-              <PublishingPlansFlow
-                initialPlanId={incomingPlanId}
-                intakeUid={intakeUid}
-                defaultAuthorName={effectiveAuthor.name}
-                defaultAuthorPhone={
-                  effectiveAuthor.whatsappNumber || effectiveAuthor.mobileNumber || ''
-                }
-                defaultAuthorPenName={effectiveAuthor.penName || ''}
-                defaultAuthorAddress={effectiveAuthor.address || effectiveAuthor.location || ''}
-                connected={connected}
-                publishingApi={publishingApi}
-                isAdditionalBook={eligibility.state === 'activated_author'}
-                onSubmittedConnected={(res) => {
-                  setNotice(`${res.planName} agreement submitted for "${res.bookTitle}".`);
-                  setRequestedAgreement(res.id);
-                  agreementReadSequence.current++;
-                  agreementPending.current = null;
-                  void refreshConnectedAgreements();
-                  navigatePortal('agreement');
-                }}
-                  onSubmitPreviewRequest={handlePreviewPlanSubmit}
-                  onCancel={() => navigatePortal('home')}
-              />
-            )}
+              if (openBookProject?.manualPublication) {
+                return (
+                  <section className="space-y-4">
+                    <Button variant="ghost" onClick={handleBackToBooks}>← All Books</Button>
+                    <h1 className="text-2xl font-semibold">{openBookProject.title}</h1>
+                    <p>Published · {openBookProject.editions.map((e) => e.format + ' (' + e.language + ')').join(' · ')}</p>
+                    <AuthorMyRoyaltiesView
+                      key={openBookProject.id}
+                      authorName={effectiveAuthor.name}
+                      authorId={effectiveAuthor.id}
+                      readOnlyPreview={isAdminPreview}
+                      statements={scoped.earnings.allStatements.filter((row) => row.projectId === openBookProject.id)}
+                      books={[{ id: openBookProject.id, title: openBookProject.title }]}
+                    />
+                  </section>
+                );
+              }
 
-            {/* ============================================================== */}
-            {/* AGREEMENT VIEW (Publishing Applicants)                         */}
-            {/* ============================================================== */}
-            {nav === 'agreement' && (
-              <div className="space-y-5" data-testid="portal-agreement-view">
-                {!(connected && publishingApi?.configured) && (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h1 className="text-[24px] font-bold leading-8 tracking-[-0.02em] text-[#1D1E20]">
-                      Agreements
-                    </h1>
-                    <Button
-                      variant="secondary"
-                      className="min-h-[40px]"
-                      onClick={handleStartNewBook}
-                    >
-                      Publishing plans
-                    </Button>
-                  </div>
-                )}
+              if (showTracker) {
+                const isStartingNew = trackerNewBook || nav === 'plans' || (!openBookProject && !projectRequest && !projectReview && !activeLocalAg);
+                const trackerProject = isStartingNew ? null : openBookProject;
+                const trackerRequest = isStartingNew ? null : projectRequest;
+                const trackerReview = isStartingNew ? null : projectReview;
+                const trackerLocalAg = isStartingNew ? null : activeLocalAg;
+                const trackerFin = trackerProject
+                  ? authorFinanceRecords.find((f) => f.projectId === trackerProject.id) ?? null
+                  : null;
+                const trackerCover = trackerProject
+                  ? directory.find((d) => d.projectId === trackerProject.id)?.coverUrl ?? null
+                  : null;
 
-                {connected && publishingApi?.configured ? (
-                  <CanonicalAgreementReview
-                      onDashboard={() => navigatePortal('home')}
-                      paymentHref={unifiedShell && isNavAllowed('payments',eligibility)
-                        ? id => publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'payments',undefined,id)
-                        : undefined}
-                    initialAgreementId={requestedAgreement}
-                    api={publishingApi}
-                    onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
-                    onStartNewBook={handleStartNewBook}
-                  />
-                ) : agreements.some((a) => a.authorId === effectiveAuthor.id) ? (
-                  <div className="space-y-4">
-                    {agreements
-                      .filter((a) => a.authorId === effectiveAuthor.id)
-                      .map((ag) => {
-                        const matchedProject: Project =
-                          projects.find((p) => p.id === ag.projectId) ??
-                          ({
-                            id: ag.projectId,
-                            authorId: ag.authorId,
-                            title: ag.snapshot.title,
-                            plan: { name: ag.snapshot.plan, tier: ag.snapshot.plan },
-                            stage: 'Agreement & Kickoff',
-                            target: '',
-                            state: 'active',
-                            editions: [],
-                            proofs: [],
-                          } as unknown as Project);
-                        return (
-                          <AuthorAgreementCard
-                            key={`${ag.id}:${ag.status}:${ag.snapshot.revision}`}
-                            project={matchedProject}
-                            agreement={ag}
-                            author={effectiveAuthor}
-                            agreements={agreements}
-                            atNow={atNow}
-                            downloadingId={downloadingId}
-                            onDownloadPdf={handlePdfDownload}
-                            onConfirmAgreement={onConfirmAgreement}
-                            onSignAgreement={onSignAgreement}
-                            onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
-                            onError={setError}
-                            onNotice={setNotice}
-                          />
-                        );
-                      })}
-                  </div>
-                ) : (
-                  <EmptyState
-                    title="No active agreement yet"
-                    description="Select a publishing plan to prepare your agreement."
-                    action={
-                      <Button
-                        variant="primary"
-                        className="min-h-[46px]"
-                        onClick={handleStartNewBook}
-                      >
-                        View publishing plans
-                      </Button>
+                return (
+                  <AuthorBookJourneyTracker
+                    key={
+                      trackerProject
+                        ? `tracker-proj-${trackerProject.id}`
+                        : trackerRequest
+                          ? `tracker-req-${trackerRequest.agreementId}`
+                          : trackerReview
+                            ? `tracker-rev-${trackerReview.agreementId}`
+                            : `tracker-new-${incomingPlanId ?? 'choose'}`
                     }
+                    project={trackerProject}
+                    request={trackerRequest}
+                    reviewSummary={trackerReview}
+                    activeAgreement={trackerLocalAg}
+                    agreements={agreements}
+                    author={effectiveAuthor}
+                    ops={ops}
+                    financeRecord={trackerFin}
+                    connected={connected}
+                    isDemoMode={isDemoMode}
+                    isAdminPreview={isAdminPreview}
+                    publishingApi={publishingApi}
+                    initialPlanId={isStartingNew ? incomingPlanId : undefined}
+                    intakeUid={intakeUid}
+                    atNow={atNow}
+                    downloadingId={downloadingId}
+                    coverUrl={trackerCover}
+                    showBackToBooks={unifiedBooks.length > 0}
+                    onBackToBooks={handleBackToBooks}
+                    onRefresh={() => {
+                      refreshNotifications();
+                      void refreshConnectedAgreements();
+                      onRefresh?.();
+                    }}
+                    onAccountLinked={() => {
+                      void refreshConnectedAgreements();
+                      onRefresh?.();
+                    }}
+                    onSubmittedRequest={(res) => {
+                      setTrackerNewBook(false);
+                      setIncomingPlanId(undefined);
+                      setOpenRequestId(res.id);
+                      setNav('books');
+                      agreementReadSequence.current++;
+                      agreementPending.current = null;
+                      void refreshConnectedAgreements();
+                    }}
+                    onSubmitPreviewRequest={handlePreviewPlanSubmit}
+                    onDownloadAgreementPdf={handlePdfDownload}
+                    onConfirmAgreement={onConfirmAgreement}
+                    onSignAgreement={onSignAgreement}
+                    onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
+                    onOpenPaymentsAndDocs={() => navigatePortal('payments')}
+                    onProductionLoaded={handleProductionLoaded}
+                    onError={setError}
+                    onNotice={setNotice}
                   />
-                )}
-              </div>
-            )}
+                );
+              }
 
-            {/* ============================================================== */}
-            {/* MY BOOKS — Directory OR Dedicated Full-Width Book Workspace    */}
-            {/* ============================================================== */}
-            {nav === 'books' &&
-              (openBookProject?.manualPublication ? (
-                <section className="space-y-4">
-                  <Button variant="ghost" onClick={handleBackToBooks}>Back to My Books</Button>
-                  <h1 className="text-2xl font-semibold">{openBookProject.title}</h1>
-                  <p>Published · {openBookProject.editions.map(e=>e.format+' ('+e.language+')').join(' · ')}</p>
-                  <AuthorMyRoyaltiesView key={openBookProject.id} authorName={effectiveAuthor.name} authorId={effectiveAuthor.id}
-                    readOnlyPreview={isAdminPreview} statements={scoped.earnings.allStatements.filter(row=>row.projectId===openBookProject.id)}
-                    books={[{id:openBookProject.id,title:openBookProject.title}]}/>
-                </section>
-              ) : openBookProject ? (
-                <PortalBookWorkspace
-                  key={openBookProject.id}
-                  project={openBookProject}
-                  author={effectiveAuthor}
-                  agreements={agreements}
-                  activeAgreement={scoped.activeAgreement}
-                  ops={ops}
-                  connected={connected}
-                  isDemoMode={isDemoMode}
-                  isAdminPreview={isAdminPreview}
-                  publishingApi={publishingApi}
-                  atNow={atNow}
-                  activeSection={bookSection}
-                  onSectionChange={setBookSection}
-                  productionFocus={productionFocus}
-                  onProductionFocusChange={setProductionFocus}
-                  milestones={scoped.milestones}
-                  proofs={scoped.activeBookProofs}
-                  editions={scoped.activeBookEditions}
-                  files={scoped.activeBookFiles}
-                  downloadingId={downloadingId}
-                  onBackToBooks={handleBackToBooks}
-                    onDashboard={() => navigatePortal('home')}
-                  onDownloadAgreementPdf={handlePdfDownload}
-                  onConfirmAgreement={onConfirmAgreement}
-                  onSignAgreement={onSignAgreement}
-                  onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
-                  onOpenSupport={() => navigatePortal('support')}
-                  onRequestProofDecision={(project, proof, decision) =>
-                    setPendingProofConfirm({ project, proof, decision })
-                  }
-                  onRefresh={() => {
-                    refreshNotifications();
-                    onRefresh?.();
-                  }}
-                  onProductionLoaded={handleProductionLoaded}
-                  onError={setError}
-                  onNotice={setNotice}
-                />
-              ) : (
-                <div className="space-y-6" data-testid="portal-books-directory">
+              const filteredUnified = unifiedBooks.filter((entry) =>
+                entry.title.toLowerCase().includes(bookSearch.trim().toLowerCase()),
+              );
+
+              return (
+                <div className="mx-auto w-full max-w-[960px] space-y-6" data-testid="portal-books-directory">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-baseline gap-2.5">
-                      <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-[#0F172A] sm:text-[28px]">My Books</h1>
-                      {directory.length > 0 && (
-                        <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
-                          {directory.length} {directory.length === 1 ? 'book' : 'books'}
-                        </span>
-                      )}
+                      <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-[#0F172A] sm:text-[28px]">
+                        My Books
+                      </h1>
+                      <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
+                        {unifiedBooks.length} {unifiedBooks.length === 1 ? 'book' : 'books'}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -1587,220 +1671,125 @@ export default function AuthorPortal({
                       className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
                     >
                       <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
-                      <span>Publish another book</span>
+                      <span>New Book</span>
                     </button>
                   </div>
 
-                  {/* Book Directory Categories: All / In Progress / Published */}
-                  {directory.length > 1 && <input type="search" aria-label="Search my books" placeholder="Search by title"
-                    className="min-h-11 w-full max-w-md rounded-xl border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
-                    value={bookSearch} onChange={event => setBookSearch(event.target.value)} />}
-                  {directory.length > 0 && (
-                    <div
-                      role="tablist"
-                      aria-label="Book categories"
-                      className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E5E9F0] bg-white p-1"
-                    >
-                      {(
-                        [
-                          { id: 'all', label: 'All', count: directory.length },
-                          { id: 'attention', label: 'Needs your review', count: directory.filter(card => card.pendingCount > 0).length },
-                          { id: 'in_progress', label: 'In progress', count: inProgressBooksCount },
-                          { id: 'published', label: 'Published', count: publishedBooksCount },
-                        ] as const
-                      ).map((cat) => {
-                        const selected = bookCategory === cat.id;
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={selected}
-                            onClick={() => setBookCategory(cat.id)}
-                            className={cn(
-                              'inline-flex min-h-[40px] items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]',
-                              selected
-                                ? 'bg-[#EEF3FB] font-semibold text-[#0A2A66]'
-                                : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]',
-                            )}
-                          >
-                            <span>{cat.label}</span>
-                            <span
-                              className={cn(
-                                'rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums',
-                                selected
-                                  ? 'text-[#0A2A66]'
-                                  : 'text-[#64748B]',
-                              )}
-                            >
-                              {cat.count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                  {unifiedBooks.length > 2 && (
+                    <input
+                      type="search"
+                      aria-label="Search my books"
+                      placeholder="Search by title"
+                      className="min-h-11 w-full max-w-md rounded-xl border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
+                      value={bookSearch}
+                      onChange={(event) => setBookSearch(event.target.value)}
+                    />
                   )}
 
-                  {directory.length === 0 ? (
-                    <EmptyState
-                      title="No books yet"
-                      description="Your publishing projects appear here once activated."
-                      action={
-                        <Button
-                          variant="primary"
-                          className="min-h-[46px]"
-                          onClick={handleStartNewBook}
-                        >
-                          View publishing plans
-                        </Button>
-                      }
-                    />
-                  ) : filteredDirectory.length === 0 ? (
-                    <EmptyState
-                      title={
-                        bookSearch.trim() ? 'No matching titles' : bookCategory === 'attention' ? 'No reviews pending' : bookCategory === 'published'
-                          ? 'No published books yet'
-                          : 'No books in progress'
-                      }
-                      description={
-                        bookSearch.trim() ? 'Try another title or show all books.' : bookCategory === 'attention' ? 'Books that need your approval will appear here.' : bookCategory === 'published'
-                          ? 'Completed titles appear here once publication is live.'
-                          : 'Active publishing titles appear here while in production.'
-                      }
-                      action={
-                        <Button
-                          variant="secondary"
-                          className="min-h-[44px]"
-                          onClick={() => { setBookSearch(''); setBookCategory('all'); }}
-                        >
-                          Show all books
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <div className="grid grid-cols-1 gap-3.5">
-                      {filteredDirectory.map((card) => {
-                        const finance = authorFinanceRecords.find((f) => f.projectId === card.projectId);
-                        const completionPct =
-                          card.totalStages > 0 ? Math.round((card.completedStages / card.totalStages) * 100) : 0;
-                        return (
-                          <article key={card.projectId} className="relative flex min-w-0 items-center gap-3.5 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-within:ring-2 focus-within:ring-[#0A2A66] sm:gap-5 sm:p-5">
-                              <PortalBookCover title={card.title} authorName={card.authorName} coverUrl={card.coverUrl} size="md" className="!w-[68px] sm:!w-[80px]" />
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
-                                  {card.planName && <span className="text-[#64748B]">{card.planName} Plan</span>}
-                                  {card.planName && <span className="text-[#CBD5E1]" aria-hidden="true">·</span>}
-                                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold', card.published ? 'bg-[#ECFDF5] text-[#15803D]' : 'bg-[#EEF3FB] text-[#0A2A66]')}>
-                                    {card.published ? 'Published' : card.currentStageLabel}
-                                  </span>
-                                  {finance && (
-                                    <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums', finance.outstandingPaise > 0 ? 'bg-[#FFF4EC] text-[#AD5528]' : 'bg-[#ECFDF5] text-[#15803D]')}>
-                                      {finance.outstandingPaise > 0 ? `${formatInrPaise(finance.outstandingPaise)} due` : 'Settled'}
-                                    </span>
-                                  )}
-                                </div>
-                                <h2 className="break-words text-[17px] font-semibold tracking-[-0.02em] text-[#0F172A] sm:text-[19px]">
-                                  <button type="button" onClick={() => handleOpenBookWorkspace(card.projectId, bookCategory === 'attention' ? card.pendingActionSection ?? 'progress' : 'progress')} className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']" aria-label={`Open ${card.title}`}>{card.title}</button>
-                                </h2>
-                                {card.totalStages > 0 && (
-                                  <div className="flex items-center gap-2.5 pt-0.5">
-                                    <span className="flex flex-1 gap-1" role="img" aria-label={`${card.completedStages} of ${card.totalStages} publishing stages complete`}>
-                                      {card.stages.map(stage => <span key={stage.id} title={stage.label} className={cn('h-1.5 min-w-0 flex-1 rounded-full', stage.state === 'done' ? 'bg-[#0A2A66]' : stage.state === 'current' || stage.state === 'attention' ? 'bg-[#CE6C2F]' : 'bg-[#E5E9F0]')} />)}
-                                    </span>
-                                    <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#0F172A]">{completionPct}%</span>
-                                  </div>
-                                )}
-                                {card.pendingActionLabel && <span className="block break-words text-xs font-medium text-[#AD5528]">{card.pendingActionLabel}</span>}
-                                {card.totalStages > 0 && !card.pendingActionLabel && <span className="block text-xs text-[#64748B] tabular-nums">{card.completedStages} of {card.totalStages} stages complete</span>}
-                              </div>
-                              <ArrowRight size={17} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {eligibility.canStartAdditionalBook && <Button variant="secondary" className="min-h-[46px] w-full" leadingIcon={<Plus className="size-4" />} onClick={handleStartNewBook}>Publish another book</Button>}
-
-                  {/* Existing author's independent new-book agreement requests */}
-                  {(standaloneNewBookAgreements.length > 0 ||
-                    connectedRequests.some((r) => r.status !== 'completed' && r.status !== 'closed')) && (
-                    <section className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-[18px] font-semibold text-[var(--ds-text)]">
-                          New book agreements in progress
-                        </h2>
-                        <Button
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {filteredUnified.map((entry) => (
+                      <article
+                        key={entry.key}
+                        className="relative flex min-w-0 items-center gap-3.5 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#0A2A66]/40 focus-within:ring-2 focus-within:ring-[#0A2A66]"
+                      >
+                        <PortalBookCover
+                          title={entry.title}
+                          authorName={effectiveAuthor.penName || effectiveAuthor.name}
+                          coverUrl={entry.coverUrl}
                           size="sm"
-                          variant="secondary"
-                          className="min-h-[44px]"
-                          onClick={() => navigatePortal('agreement')}
-                        >
-                          Open agreements
-                        </Button>
-                      </div>
-                      <div className="divide-y divide-[var(--ds-border-subtle)]">
-                        {standaloneNewBookAgreements.map((ag) => (
-                          <div
-                            key={ag.id}
-                            className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                          >
-                            <div>
-                              <div className="text-[15px] font-semibold text-[var(--ds-text)]">
-                                {ag.snapshot.title}
-                              </div>
-                              <div className="text-[13px] text-[var(--ds-text-muted)]">
-                                {ag.snapshot.plan} Plan · Version {ag.snapshot.revision}
-                              </div>
-                            </div>
-                            <Status
-                              tone={ag.status === 'signed_and_executed' ? 'success' : 'info'}
-                              label={
-                                ag.status === 'signed_and_executed'
-                                  ? 'Agreement signed'
-                                  : ag.status === 'approved_by_admin'
-                                    ? 'Ready to sign'
-                                    : 'In review'
-                              }
-                            />
+                          className="!w-[62px] shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
+                            {entry.planName && <span className="text-[#64748B]">{entry.planName}</span>}
+                            {entry.paymentPartial && entry.outstandingPaise > 0 && (
+                              <span className="rounded-full bg-[#FFF4EC] px-2 py-0.5 font-semibold text-[#AD5528] tabular-nums">
+                                {formatInrPaise(entry.outstandingPaise)} due
+                              </span>
+                            )}
+                            {entry.isDone && (
+                              <span className="rounded-full bg-[#DCF7EB] px-2 py-0.5 font-semibold text-[#116344]">
+                                100% Complete
+                              </span>
+                            )}
                           </div>
-                        ))}
-                        {connectedRequests
-                          .filter((r) => r.status !== 'completed' && r.status !== 'closed')
-                          .map((req) => (
-                            <div
-                              key={req.agreementId}
-                              className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                          <h2 className="break-words text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#0F172A]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (entry.kind === 'project' && entry.projectId) {
+                                  handleOpenBookWorkspace(entry.projectId, 'progress');
+                                } else if (entry.agreementId) {
+                                  setOpenBookId(null);
+                                  setTrackerNewBook(false);
+                                  setOpenRequestId(entry.agreementId);
+                                  setNav('books');
+                                  window.requestAnimationFrame(() =>
+                                    window.scrollTo({ top: 0, behavior: 'auto' }),
+                                  );
+                                }
+                              }}
+                              className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] cursor-pointer"
                             >
-                              <div>
-                                <div className="text-[15px] font-semibold text-[var(--ds-text)]">
-                                  {req.bookTitle}
-                                </div>
-                                <div className="text-[13px] text-[var(--ds-text-muted)]">
-                                  {req.planName}
-                                </div>
-                              </div>
-                              <Status tone="info" label={req.status.replace(/_/g, ' ')} />
+                              {entry.title}
+                            </button>
+                          </h2>
+                          <p className="truncate text-[12.5px] font-medium text-[#0A2A66]">
+                            {entry.statusLabel}
+                          </p>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EEF2F6]">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full transition-all',
+                                  entry.isDone ? 'bg-[#116344]' : 'bg-[#0A2A66]',
+                                )}
+                                style={{ width: `${entry.progressPercent}%` }}
+                              />
                             </div>
-                          ))}
-                      </div>
-                    </section>
-                  )}
+                            <span className="shrink-0 text-[11.5px] font-semibold tabular-nums text-[#0F172A]">
+                              {entry.progressPercent}%
+                            </span>
+                          </div>
+                        </div>
+                        <ArrowRight size={17} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                      </article>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={handleStartNewBook}
+                      className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-white/70 p-5 text-[#0A2A66] transition-colors hover:border-[#0A2A66] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
+                    >
+                      <span className="grid size-10 place-items-center rounded-full bg-[#EEF3FB]">
+                        <Plus className="size-5" aria-hidden="true" />
+                      </span>
+                      <span className="text-[14.5px] font-semibold">New Book</span>
+                    </button>
+                  </div>
                 </div>
-              ))}
+              );
+            })()}
+
 
             {/* ============================================================== */}
-            {/* PAYMENTS — Publishing Schedules, Installments & Receipts       */}
+            {/* PAYMENTS & DOCUMENTS — Balances, GST Invoices & Signed Files   */}
             {/* ============================================================== */}
-            {nav === 'payments' && (
-              <div className="space-y-6" data-testid="portal-payments-view">
-                  <button type="button" className="min-h-11 text-sm font-medium text-[#14213D]" onClick={()=>navigatePortal('home')}>← Back to Dashboard</button>
-                {isNavAllowed('documents',eligibility) && (unifiedShell ?
-                  <a className="inline-flex min-h-11 items-center font-medium text-[var(--ds-navy)]" href="/account?accountTab=documents&records=finance">GST invoices &amp; receipts →</a> :
-                  <button type="button" className="min-h-11 font-medium" onClick={()=>navigatePortal('documents')}>My documents →</button>)}
-                <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
-                  Payments
-                </h1>
+            {(nav === 'payments' || nav === 'documents') && (
+              <div className="mx-auto w-full max-w-[960px] space-y-6" data-testid="portal-payments-view">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
+                    Payments &amp; Documents
+                  </h1>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-[#0A2A66] hover:underline cursor-pointer"
+                    onClick={() => navigatePortal('books')}
+                  >
+                    <ArrowLeft size={15} aria-hidden="true" />
+                    My Books
+                  </button>
+                </div>
 
                 {connected ? (
                   <div className="space-y-5">
@@ -1941,7 +1930,40 @@ export default function AuthorPortal({
                     description="Payment schedules and verified receipts appear here after agreement execution."
                   />
                 )}
-                {isNavAllowed('documents', eligibility) && <button type="button" onClick={()=>navigatePortal('documents')} className="w-full min-h-11 rounded-[16px] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] px-4 py-3 text-left font-medium text-[var(--astral-navy)]">Invoices &amp; receipts <span aria-hidden="true" className="float-right">→</span></button>}
+                <section aria-label="Signed agreements and documents" className="space-y-4 border-t border-[#E5E9F0] pt-6">
+                  {unifiedShell && (
+                    <a
+                      href="/account?accountTab=documents"
+                      className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[var(--ds-navy)] hover:underline"
+                    >
+                      All account documents &amp; GST invoices →
+                    </a>
+                  )}
+                  <PortalDocumentsView
+                    documents={documentsList}
+                    busyId={downloadingId}
+                    onDownloadLocalAgreement={(item) => {
+                      if (item.agreement) void handlePdfDownload(item.agreement);
+                    }}
+                    onDownloadConnectedAgreement={(id, rev) =>
+                      void handleConnectedAgreementPdf(id, rev)
+                    }
+                    onDownloadIsbnLetter={(item) => void handleIsbnLetterDownload(item)}
+                    onOpenRoyalties={() => navigatePortal('royalties')}
+                    onOpenPayments={() => navigatePortal('payments')}
+                  />
+                  {connected && publishingApi?.configured && executedConnectedReviews.length > 0 && (
+                    <section aria-label="Recorded payment documents" className="space-y-3">
+                      <h2 className="text-[18px] font-semibold">Payment acknowledgments</h2>
+                      {executedConnectedReviews.map((rev) => (
+                        <div key={rev.agreementId} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-2">
+                          <h3 className="text-sm font-medium">{rev.bookTitle}</h3>
+                          <AgreementFinancialRecords api={publishingApi} agreementId={rev.agreementId} />
+                        </div>
+                      ))}
+                    </section>
+                  )}
+                </section>
               </div>
             )}
 
@@ -1961,35 +1983,6 @@ export default function AuthorPortal({
                   statements={scoped.earnings.allStatements}
                   books={scoped.books.map((b) => ({ id: b.id, title: b.title }))}
                 />
-              </div>
-            )}
-
-            {/* ============================================================== */}
-            {/* MY DOCUMENTS — Authorized Personal Documents                   */}
-            {/* ============================================================== */}
-            {nav === 'documents' && (
-              <div className="space-y-5">
-              {unifiedShell && <a href="/account?accountTab=documents" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--ds-navy)]"><ArrowLeft size={16} aria-hidden="true"/> All account documents &amp; GST invoices</a>}
-              <PortalDocumentsView
-                documents={documentsList}
-                busyId={downloadingId}
-                onDownloadLocalAgreement={(item) => {
-                  if (item.agreement) void handlePdfDownload(item.agreement);
-                }}
-                onDownloadConnectedAgreement={(id, rev) =>
-                  void handleConnectedAgreementPdf(id, rev)
-                }
-                onDownloadIsbnLetter={(item) => void handleIsbnLetterDownload(item)}
-                onOpenRoyalties={() => navigatePortal('royalties')}
-                onOpenPayments={() => navigatePortal('payments')}
-              />
-              {connected&&publishingApi?.configured&&executedConnectedReviews.length>0&&<section aria-label="Recorded payment documents" className="space-y-3">
-                <h2 className="text-[18px] font-semibold">Payment acknowledgments</h2>
-                {executedConnectedReviews.map(rev=><div key={rev.agreementId} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-2">
-                  <h3 className="text-sm font-medium">{rev.bookTitle}</h3>
-                  <AgreementFinancialRecords api={publishingApi} agreementId={rev.agreementId}/>
-                </div>)}
-              </section>}
               </div>
             )}
 

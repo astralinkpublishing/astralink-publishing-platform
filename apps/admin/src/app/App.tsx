@@ -1883,6 +1883,17 @@ export default function App() {
               commercial={commercial}
               onCommercialChange={handleCommercialChange}
               onChange={handleCrmChange}
+              onPersistedAuthor={(author) => {
+                setCrm((old) => {
+                  const exists = old.authors.some((a) => a.id === author.id);
+                  return {
+                    ...old,
+                    authors: exists
+                      ? old.authors.map((a) => (a.id === author.id ? author : a))
+                      : [...old.authors, author],
+                  };
+                });
+              }}
               onBindAuthorPortalEmail={handleBindAuthorPortalEmail}
               onOpenRoyalties={(authorId) => navigate('royalties', 'payouts', authorId)}
               getBearerToken={adminTaskToken}

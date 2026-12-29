@@ -72,6 +72,7 @@ type Props = {
   commercial?: CommercialState;
   onCommercialChange?: (next: CommercialState) => void;
   onChange: (next: CrmState) => void | Promise<void>;
+  onPersistedAuthor?: (author: Author, rawServerRecord?: Record<string, unknown>) => void;
   onBindAuthorPortalEmail?: (authorId: string, email: string) => void | Promise<void>;
   onOpenRoyalties?: (authorId: string) => void;
   getBearerToken?: () => Promise<string | null>;
@@ -200,6 +201,7 @@ export default function AuthorSingleProfile({
   commercial,
   onCommercialChange,
   onChange,
+  onPersistedAuthor,
   onOpenRoyalties,
   getBearerToken,
   defaultActor = 'Admin',
@@ -412,6 +414,18 @@ export default function AuthorSingleProfile({
     };
   }
 
+  async function syncPersistedAuthor(
+    hydrated: Author,
+    rawServerRecord?: Record<string, unknown>,
+  ) {
+    setLiveAuthor(hydrated);
+    if (onPersistedAuthor) {
+      onPersistedAuthor(hydrated, rawServerRecord);
+    } else {
+      await onChange(mergeUpdatedAuthorIntoState(hydrated));
+    }
+  }
+
   function openFullEditor() {
     populateEditorFromAuthor(author);
     setProfileError('');
@@ -491,8 +505,7 @@ export default function AuthorSingleProfile({
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.updateAdminAuthorProfile(author.id, patch);
         const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+        await syncPersistedAuthor(hydrated, res.author as Record<string, unknown>);
         setEditingProfile(false);
         setProfileNotice('Profile saved.');
       } else {
@@ -528,8 +541,7 @@ export default function AuthorSingleProfile({
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.setAdminBankVerification(author.id, decision);
         const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+        await syncPersistedAuthor(hydrated, res.author as Record<string, unknown>);
       } else {
         const { authors, updated } = applyAdminBankVerification(
           state.authors,
@@ -560,8 +572,7 @@ export default function AuthorSingleProfile({
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.setAdminRoyaltyPortalAccess(author.id, nextEnabled);
         const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+        await syncPersistedAuthor(hydrated, res.author as Record<string, unknown>);
       } else {
         const updated: Author = {
           ...author,
@@ -597,8 +608,7 @@ export default function AuthorSingleProfile({
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.updateAdminAuthorBio(author.id, bioDraft);
         const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+        await syncPersistedAuthor(hydrated, res.author as Record<string, unknown>);
       } else {
         const { authors, updated } = applyAdminBioUpdate(state.authors, author.id, bioDraft, atIso);
         setLiveAuthor(updated);
@@ -631,8 +641,7 @@ export default function AuthorSingleProfile({
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.setAdminAuthorPublicVisibility(author.id, input);
         const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+        await syncPersistedAuthor(hydrated, res.author as Record<string, unknown>);
       } else {
         const atIso = new Date().toISOString();
         const outcome = applyAdminPublicVisibilityUpdate(

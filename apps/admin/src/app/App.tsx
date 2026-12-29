@@ -128,7 +128,6 @@ const AuthorsWorkspace = lazy(() => import('../features/authors/AuthorsWorkspace
 const ProjectsWorkspace = lazy(() => import('../features/projects/ProjectsWorkspace'));
 const AgreementsDirectory = lazy(() => import('../features/agreements/AgreementsDirectory'));
 const PublishingPlanCatalogue = lazy(() => import('../features/agreements/PublishingPlanCatalogue'));
-const BooksWorkspace = lazy(() => import('../features/books/BooksWorkspace'));
 const RoyaltiesWorkspace = lazy(() => import('../features/royalties/RoyaltiesWorkspace'));
 const SupportWorkspace = lazy(() => import('../features/support/SupportWorkspace'));
 const AuthorPortal = lazy(() => import('../features/portal/AuthorPortal'));
@@ -246,6 +245,8 @@ function SettingsView({
   onSignOut: () => void;
 }) {
   const [storeUrl, setStoreUrl] = useState(externalTools.storefrontUrl);
+  const [sterlingLabel, setSterlingLabel] = useState(externalTools.sterlingStoreLabel || 'Sterling Store');
+  const [sterlingUrl, setSterlingUrl] = useState(externalTools.sterlingStoreUrl ?? 'https://store.sterling.in');
   const [toolsMsg, setToolsMsg] = useState('');
   const [toolsErr, setToolsErr] = useState('');
 
@@ -254,12 +255,18 @@ function SettingsView({
     setToolsMsg('');
     setToolsErr('');
     const s = storeUrl.trim() ? safeHttpsUrl(storeUrl) : '';
-    if (storeUrl.trim() && !s) {
-      setToolsErr('Enter an HTTPS address without a username or password.');
+    const st = sterlingUrl.trim() ? safeHttpsUrl(sterlingUrl) : '';
+    if ((storeUrl.trim() && !s) || (sterlingUrl.trim() && !st)) {
+      setToolsErr('Enter valid HTTPS addresses without a username or password.');
       return;
     }
-    onExternalToolsChange({ ...externalTools, storefrontUrl: s });
-    setToolsMsg('Website link saved on this device.');
+    onExternalToolsChange({
+      ...externalTools,
+      storefrontUrl: s,
+      sterlingStoreUrl: st,
+      sterlingStoreLabel: sterlingLabel.trim() || 'Sterling Store',
+    });
+    setToolsMsg('Connected app links saved on this device.');
   }
 
   const showIntegrations = activeTab === 'integrations';
@@ -385,6 +392,19 @@ function SettingsView({
               value={storeUrl}
               onChange={(e) => setStoreUrl(e.target.value)}
               placeholder="https://astralink.in"
+            />
+            <DsInput
+              label="Connected Store Name"
+              value={sterlingLabel}
+              onChange={(e) => setSterlingLabel(e.target.value)}
+              placeholder="Sterling Store"
+            />
+            <DsInput
+              label="Connected Store URL (HTTPS)"
+              type="url"
+              value={sterlingUrl}
+              onChange={(e) => setSterlingUrl(e.target.value)}
+              placeholder="https://store.sterling.in"
             />
             {toolsErr && (
               <p
@@ -657,6 +677,13 @@ export default function App() {
     demoMode,
     sessionKey,
     signInWithGoogle,
+    signInWithEmailPassword,
+    sendStaffPasswordReset,
+    requestStaffEmailOtp,
+    verifyStaffEmailOtp,
+    signInWithMobilePassword,
+    requestMobileSmsOtp,
+    verifyMobileSmsOtp,
     signOutUser,
     enterDemoMode,
   } = useFirebase();
@@ -681,6 +708,11 @@ export default function App() {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
   const [selected, setSelected] = useState(() => readPart(2));
   const [selectedTab, setSelectedTab] = useState(() => readPart(3));
+  useEffect(() => {
+    if (route === 'books') {
+      location.hash = '/projects';
+    }
+  }, [route]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
@@ -1203,6 +1235,13 @@ export default function App() {
         signingIn={signingIn}
         errorMessage={sessionExpiredNotice || authError || undefined}
         onSignInWithGoogle={() => void signInWithGoogle()}
+        onSignInWithEmailPassword={signInWithEmailPassword}
+        onSendPasswordReset={sendStaffPasswordReset}
+        onRequestEmailOtp={requestStaffEmailOtp}
+        onVerifyEmailOtp={verifyStaffEmailOtp}
+        onSignInWithMobilePassword={signInWithMobilePassword}
+        onRequestMobileOtp={requestMobileSmsOtp}
+        onVerifyMobileOtp={verifyMobileSmsOtp}
         onEnterAdminPreview={() => {
           enterDemoMode();
           if (portalMode || bookstoreMode || !location.hash) navigate('dashboard');
@@ -1551,33 +1590,11 @@ export default function App() {
       ? findSubmenu(effectiveRoute, selected)
       : null;
 
-  const isBookRecordWorkspace =
-    !isFinanceMode &&
-    effectiveRoute === 'books' &&
-    Boolean(selected) &&
-    ![
-      'inventory',
-      'storefront',
-      'catalogue',
-      'printing',
-      'reprints',
-      'quality-control',
-      'publication',
-      'isbn-editions',
-    ].includes(selected);
+  const isBookRecordWorkspace = false;
 
   const pageTitle = isFinanceMode
     ? 'Finance'
-      : effectiveRoute === 'books'
-        ? selected === 'inventory' ||
-          selected === 'printing' ||
-          selected === 'reprints' ||
-          selected === 'quality-control'
-          ? 'Inventory'
-          : selected === 'storefront'
-            ? 'Storefront'
-            : 'Catalogue'
-        : effectiveRoute === 'dashboard'
+      : effectiveRoute === 'dashboard'
           ? dashboardView === 'report'
             ? 'Detailed report'
             : dashboardView === 'submissions'
@@ -1833,9 +1850,7 @@ export default function App() {
           {activeNonEmptySubmenu &&
           !(route === 'authors' && selected === 'enquiries') &&
           !(route === 'projects' && ['active','needs-attention','on-hold','completed'].includes(selected)) &&
-          (route === 'authors' ||
-            route === 'projects' ||
-            route === 'support') ? (
+          (route === 'authors' || route === 'projects') ? (
             <ModuleSubmenuViews
               route={route}
               submenu={selected}
@@ -1928,27 +1943,7 @@ export default function App() {
               navigate={(id) => navigate('agreements', id)}
             />
             </PublisherContext.Provider>
-          ) : route === 'books' ? (
-            <BooksWorkspace
-              key={sessionKey}
-              publishingApi={isConnectedAdmin ? publishingApi : undefined}
-              commercialApi={isConnectedAdmin ? commercialApi : undefined}
-              getBearerToken={user ? () => user.getIdToken() : undefined}
-              defaultActor={user?.displayName || user?.email || 'Coordinator'}
-              initialTab={selectedTab}
-              externalTools={externalTools}
-              state={ops}
-              projects={projects}
-              authors={crm.authors}
-              agreements={agreements}
-              commercial={commercial}
-              previewMode={isPreviewMode}
-              onCommercialChange={handleCommercialChange}
-              onChange={handleOpsChange}
-              selected={selected}
-              navigate={(id, tab) => navigate('books', id, tab)}
-              onOpenProject={(projectId) => navigate('projects', projectId, 'overview')}
-            />
+
           ) : route === 'royalties' ? (
             <RoyaltiesWorkspace
               key={sessionKey}
@@ -1970,10 +1965,12 @@ export default function App() {
             <SupportWorkspace
               key={sessionKey}
               preview={isPreviewMode}
+              publishingApi={isConnectedAdmin ? publishingApi : undefined}
               state={support}
               projects={projects}
               authors={crm.authors}
               onChange={handleSupportChange}
+              onSyncTickets={setSupport}
               selected={selected}
               navigate={(id) => navigate('support', id)}
             />

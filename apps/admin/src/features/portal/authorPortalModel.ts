@@ -329,7 +329,7 @@ export function scopeAuthorPortalData(input: {
     category: t.category,
     state: t.state,
     updatedAt: t.updatedAt,
-    canReply: t.state === 'open' || t.state === 'in_progress' || t.state === 'awaiting_author',
+    canReply: demo ? (t.state === 'open' || t.state === 'in_progress' || t.state === 'awaiting_author') : t.state !== 'closed',
     messages: t.messages.map((m) => ({
       id: m.id,
       from: m.from === 'Author' ? 'You' : 'Astralink Publishing',

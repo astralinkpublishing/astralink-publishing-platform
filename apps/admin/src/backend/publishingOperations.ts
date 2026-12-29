@@ -132,6 +132,25 @@ export type AgreementRequestStatus={
 export type AgreementReviewSummary = {
   agreementId: string; bookTitle: string; planName: string; approvedRevision: number; signingWindowExpiresAt: string; executed?:boolean;
 };
+export type AdminSupportTicket = {
+  id: string;
+  authorId: string;
+  authorName?: string;
+  authorEmail?: string;
+  authorPhone?: string;
+  projectId: string | null;
+  subject: string;
+  category: import('../features/support/supportModel').Category;
+  priority: import('../features/support/supportModel').Priority;
+  state: import('../features/support/supportModel').State;
+  source: 'portal_demo' | 'manual_demo';
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  messages: import('../features/support/supportModel').Message[];
+  events: Array<{ revision: number; action: string; at: string }>;
+};
+
 export type AgreementReview = {
   authorId?: string | null;
   authorEmail?: string;
@@ -573,6 +592,77 @@ export class PublishingOperationsAdapter {
     return this.request<BookProductionNotification>(
       '/publishing-notifications/' + encodeURIComponent(notificationId) + '/read',
       'PATCH',
+    );
+  }
+
+  listMySupportTickets() {
+    return this.request<{ items: AdminSupportTicket[] }>('/author-portal/support-tickets');
+  }
+
+  createMySupportTicket(
+    payload: {
+      projectId?: string | null;
+      subject: string;
+      category: string;
+      priority: 'normal' | 'high';
+      message: string;
+    },
+    key: string = crypto.randomUUID(),
+  ) {
+    return this.request<{ ticket: AdminSupportTicket }>(
+      '/author-portal/support-tickets',
+      'POST',
+      payload,
+      key,
+    );
+  }
+
+  replyMySupportTicket(
+    ticketId: string,
+    payload: { message: string },
+    key: string = crypto.randomUUID(),
+  ) {
+    return this.request<{ ticket: AdminSupportTicket }>(
+      `/author-portal/support-tickets/${encodeURIComponent(ticketId)}/replies`,
+      'POST',
+      payload,
+      key,
+    );
+  }
+
+  listAdminSupportTickets() {
+    return this.request<{ items: AdminSupportTicket[] }>('/support-tickets');
+  }
+
+  createAdminSupportTicket(
+    payload: {
+      authorId: string;
+      projectId?: string | null;
+      subject: string;
+      category: string;
+      priority: 'normal' | 'high';
+      message: string;
+      internal?: boolean;
+    },
+    key: string = crypto.randomUUID(),
+  ) {
+    return this.request<{ ticket: AdminSupportTicket }>('/support-tickets', 'POST', payload, key);
+  }
+
+  updateAdminSupportTicket(
+    ticketId: string,
+    payload: {
+      expectedRevision?: number;
+      text?: string;
+      internal?: boolean;
+      state?: string;
+      priority?: 'normal' | 'high';
+    },
+  ) {
+    return this.request<{ ticket: AdminSupportTicket }>(
+      `/support-tickets/${encodeURIComponent(ticketId)}`,
+      'PATCH',
+      payload,
     );
   }
 }

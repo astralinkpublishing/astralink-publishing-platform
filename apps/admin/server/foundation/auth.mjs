@@ -196,11 +196,14 @@ export async function resolveVerifiedActorFromRequest({
   const bookstoreCustomerEligible=Boolean(member?.bookstoreCustomerEligible===true && Array.isArray(member?.roles) && member.roles.includes('customer'));
   const authorWorkspaceStatus=typeof member?.status==='string'?member.status:null;
   if(member && (member.status==='suspended' || member.status==='revoked')) return {...base,bookstoreCustomerEligible,authorWorkspaceStatus,suspended:true,revoked:member.status==='revoked'};
+  const phoneVerified =
+    (typeof decoded?.phone_number === 'string' && decoded.phone_number.trim().length >= 8) ||
+    Boolean(email && email.startsWith('mobile.') && email.endsWith('@phone.astralink.in'));
   if(staff.exists) {
     const entry=staff.data();
     const valid=entry.active===true && !entry.suspended && !entry.revoked && Object.hasOwn(ROLE_CAPABILITIES,entry.role) && !['customer','author'].includes(entry.role);
     if(!valid || (entry.role==='owner_super_admin' && uid!==ownerUid)) return {...base,bookstoreCustomerEligible,authorWorkspaceStatus,suspended:true};
-    return {...base,bookstoreCustomerEligible,authorWorkspaceStatus,role:uid===ownerUid?'owner_super_admin':entry.role};
+    return {...base,emailVerified:base.emailVerified||phoneVerified,bookstoreCustomerEligible,authorWorkspaceStatus,role:uid===ownerUid?'owner_super_admin':entry.role};
   }
   if(member?.status==='active' && member.firebaseUid===uid && member.authorWorkspaceEligible===true && Array.isArray(member.roles) && member.roles.includes('author') && typeof member.authorId==='string' && member.authorId.trim()) {
     return {...base,bookstoreCustomerEligible,authorWorkspaceStatus,role:'author',authorId:member.authorId};

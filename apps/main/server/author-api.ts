@@ -45,6 +45,7 @@ export function websitePlans() {
 function staffRoute(method:string, path:string, signing:boolean) {
   if(path==='admin/promo-codes'&&(method==='GET'||method==='POST'))return 'agreement';
   if(method==='GET'){
+    if(path==='support-tickets')return 'identity';
     if(path==='publishing-operations/dashboard')return 'operations';
     if(path==='commercial/dashboard')return 'commercial';
     if(/^(crm\/(authors|leads)(\/[\w-]+)?|crm\/audit\/[\w-]+|author-registrations(\/[\w-]+)?|author-identities\/[\w-]+)$/.test(path))return 'crm';
@@ -52,11 +53,13 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^(agreement-plans|publishing-requests(\/[\w-]+(\/audit|\/production-scope)?)?)$/.test(path))return 'agreement';
   }
   if(method==='PATCH'){
+    if(/^support-tickets\/[\w-]+$/.test(path))return 'identity';
     if(/^crm\/leads\/[\w-]+$/.test(path))return 'crm';
     if(/^publishing-requests\/[\w-]+(\/(review|agreement|legal-draft))?$/.test(path))return 'agreement';
     if(/^authors\/[\w-]+\/(profile|public-visibility|bio)$/.test(path))return 'identity';
   }
   if(method==='POST'){
+    if(path==='support-tickets')return 'identity';
     if(/^crm\/leads(\/[\w-]+\/(consultations|link-request|convert))?$/.test(path))return 'crm';
     if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
     if(/^authors\/[\w-]+\/(bank-verification|royalty-access|activate-profile-from-agreement)$/.test(path))return 'identity';
@@ -92,7 +95,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     }
     const submit=req.method==='POST';
     const patch=req.method==='PATCH';
-    const profile=(read&&/^author-portal\/(profile|workspace|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile');
+    const profile=(read&&/^author-portal\/(profile|workspace|support-tickets|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile')||(submit&&/^author-portal\/support-tickets(\/[\w-]+\/replies)?$/.test(path));
     const activate=submit&&firstPartySigningEnabled&&(staffWorkspace||ENABLE_PUBLIC_ZERO_TEST_PLAN)&&/^publishing-requests\/[\w-]+\/zero-due-test-settlement$/.test(path);
     const payments=activate||read&&(/^publishing-projects\/[\w-]+\/commercial\/schedule$/.test(path)||
       /^publishing-requests\/[\w-]+\/(payment-summary|financial-records(?:\/[\w-]+)?)$/.test(path));

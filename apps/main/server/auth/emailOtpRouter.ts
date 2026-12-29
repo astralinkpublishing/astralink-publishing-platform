@@ -94,7 +94,7 @@ function isAuthCode(err: unknown, code: string): boolean {
 }
 
 export function createEmailOtpRouter(
-  auth: Pick<Auth, 'getUserByEmail' | 'createUser'>,
+  auth: Pick<Auth, 'getUserByEmail' | 'createUser'> & Partial<Pick<Auth, 'createCustomToken'>>,
   db: Firestore,
   options: EmailOtpRouterOptions = {},
 ) {
@@ -385,6 +385,217 @@ export function createEmailOtpRouter(
         }
         throw err;
       }
+    }),
+  );
+
+  router.post(
+    '/login/send',
+    route(async (req, res) => {
+      const email = cleanEmail(req.body?.email);
+      if (!email) {
+        return res.status(400).json({
+          code: 'VALIDATION_ERROR',
+          error: 'Enter a valid email address.',
+        });
+      }
+      if (typeof auth.createCustomToken !== 'function') {
+        return res.status(503).json({
+          code: 'EMAIL_OTP_NOT_CONFIGURED',
+          error: 'Email OTP sign-in is unavailable. Use password or Google sign-in.',
+        });
+      }
+      const resend = resolveResendConfig(env);
+      if (!resend) {
+        return res.status(503).json({
+          code: 'EMAIL_OTP_NOT_CONFIGURED',
+          error: 'Email OTP delivery is not configured. Use password or Google sign-in.',
+        });
+      }
+
+      let displayName = 'Staff';
+      try {
+        const existingUser = await auth.getUserByEmail(email);
+        if (existingUser.disabled) {
+          return res.status(403).json({
+            code: 'ACCOUNT_DISABLED',
+            error: 'This account is disabled.',
+          });
+        }
+        displayName = existingUser.displayName?.trim() || email.split('@')[0] || 'Staff';
+      } catch (err) {
+        if (isAuthCode(err, 'auth/user-not-found')) {
+          return res.status(404).json({
+            code: 'ACCOUNT_NOT_FOUND',
+            error: 'No registered staff account found for this email.',
+          });
+        }
+        throw err;
+      }
+
+      const now = clock();
+      const docId = hashEmail(`login:${email}`);
+      const ref = otps.doc(docId);
+      const code = randomInt(100000, 1000000).toString();
+      const salt = randomBytes(16).toString('hex');
+      const codeHash = hashCode(code, salt);
+
+      const txOutcome = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const existing = snap.exists ? (snap.data() as OtpChallengeRecord) : null;
+        if (existing && existing.resendAvailableAtMs > now) {
+          return {
+            kind: 'cooldown' as const,
+            retryAfterSeconds: Math.max(1, Math.ceil((existing.resendAvailableAtMs - now) / 1000)),
+          };
+        }
+        const withinWindow = existing && now - existing.windowStartMs < OTP_WINDOW_MS;
+        const sendCount = withinWindow ? (existing.sendCount ?? 0) + 1 : 1;
+        const windowStartMs = withinWindow ? existing.windowStartMs : now;
+        if (sendCount > OTP_MAX_SENDS_PER_WINDOW) {
+          return { kind: 'rate_limited' as const };
+        }
+        tx.set(ref, {
+          emailHash: docId,
+          salt,
+          codeHash,
+          fullName: displayName,
+          expiresAtMs: now + OTP_TTL_MS,
+          resendAvailableAtMs: now + OTP_COOLDOWN_MS,
+          windowStartMs,
+          sendCount,
+          attempts: 0,
+          updatedAtMs: now,
+        });
+        return { kind: 'created' as const };
+      });
+
+      if (txOutcome.kind === 'cooldown') {
+        return res.status(429).json({
+          code: 'OTP_COOLDOWN',
+          error: `Wait ${txOutcome.retryAfterSeconds}s before requesting another code.`,
+          retryAfterSeconds: txOutcome.retryAfterSeconds,
+        });
+      }
+      if (txOutcome.kind === 'rate_limited') {
+        return res.status(429).json({
+          code: 'OTP_RATE_LIMITED',
+          error: 'Too many code requests. Try again later.',
+        });
+      }
+
+      const message = buildEmailOtpMessage({
+        fullName: displayName,
+        email,
+        code,
+        expiresInMinutes: OTP_EXPIRES_MINUTES,
+      });
+
+      let delivered = false;
+      try {
+        const response = await fetcher('https://api.resend.com/emails', {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+          headers: {
+            Authorization: `Bearer ${resend.apiKey}`,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `email-login-otp-${docId}-${now}`,
+          },
+          body: JSON.stringify({
+            from: resend.from,
+            to: [message.to],
+            subject: message.subject,
+            text: message.text,
+            html: message.html,
+          }),
+        });
+        delivered = response.ok;
+      } catch {
+        delivered = false;
+      }
+
+      if (!delivered) {
+        await ref.delete().catch(() => undefined);
+        return res.status(502).json({
+          code: 'EMAIL_DELIVERY_FAILED',
+          error: 'Could not send verification email right now.',
+        });
+      }
+
+      return res.status(200).json({
+        sent: true,
+        expiresInMinutes: OTP_EXPIRES_MINUTES,
+        resendAfterSeconds: Math.round(OTP_COOLDOWN_MS / 1000),
+      });
+    }),
+  );
+
+  router.post(
+    '/login/verify',
+    route(async (req, res) => {
+      const email = cleanEmail(req.body?.email);
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      if (!email || !OTP_CODE_RE.test(code)) {
+        return res.status(400).json({
+          code: 'VALIDATION_ERROR',
+          error: 'Enter a valid email and 6-digit code.',
+        });
+      }
+      if (typeof auth.createCustomToken !== 'function') {
+        return res.status(503).json({
+          code: 'EMAIL_OTP_NOT_CONFIGURED',
+          error: 'Email OTP sign-in is unavailable.',
+        });
+      }
+
+      const now = clock();
+      const docId = hashEmail(`login:${email}`);
+      const ref = otps.doc(docId);
+
+      const outcome = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { kind: 'not_found' as const };
+        const record = snap.data() as OtpChallengeRecord;
+        if (now > record.expiresAtMs) {
+          tx.delete(ref);
+          return { kind: 'expired' as const };
+        }
+        if ((record.attempts ?? 0) >= OTP_MAX_ATTEMPTS) {
+          tx.delete(ref);
+          return { kind: 'locked' as const };
+        }
+        const candidateHash = hashCode(code, record.salt);
+        if (!safeEqualHex(candidateHash, record.codeHash)) {
+          const nextAttempts = (record.attempts ?? 0) + 1;
+          if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+            tx.delete(ref);
+            return { kind: 'locked' as const };
+          }
+          tx.set(ref, { ...record, attempts: nextAttempts, updatedAtMs: now });
+          return { kind: 'invalid' as const };
+        }
+        tx.delete(ref);
+        return { kind: 'verified' as const };
+      });
+
+      if (outcome.kind !== 'verified') {
+        return res.status(outcome.kind === 'locked' ? 429 : 400).json({
+          code: outcome.kind.toUpperCase(),
+          error:
+            outcome.kind === 'expired'
+              ? 'Code expired. Request a new code.'
+              : outcome.kind === 'locked'
+                ? 'Too many attempts. Request a new code.'
+                : 'Invalid verification code.',
+        });
+      }
+
+      const userRecord = await auth.getUserByEmail(email);
+      if (userRecord.disabled) {
+        return res.status(403).json({ code: 'ACCOUNT_DISABLED', error: 'Account is disabled.' });
+      }
+      const customToken = await auth.createCustomToken(userRecord.uid);
+      return res.status(200).json({ customToken });
     }),
   );
 

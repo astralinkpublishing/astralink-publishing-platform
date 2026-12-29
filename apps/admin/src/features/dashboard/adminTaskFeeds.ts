@@ -8,7 +8,7 @@ import type { CommercialState } from '../commercial/types';
 import { derivePpmsWorkQueue } from './workQueue';
 import type { PpmsSnapshot, PpmsWorkItem } from './workQueue';
 
-export const taskModules = ['authors','agreements','projects','books','royalties','finance','support'] as const;
+export const taskModules = ['authors','agreements','projects','royalties','finance','support'] as const;
 export type TaskModule = typeof taskModules[number];
 export type Item = { id: string; title: string; detail: string; urgent?: boolean; href?: string };
 export type Feed = { state: 'loading' | 'unavailable' | 'ready' | 'partial'; items: Item[] };
@@ -116,7 +116,7 @@ export function useAdminTaskFeeds({snapshot,now,enabled,connected,loading,error,
       if(!remote.commercial)return unavailable();
       return {state:remote.commercial.truncated?'partial':'ready',items:liveCommercial(remote.commercial)};
     }
-    const base=queue.filter(item=>item.module===id&&(id!=='books'||!isCopyItem(item)));
+    const base=queue.filter(item=>item.module===id&&!isCopyItem(item));
     if(connected&&id==='projects'){
       if(!remote||remote.key!==sessionKey)return pending();
       if(!remote.operations)return {state:'partial',items:queueItems(base)};

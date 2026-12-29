@@ -1,6 +1,6 @@
 export const AUTHOR_MAX_UPLOAD_BYTES = 20_000_000;
 
-export const MANUSCRIPT_FORMATS = ['docx', 'pdf', 'txt'] as const;
+export const MANUSCRIPT_FORMATS = ['docx', 'doc', 'pdf', 'txt'] as const;
 export type ManuscriptFormat = (typeof MANUSCRIPT_FORMATS)[number];
 
 export const PROFILE_PHOTO_FORMATS = ['jpg', 'jpeg', 'png', 'webp', 'avif'] as const;

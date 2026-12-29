@@ -26,7 +26,7 @@ export function authorFiles(native:Firestore, auth:Auth, projectId:string,
     // capabilities, project assignment, revisions and file ownership.
     const editorial=staffWorkspace && (
       (req.method==='GET' && /^[\w-]+(\/history)?$/.test(path)) ||
-      (req.method==='POST' && /^[\w-]+\/production\/draft-parts$/.test(path)));
+      (req.method==='POST' && /^[\w-]+\/production\/(draft-parts|publishing)$/.test(path)));
     const briefReview=staffWorkspace && req.method==='PATCH' &&
       /^[\w-]+\/submissions\/cover_brief\/[\w-]+$/.test(path);
     const production=(req.method==='GET' && /^[\w-]+\/production$/.test(path)) ||

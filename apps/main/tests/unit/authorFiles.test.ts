@@ -133,11 +133,11 @@ it('limits uploads to assigned authors and sends a private manuscript to review'
     const readProduction=(id:string)=>fetch(url+id+'/production',{headers:{Authorization:'Bearer demo'}});
     expect((await fetch(url+'book/production')).status).toBe(401);
     expect((await readProduction('other')).status).toBe(403);
-    expect((await post('book/production/publishing',{})).status).toBe(404);
+    expect((await post('book/production/publishing',{})).status).toBe(403);
     const response=await readProduction('book');
     expect(response.headers.get('cache-control')).toContain('no-store');
     const state=await response.json();
-    expect(state.draftParts[0]).toMatchObject({label:'Part 1',fileId:null});
+    expect(state.draftParts[0]).toMatchObject({label:'Formatted Proof',fileId:null});
     const addPart=(token:string)=>fetch(url+'book/production/draft-parts',{method:'POST',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
       body:JSON.stringify({action:'add_part',label:'Supplement',pageRange:'22–25'})});

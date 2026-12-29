@@ -177,13 +177,22 @@ export const DRAFT_PART_STATUS_LABELS: Record<DraftPartStatus, string> = {
   approval_needed_again: 'Approval needed again',
 };
 
+export const MAX_PROOF_ROUNDS = 3;
+export const MAX_PROOF_CORRECTION_ATTEMPTS = 2;
+export const PUBLISHING_COORDINATOR_PHONE = '+91 93514 82475';
+export const PUBLISHING_COORDINATOR_TEL_HREF = 'tel:+919351482475';
+export const PUBLISHING_COORDINATOR_WHATSAPP_URL = 'https://wa.me/919351482475';
+
 export interface DraftPartHistoryEntry {
   version: number;
+  round?: number;
   fileId?: string | null;
   fileName: string;
   at: string;
   status: DraftPartStatus;
   feedback?: string;
+  correctionFileId?: string | null;
+  correctionFileName?: string;
   respondedAt?: string | null;
 }
 
@@ -197,6 +206,10 @@ export interface BookDraftPart {
   fileName: string;
   fileUrl: string | null;
   version: number;
+  round?: number;
+  correctionAttemptsUsed?: number;
+  correctionFileId?: string | null;
+  correctionFileName?: string;
   status: DraftPartStatus;
   feedback: string;
   sentAt: string | null;
@@ -239,51 +252,21 @@ export function createDefaultDraftParts(project: Project): BookDraftPart[] {
       id: `${project.id}-part-1`,
       projectId: project.id,
       authorId: project.authorId,
-      label: 'Part 1',
-      pageRange: 'Pages 1–30',
+      label: 'Formatted Proof',
+      pageRange: 'Full manuscript',
       fileId: null,
       fileName: latestInterior?.name ?? '',
       fileUrl: null,
       version: latestInterior?.number ?? 0,
+      round: latestInterior ? 1 : 0,
+      correctionAttemptsUsed: part1Status === 'changes_requested' ? 1 : 0,
+      correctionFileId: null,
+      correctionFileName: '',
       status: part1Status,
       feedback: '',
       sentAt: part1Status === 'awaiting_approval' ? latestInterior?.at ?? null : null,
       respondedAt: part1Status === 'approved' ? latestInterior?.at ?? null : null,
       updatedAt: latestInterior?.at ?? null,
-      history: [],
-    },
-    {
-      id: `${project.id}-part-2`,
-      projectId: project.id,
-      authorId: project.authorId,
-      label: 'Part 2',
-      pageRange: 'Pages 31–60',
-      fileId: null,
-      fileName: '',
-      fileUrl: null,
-      version: 0,
-      status: project.publishedDemo ? 'approved' : 'not_started',
-      feedback: '',
-      sentAt: null,
-      respondedAt: null,
-      updatedAt: null,
-      history: [],
-    },
-    {
-      id: `${project.id}-part-3`,
-      projectId: project.id,
-      authorId: project.authorId,
-      label: 'Part 3',
-      pageRange: 'Pages 61–90',
-      fileId: null,
-      fileName: '',
-      fileUrl: null,
-      version: 0,
-      status: project.publishedDemo ? 'approved' : 'not_started',
-      feedback: '',
-      sentAt: null,
-      respondedAt: null,
-      updatedAt: null,
       history: [],
     },
   ];
@@ -480,7 +463,7 @@ export function summarizeDraftParts(parts: BookDraftPart[]): DraftPartsSummary {
 /* Book Cover: Author Preferences (200 KB Refs) + Three Cover Design Options  */
 /* -------------------------------------------------------------------------- */
 
-export const MAX_AUTHOR_COVER_REF_BYTES = 200_000;
+export const MAX_AUTHOR_COVER_REF_BYTES = 5_000_000;
 export const ALLOWED_COVER_REF_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'avif'] as const;
 export const ALLOWED_ALLOTMENT_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'avif'] as const;
 export const MAX_ALLOTMENT_BYTES = 10_000_000;
@@ -595,10 +578,10 @@ export function validateAuthorCoverReferenceImage(
     return { valid: false, error: 'The selected image file is empty.' };
   }
   if (sizeBytes > MAX_AUTHOR_COVER_REF_BYTES) {
-    const kb = Math.ceil(sizeBytes / 1000);
+    const mb = (sizeBytes / 1_000_000).toFixed(1);
     return {
       valid: false,
-      error: `Reference image is ${kb} KB. Each reference image must be 200 KB or smaller.`,
+      error: `Reference image is ${mb} MB. Reference images must be 5 MB or smaller.`,
     };
   }
   return { valid: true };
@@ -1014,7 +997,14 @@ export function validateIsbn13(raw: string): { valid: boolean; normalized: strin
 
 export type PlatformLinkKey = 'flipkart' | 'amazon' | 'google_play_books' | 'kindle_kdp' | 'astralink_store';
 
-export type AuthorCopiesDispatchStatus = 'pending' | 'packing' | 'dispatched' | 'delivered';
+export type AuthorCopiesDispatchStatus =
+  | 'not_applicable'
+  | 'awaiting'
+  | 'ready'
+  | 'pending'
+  | 'packing'
+  | 'dispatched'
+  | 'delivered';
 
 export interface AuthorCopiesDispatchInfo {
   count: number;
@@ -2380,4 +2370,134 @@ export function computeBookProductionSummary(
     expectedCompletion: formatExpectedDate(project.target),
     hasAttentionItem: stageList.some((s) => s.status === 'attention'),
   };
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* Clean 7-Step Linear Book Project Workflow (Admin <-> Author Synced)        */
+/* -------------------------------------------------------------------------- */
+
+export type SimpleBookStepId =
+  | 'manuscript'
+  | 'cover-idea'
+  | 'proof-approval'
+  | 'cover-approval'
+  | 'isbn'
+  | 'author-copies'
+  | 'published-links';
+
+export const SIMPLE_BOOK_STEPS: readonly {
+  id: SimpleBookStepId;
+  order: number;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: 'manuscript',
+    order: 1,
+    label: 'Manuscript',
+    description: 'Upload DOCX / Word, PDF (up to 20 MB), or share a Google Drive link.',
+  },
+  {
+    id: 'cover-idea',
+    order: 2,
+    label: 'Cover Idea',
+    description: 'Describe your cover concept in up to 3 fields or attach a reference image.',
+  },
+  {
+    id: 'proof-approval',
+    order: 3,
+    label: 'Formatted Proof Approval',
+    description: 'Download the formatted manuscript proof to approve or submit up to 2 rounds of corrections.',
+  },
+  {
+    id: 'cover-approval',
+    order: 4,
+    label: 'Cover Approval',
+    description: 'Download all 3 cover options and approve 1 final cover.',
+  },
+  {
+    id: 'isbn',
+    order: 5,
+    label: 'ISBN',
+    description: 'Track ISBN status (Awaiting Apply → Applied → Allotted) and download the allotment document.',
+  },
+  {
+    id: 'author-copies',
+    order: 6,
+    label: 'Author Copies',
+    description: 'Track complimentary author copies (Awaiting → Ready → Dispatched) and courier tracking ID.',
+  },
+  {
+    id: 'published-links',
+    order: 7,
+    label: 'Published Links',
+    description: 'Direct public store links once your book goes live.',
+  },
+] as const;
+
+export const ISBN_TRACKER_LABELS: Record<IsbnEditionStatus, string> = {
+  not_applied: 'Awaiting Apply',
+  awaiting_allotment: 'Applied',
+  isbn_received: 'Allotted',
+  not_required: 'Not Applicable',
+};
+
+export type NormalizedAuthorCopiesStatus = 'not_applicable' | 'awaiting' | 'ready' | 'dispatched';
+
+export const AUTHOR_COPIES_TRACKER_LABELS: Record<NormalizedAuthorCopiesStatus, string> = {
+  not_applicable: 'Not Applicable',
+  awaiting: 'Awaiting',
+  ready: 'Ready',
+  dispatched: 'Dispatched',
+};
+
+export function getPrimaryFormattedProof(
+  draftParts: readonly BookDraftPart[] | undefined,
+  project: Project,
+): BookDraftPart {
+  return draftParts?.[0] ?? createDefaultDraftParts(project)[0];
+}
+
+export function resolveFormattedProofRoundInfo(part: BookDraftPart): {
+  currentRound: 1 | 2 | 3;
+  attemptsUsed: number;
+  attemptsRemaining: number;
+  canRequestChanges: boolean;
+  isFinalRound: boolean;
+} {
+  const attemptsUsed = Math.min(
+    MAX_PROOF_CORRECTION_ATTEMPTS,
+    Math.max(
+      0,
+      part.correctionAttemptsUsed ??
+        part.history.filter((h) => h.status === 'changes_requested').length,
+    ),
+  );
+  const currentRound = Math.min(MAX_PROOF_ROUNDS, attemptsUsed + 1) as 1 | 2 | 3;
+  const attemptsRemaining = Math.max(0, MAX_PROOF_CORRECTION_ATTEMPTS - attemptsUsed);
+  const isFinalRound = currentRound >= MAX_PROOF_ROUNDS;
+  return {
+    currentRound,
+    attemptsUsed,
+    attemptsRemaining,
+    canRequestChanges: part.status === 'awaiting_approval' && !isFinalRound,
+    isFinalRound,
+  };
+}
+
+export function normalizeAuthorCopiesStatus(
+  dispatch: AuthorCopiesDispatchInfo | undefined,
+  includedCopiesCount?: number | null,
+): NormalizedAuthorCopiesStatus {
+  if (dispatch?.status === 'not_applicable') return 'not_applicable';
+  if (
+    includedCopiesCount === 0 &&
+    (!dispatch || (dispatch.status === 'pending' && !dispatch.count && !dispatch.trackingId))
+  ) {
+    return 'not_applicable';
+  }
+  if (dispatch?.status === 'dispatched' || dispatch?.status === 'delivered') return 'dispatched';
+  if (dispatch?.status === 'ready' || dispatch?.status === 'packing') return 'ready';
+  return 'awaiting';
 }

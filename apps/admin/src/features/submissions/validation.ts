@@ -84,7 +84,7 @@ export function validateAuthorUploadFile(
   const allowed = allowedByCategory[category];
   if (!ext || !allowed.includes(ext)) {
     const labelMap: Record<UploadCategory, string> = {
-      manuscript: 'DOCX, PDF, or TXT',
+      manuscript: 'DOCX / Word, PDF, or TXT',
       profile_photo: 'JPG, PNG, WebP, or AVIF',
       cover_reference: 'JPG, PNG, WebP, AVIF, or PDF',
     };

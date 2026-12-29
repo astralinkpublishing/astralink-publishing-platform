@@ -31,9 +31,16 @@ function normalizePayload(kind, input) {
     const fileId = input.fileId ? documentId(input.fileId) : null;
     const externalUrl = input.externalUrl ? externalHttpsLink(input.externalUrl) : null;
     if (Boolean(fileId) === Boolean(externalUrl)) throw invalid('Provide either a private manuscript upload or an external HTTPS link.');
-    const fileName = externalUrl ? boundedText(input.fileName, 180, true) : null;
+    const rawExternalName = externalUrl
+      ? boundedText(input.fileName || 'Google-Drive-Manuscript.docx', 180, true)
+      : null;
+    const fileName = externalUrl && !rawExternalName.includes('.')
+      ? `${rawExternalName}.docx`
+      : rawExternalName;
     const format = fileName?.split('.').at(-1).toLowerCase() ?? null;
-    if (externalUrl && (!fileName.includes('.') || !['docx','pdf','txt'].includes(format))) throw invalid('Name the manuscript with its DOCX, PDF or TXT extension.');
+    if (externalUrl && (!fileName.includes('.') || !['docx','doc','pdf','txt'].includes(format))) {
+      throw invalid('Name the manuscript with its DOCX, DOC, PDF or TXT extension.');
+    }
     return {...body, fileId, externalUrl, fileName, format, method:fileId ? 'direct_upload' : 'external_link'};
   }
   if (kind === 'cover_brief') {

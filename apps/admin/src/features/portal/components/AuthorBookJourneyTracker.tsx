@@ -7,7 +7,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ClipboardCheck,
   Clock,
   Download,
   ExternalLink,
@@ -19,13 +18,11 @@ import {
   Image,
   Layers,
   LayoutTemplate,
-  Package,
   PackageCheck,
   Palette,
   PenTool,
   ReceiptIndianRupee,
   RefreshCw,
-  Truck,
 } from 'lucide-react';
 import type {
   AgreementPaymentSummary,
@@ -40,7 +37,6 @@ import type { OpsState } from '../../books/distributionModel';
 import type { AuthorPortalFinanceRecord } from '../../finance/financeModel';
 import { formatInrPaise } from '../../finance/financeModel';
 import {
-  COVER_SLOT_LABELS,
   PLATFORM_DEFINITIONS,
   ensureEditionIsbnRecord,
   validatePlatformUrl,
@@ -50,7 +46,6 @@ import {
   getPreviewBookProduction,
   subscribePreviewProduction,
 } from '../../projects/bookProductionPreviewStore';
-import { AuthorProjectProof } from '../../projects/ConnectedProjectWorkflow';
 import type { Project } from '../../projects/projectModel';
 import { ConnectedSubmissionWorkspace } from '../../submissions/components/ConnectedSubmissions';
 import AgreementPaymentSummaryPanel from '../../commercial/components/AgreementPaymentSummaryPanel';
@@ -158,18 +153,16 @@ function getSubStepIcon(code: string) {
     case '4.1':
       return FileUp;
     case '4.2':
-      return ClipboardCheck;
-    case '4.3':
       return Palette;
+    case '4.3':
+      return LayoutTemplate;
     case '4.4':
       return Image;
     case '4.5':
-      return LayoutTemplate;
-    case '4.6':
       return Barcode;
-    case '4.7':
+    case '4.6':
       return PackageCheck;
-    case '4.8':
+    case '4.7':
       return Globe;
     default:
       return FileText;
@@ -575,113 +568,116 @@ export function computeJourneyTrackerState(input: {
     return 'locked';
   };
 
+  const primaryProof = productionState?.draftParts?.[0];
+  const proofApproved =
+    primaryProof?.status === 'approved' ||
+    allDraftsApproved;
+  const proofAwaiting = primaryProof?.status === 'awaiting_approval' || draftAwaiting;
+  const proofChanges = primaryProof?.status === 'changes_requested' || draftChanges;
+
+  const includedCopies =
+    request?.includedAuthorCopies ??
+    activeAgreement?.snapshot?.terms?.authorCopiesIncluded ??
+    null;
+  const copiesNotApplicable =
+    dispatch?.status === 'not_applicable' ||
+    (includedCopies === 0 && !dispatch?.count && !dispatch?.trackingId);
+  const copiesDispatched =
+    copiesNotApplicable ||
+    dispatch?.status === 'dispatched' ||
+    dispatch?.status === 'delivered' ||
+    printDone;
+  const copiesReady =
+    dispatch?.status === 'ready' || dispatch?.status === 'packing' || (printStarted && !printDone);
+
   const projectSubSteps: JourneySubStepSummary[] = [
     {
       id: '4.1',
       code: '4.1',
-      title: 'Manuscript Upload',
+      title: 'Manuscript',
       status: pStatus(hasManuscriptVersion || manuscriptApproved, !hasManuscriptVersion || manuscriptChanges, false, manuscriptChanges),
       summary: manuscriptApproved
-        ? 'Manuscript uploaded'
+        ? 'Manuscript approved'
         : hasManuscriptVersion
-          ? 'Uploaded · Sent for review'
-          : 'Upload DOCX or PDF',
+          ? 'Submitted'
+          : 'Google Drive link, PDF, or Word (Max 20 MB)',
     },
     {
       id: '4.2',
       code: '4.2',
-      title: 'Editorial Verification',
-      status: pStatus(manuscriptApproved, manuscriptChanges, hasManuscriptVersion && !manuscriptApproved, manuscriptChanges),
-      summary: manuscriptApproved
-        ? 'Editorial approved'
-        : manuscriptChanges
-          ? 'Changes requested'
-          : hasManuscriptVersion
-            ? 'In Review'
-            : 'Pending upload',
+      title: 'Cover Idea',
+      status: pStatus(hasCoverBrief || coverApproved, !hasCoverBrief && !coverApproved),
+      summary: hasCoverBrief ? 'Cover idea shared' : 'Describe idea or upload reference image',
     },
     {
       id: '4.3',
       code: '4.3',
-      title: 'Cover Brief & Concept',
-      status: pStatus(hasCoverBrief || coverApproved, hasManuscriptVersion || !coverApproved, false, false),
-      summary: coverApproved
-        ? 'Brief completed'
-        : hasCoverBrief
-          ? 'Shared with designer'
-          : 'Theme, colours, blurb & bio',
+      title: 'Formatted Proof Approval',
+      status: pStatus(proofApproved, proofAwaiting, !proofAwaiting && !proofApproved, proofChanges),
+      summary: proofApproved
+        ? 'Approved'
+        : proofAwaiting
+          ? 'Download & approve proof'
+          : proofChanges
+            ? 'Corrections sent · Awaiting revised file'
+            : 'Awaiting formatted file from admin',
     },
     {
       id: '4.4',
       code: '4.4',
-      title: 'Cover Design & Approval',
-      status: pStatus(coverApproved, hasCoverSamples, hasCoverBrief && !hasCoverSamples, coverChanges),
+      title: 'Cover Approval',
+      status: pStatus(coverApproved, hasCoverSamples && !coverApproved, !hasCoverSamples && !coverApproved, coverChanges),
       summary: coverApproved
-        ? 'Cover approved'
-        : coverChanges
-          ? 'Changes requested'
-          : hasCoverSamples
-            ? 'Review options & approve'
-            : 'Awaiting design options',
+        ? 'Final cover approved'
+        : hasCoverSamples
+          ? 'Download 3 options & approve 1'
+          : 'Awaiting 3 cover files',
     },
     {
       id: '4.5',
       code: '4.5',
-      title: 'Interior Formatting & Proof',
-      status: pStatus(allDraftsApproved, draftAwaiting, coverApproved && !draftAwaiting, draftChanges),
-      summary: allDraftsApproved
-        ? 'Interior approved'
-        : draftChanges
-          ? 'Changes requested'
-          : draftAwaiting
-            ? 'Proof ready to approve'
-            : 'Formatting in progress',
+      title: 'ISBN',
+      status: pStatus(isbnDone, false, isbnApplied || proofApproved),
+      summary: isbnDone
+        ? `Allotted · ${requiredEditions[0]?.isbnNumber || 'Download document'}`
+        : isbnApplied
+          ? 'Applied'
+          : 'Awaiting Apply',
     },
     {
       id: '4.6',
       code: '4.6',
-      title: 'ISBN & Barcode Allotment',
-      status: pStatus(isbnDone, false, isbnApplied || allDraftsApproved),
-      summary: isbnDone
-        ? `${requiredEditions[0]?.isbnNumber || 'Allotted'}`
-        : isbnApplied
-          ? 'Applied · Awaiting allotment'
-          : 'Pending formatting',
+      title: 'Author Copies',
+      status: pStatus(copiesDispatched, copiesReady, !copiesReady && !copiesDispatched),
+      summary: copiesNotApplicable
+        ? 'Not Applicable'
+        : dispatch?.trackingId
+          ? `Dispatched · Tracking: ${dispatch.trackingId}`
+          : copiesReady
+            ? 'Ready'
+            : 'Awaiting',
     },
     {
       id: '4.7',
       code: '4.7',
-      title: 'Print Setup & Author Copies',
-      status: pStatus(printDone, printStarted && !printDone, isbnDone && !printStarted),
+      title: 'Published Links',
+      status: pStatus(liveLinks.length > 0 || projectDone, false, copiesDispatched && !projectDone),
       summary:
-        dispatch?.trackingId
-          ? `${dispatch.courier || 'Dispatched'} · ${dispatch.trackingId}`
-          : printDone
-            ? 'Print completed'
-            : printStarted
-              ? 'Printing / packing'
-              : 'Pending ISBN',
-    },
-    {
-      id: '4.8',
-      code: '4.8',
-      title: 'Published & Live Links',
-      status: pStatus(projectDone, false, printDone && !projectDone),
-      summary: projectDone
-        ? liveLinks.length > 0
+        liveLinks.length > 0
           ? `Live on ${liveLinks.length} store${liveLinks.length === 1 ? '' : 's'}`
-          : 'Published'
-        : 'Store listings pending',
+          : projectDone
+            ? 'Published'
+            : 'Live links appear after release',
     },
   ];
 
-  // Overall progress % across 12 milestones (1 Plan + 3 Agreement + 1 Payment + 7->8 Project = 13 total weights)
+  // Overall progress % across 12 milestones (1 Plan + 3 Agreement + 1 Payment + 7 Project)
   const completedCount =
     (planDone ? 1 : 0) +
     agreementSubSteps.filter((s) => s.status === 'done').length +
     (paymentDone ? 1 : paymentPartial ? 0.5 : 0) +
     projectSubSteps.filter((s) => s.status === 'done').length;
-  const totalCount = 1 + 3 + 1 + 8; // 13 milestones
+  const totalCount = 1 + 3 + 1 + 7; // 12 milestones
   const overallPercent = projectDone ? 100 : Math.min(99, Math.round((completedCount / totalCount) * 100));
 
   // Active major step & sub-step
@@ -731,7 +727,7 @@ export function computeJourneyTrackerState(input: {
     statusLabel = `Step ${nextAction.code} · ${nextAction.title}`;
   } else {
     currentMajorStep = 'project';
-    activeSubStepId = '4.8';
+    activeSubStepId = '4.7';
     statusLabel = 'Published · 100% Complete';
   }
 
@@ -1156,29 +1152,7 @@ export default function AuthorBookJourneyTracker({
     }
   }
 
-  const dispatch = productionState?.publishing.authorCopiesDispatch;
-  const shipments = project ? ops.shipments.filter((s) => s.projectId === project.id) : [];
-  const liveLinks = useMemo(
-    () =>
-      PLATFORM_DEFINITIONS.map((def) => {
-        const rec = productionState?.publishing.platformLinks[def.key];
-        const url = rec?.url?.trim() ?? '';
-        const valid = url ? validatePlatformUrl(def.key, url).valid : false;
-        return { key: def.key, label: def.label, url: valid ? url : null };
-      }).filter((item) => item.url !== null),
-    [productionState?.publishing.platformLinks],
-  );
 
-  const editionIsbns = useMemo(
-    () =>
-      project
-        ? project.editions.map((edition) => ({
-            edition,
-            record: ensureEditionIsbnRecord(productionState?.isbnByEdition ?? {}, edition, project.publishedDemo),
-          }))
-        : [],
-    [project, productionState?.isbnByEdition],
-  );
 
   const samplePdfInput = useMemo<CanonicalAgreementPdfInput | null>(() => {
     if (!request) return null;
@@ -1988,7 +1962,7 @@ export default function AuthorBookJourneyTracker({
                     {snapshot.projectDone
                       ? 'Published & live · 100% Complete'
                       : snapshot.projectUnlocked
-                        ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 8 milestones complete`
+                        ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 7 steps complete`
                         : 'Activates after payment (partial or full)'}
                   </p>
                 </div>
@@ -2022,7 +1996,7 @@ export default function AuthorBookJourneyTracker({
 
             {isMajorOpen('project') && (
               <div className="space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4">
-                {/* 4.1 Manuscript Upload */}
+                {/* 4.1 Manuscript */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[0]}
                   expanded={isSubOpen('4.1')}
@@ -2033,71 +2007,42 @@ export default function AuthorBookJourneyTracker({
                       key={`ms-${project.id}`}
                       api={publishingApi}
                       projectId={project.id}
-                      kinds={['manuscript', 'author_correction']}
+                      kinds={['manuscript']}
                       author
                       onReviewed={onRefresh}
                     />
                   ) : (
                     <p className="text-[13px] text-[#64748B]">
-                      Upload your DOCX or PDF manuscript once your book project is activated.
+                      Upload your DOCX / Word, PDF (up to 20 MB), or Google Drive link once your project is active.
                     </p>
                   )}
                 </SubStepAccordion>
 
-                {/* 4.2 Editorial Verification */}
+                {/* 4.2 Cover Idea */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[1]}
                   expanded={isSubOpen('4.2')}
                   onToggle={() => toggleSub('4.2')}
                 >
-                  <div className="space-y-3 text-[13.5px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Status
-                        tone={
-                          snapshot.projectSubSteps[1].status === 'done'
-                            ? 'success'
-                            : snapshot.projectSubSteps[1].status === 'changes_requested'
-                              ? 'warning'
-                              : 'info'
-                        }
-                        label={snapshot.projectSubSteps[1].summary}
-                      />
-                      {snapshot.projectSubSteps[1].status === 'changes_requested' && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => setExpandedSubs((prev) => ({ ...prev, '4.1': true }))}
-                        >
-                          Re-upload manuscript
-                        </Button>
-                      )}
-                    </div>
-                    {project && (
-                      <dl className="grid grid-cols-1 gap-2 rounded-xl bg-[#F8FAFC] p-3 text-[13px] sm:grid-cols-3">
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Manuscript review</dt>
-                          <dd className="mt-0.5 font-medium capitalize text-[#0F172A]">
-                            {String((project.milestones as Record<string, { state?: string }> | undefined)?.manuscript_review?.state ?? 'pending').replace(/_/g, ' ')}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Editing</dt>
-                          <dd className="mt-0.5 font-medium capitalize text-[#0F172A]">
-                            {String((project.milestones as Record<string, { state?: string }> | undefined)?.editing?.state ?? 'pending').replace(/_/g, ' ')}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Proofreading</dt>
-                          <dd className="mt-0.5 font-medium capitalize text-[#0F172A]">
-                            {String((project.milestones as Record<string, { state?: string }> | undefined)?.proofreading?.state ?? 'pending').replace(/_/g, ' ')}
-                          </dd>
-                        </div>
-                      </dl>
-                    )}
-                  </div>
+                  {project ? (
+                    <AuthorBookProductionPanel
+                      key={`cover-idea-${project.id}`}
+                      project={project}
+                      ops={ops}
+                      connected={connected}
+                      isAdminPreview={isAdminPreview}
+                      publishingApi={publishingApi}
+                      embeddedSingleSection="cover-idea"
+                      onChanged={onRefresh}
+                    />
+                  ) : (
+                    <p className="text-[13px] text-[#64748B]">
+                      Describe your cover idea in up to 3 fields or upload an idea image.
+                    </p>
+                  )}
                 </SubStepAccordion>
 
-                {/* 4.3 Cover Brief & Concept */}
+                {/* 4.3 Formatted Proof Approval */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[2]}
                   expanded={isSubOpen('4.3')}
@@ -2105,24 +2050,23 @@ export default function AuthorBookJourneyTracker({
                 >
                   {project ? (
                     <AuthorBookProductionPanel
-                      key={`cover-brief-${project.id}`}
+                      key={`proof-${project.id}`}
                       project={project}
                       ops={ops}
                       connected={connected}
                       isAdminPreview={isAdminPreview}
                       publishingApi={publishingApi}
-                      embeddedSingleSection="cover"
-                      coverMode="brief"
+                      embeddedSingleSection="proof-approval"
                       onChanged={onRefresh}
                     />
                   ) : (
                     <p className="text-[13px] text-[#64748B]">
-                      Share your cover theme, colours, reference images, back-cover blurb, and author bio here.
+                      Download and approve your formatted manuscript proof here.
                     </p>
                   )}
                 </SubStepAccordion>
 
-                {/* 4.4 Cover Design & Approval */}
+                {/* 4.4 Cover Approval */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[3]}
                   expanded={isSubOpen('4.4')}
@@ -2130,67 +2074,27 @@ export default function AuthorBookJourneyTracker({
                 >
                   {project ? (
                     <AuthorBookProductionPanel
-                      key={`cover-design-${project.id}`}
+                      key={`cover-approval-${project.id}`}
                       project={project}
                       ops={ops}
                       connected={connected}
                       isAdminPreview={isAdminPreview}
                       publishingApi={publishingApi}
-                      embeddedSingleSection="cover"
-                      coverMode="design"
+                      embeddedSingleSection="cover-approval"
                       onChanged={onRefresh}
                     />
                   ) : (
                     <p className="text-[13px] text-[#64748B]">
-                      Cover design previews appear here for approval once prepared by our designers.
-                    </p>
-                  )}
-                  {productionState?.cover.approvedSlot && (
-                    <p className="mt-2 text-[12.5px] font-medium text-[#116344]">
-                      Approved: {COVER_SLOT_LABELS[productionState.cover.approvedSlot]}
+                      Download the 3 cover options and approve 1 final cover.
                     </p>
                   )}
                 </SubStepAccordion>
 
-                {/* 4.5 Interior Formatting & Proof Approval */}
+                {/* 4.5 ISBN */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[4]}
                   expanded={isSubOpen('4.5')}
                   onToggle={() => toggleSub('4.5')}
-                >
-                  {project ? (
-                    <div className="space-y-4">
-                      <AuthorBookProductionPanel
-                        key={`draft-${project.id}`}
-                        project={project}
-                        ops={ops}
-                        connected={connected}
-                        isAdminPreview={isAdminPreview}
-                        publishingApi={publishingApi}
-                        embeddedSingleSection="draft"
-                        onChanged={onRefresh}
-                      />
-                      {publishingApi && (
-                        <AuthorProjectProof
-                          key={`proof-${project.id}`}
-                          api={publishingApi}
-                          project={project}
-                          onChange={onRefresh}
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[13px] text-[#64748B]">
-                      Formatted interior PDF proofs appear here for your approval.
-                    </p>
-                  )}
-                </SubStepAccordion>
-
-                {/* 4.6 ISBN & Barcode Allotment */}
-                <SubStepAccordion
-                  subStep={snapshot.projectSubSteps[5]}
-                  expanded={isSubOpen('4.6')}
-                  onToggle={() => toggleSub('4.6')}
                 >
                   {project ? (
                     <AuthorBookProductionPanel
@@ -2205,102 +2109,61 @@ export default function AuthorBookJourneyTracker({
                     />
                   ) : (
                     <p className="text-[13px] text-[#64748B]">
-                      Paperback and eBook ISBN numbers and allotment letters appear here.
+                      Track ISBN status and download the allotment document.
                     </p>
-                  )}
-                  {editionIsbns.length > 0 && !project && (
-                    <p className="text-[12px] text-[#64748B]">{editionIsbns.length} editions</p>
                   )}
                 </SubStepAccordion>
 
-                {/* 4.7 Print Setup & Author Copies */}
+                {/* 4.6 Author Copies */}
+                <SubStepAccordion
+                  subStep={snapshot.projectSubSteps[5]}
+                  expanded={isSubOpen('4.6')}
+                  onToggle={() => toggleSub('4.6')}
+                >
+                  {project ? (
+                    <AuthorBookProductionPanel
+                      key={`copies-${project.id}`}
+                      project={project}
+                      ops={ops}
+                      connected={connected}
+                      isAdminPreview={isAdminPreview}
+                      publishingApi={publishingApi}
+                      embeddedSingleSection="author-copies"
+                      includedAuthorCopies={
+                        request?.includedAuthorCopies ??
+                        activeAgreement?.snapshot?.terms?.authorCopiesIncluded ??
+                        null
+                      }
+                      onChanged={onRefresh}
+                    />
+                  ) : (
+                    <p className="text-[13px] text-[#64748B]">
+                      Track complimentary author copies and dispatch tracking ID.
+                    </p>
+                  )}
+                </SubStepAccordion>
+
+                {/* 4.7 Published Links */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[6]}
                   expanded={isSubOpen('4.7')}
                   onToggle={() => toggleSub('4.7')}
                 >
-                  <div className="space-y-3 text-[13.5px]">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[#E5E9F0] bg-[#F8FAFC] p-3.5">
-                        <div className="flex items-center gap-2 text-[12px] font-semibold text-[#64748B]">
-                          <Package className="size-4" aria-hidden="true" />
-                          <span>Print Setup</span>
-                        </div>
-                        <p className="mt-1 font-semibold text-[#0F172A]">
-                          {productionState?.publishing.printingCompletedAt
-                            ? `Printing completed · ${formatShortDate(productionState.publishing.printingCompletedAt)}`
-                            : productionState?.publishing.readyForPrintingAt
-                              ? `Ready for printing · ${formatShortDate(productionState.publishing.readyForPrintingAt)}`
-                              : 'Pending final approval & ISBN'}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-[#E5E9F0] bg-[#F8FAFC] p-3.5">
-                        <div className="flex items-center gap-2 text-[12px] font-semibold text-[#64748B]">
-                          <Truck className="size-4" aria-hidden="true" />
-                          <span>Author Copies Dispatch</span>
-                        </div>
-                        <p className="mt-1 font-semibold text-[#0F172A]">
-                          {dispatch && (dispatch.count > 0 || dispatch.trackingId || dispatch.status !== 'pending')
-                            ? `${dispatch.count ? `${dispatch.count} copies · ` : ''}${dispatch.status.charAt(0).toUpperCase() + dispatch.status.slice(1)}`
-                            : shipments.length > 0
-                              ? `${shipments[0].quantity} copies · ${shipments[0].state}`
-                              : 'Pending dispatch'}
-                        </p>
-                        {(dispatch?.courier || dispatch?.trackingId) && (
-                          <p className="mt-1 text-[12.5px] text-[#475569]">
-                            {dispatch.courier ? `${dispatch.courier}` : ''}
-                            {dispatch.courier && dispatch.trackingId ? ' · ' : ''}
-                            {dispatch.trackingId ? (
-                              <span className="font-mono font-semibold text-[#0A2A66]">
-                                Tracking: {dispatch.trackingId}
-                              </span>
-                            ) : null}
-                          </p>
-                        )}
-                        {!dispatch?.trackingId && shipments[0]?.tracking && (
-                          <p className="mt-1 text-[12.5px] text-[#475569]">
-                            {shipments[0].courier} · <span className="font-mono font-semibold">{shipments[0].tracking}</span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </SubStepAccordion>
-
-                {/* 4.8 Published & Live Links */}
-                <SubStepAccordion
-                  subStep={snapshot.projectSubSteps[7]}
-                  expanded={isSubOpen('4.8')}
-                  onToggle={() => toggleSub('4.8')}
-                >
-                  {liveLinks.length === 0 ? (
-                    <div className="space-y-1.5 py-4 text-center">
-                      <Globe className="mx-auto size-7 text-[#94A3B8]" aria-hidden="true" />
-                      <p className="text-[13.5px] font-semibold text-[#0F172A]">
-                        {snapshot.projectDone ? 'Book published' : 'No live store links yet'}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748B]">
-                        Amazon, Flipkart, Google Play Books, Kindle &amp; Astralink Store links appear here once live.
-                      </p>
-                    </div>
+                  {project ? (
+                    <AuthorBookProductionPanel
+                      key={`links-${project.id}`}
+                      project={project}
+                      ops={ops}
+                      connected={connected}
+                      isAdminPreview={isAdminPreview}
+                      publishingApi={publishingApi}
+                      embeddedSingleSection="published-links"
+                      onChanged={onRefresh}
+                    />
                   ) : (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {liveLinks.map((link) => (
-                        <a
-                          key={link.key}
-                          href={link.url!}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-[#DCE5F2] bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#0A2A66] transition-colors hover:bg-[#F5F8FC]"
-                        >
-                          <span>{link.label}</span>
-                          <span className="inline-flex items-center gap-1 text-[12px]">
-                            Open
-                            <ExternalLink className="size-3.5" aria-hidden="true" />
-                          </span>
-                        </a>
-                      ))}
-                    </div>
+                    <p className="text-[13px] text-[#64748B]">
+                      Live bookstore links appear here once published.
+                    </p>
                   )}
                 </SubStepAccordion>
               </div>

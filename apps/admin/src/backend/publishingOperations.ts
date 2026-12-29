@@ -515,6 +515,7 @@ export class PublishingOperationsAdapter {
       feedback?: string;
       version?: number;
       fileId?: string | null;
+      correctionFileId?: string | null;
     },
     key: string = crypto.randomUUID(),
   ) {

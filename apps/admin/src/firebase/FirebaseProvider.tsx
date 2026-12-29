@@ -1,12 +1,30 @@
 import { isolatedPreview, syntheticPreviewAllowed } from '../domain/preview';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import type { User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  RecaptchaVerifier,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signInWithPhoneNumber,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import type { ConfirmationResult, User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, db, handleFirestoreError, OperationType } from './firebase';
 import { loadAuthorPortalAccessState } from './authorPortalStore';
 import { buildSessionKey } from '../domain/sessionGuard';
+import { publishingApiUrl } from '../backend/publishingOperations';
+import {
+  isPublicAuthEmail,
+  isSyntheticMobileEmail,
+  mapFirebaseAuthError,
+  mobileToAuthEmail,
+  normalizeMobileDigits,
+} from '../../../main/src/lib/authIdentifiers';
 import type { Author } from '../features/authors/crmModel';
 
 export const ADMIN_INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
@@ -28,6 +46,13 @@ interface FirebaseContextValue {
   sessionGeneration: number;
   sessionKey: string;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmailPassword: (email: string, password: string) => Promise<void>;
+  sendStaffPasswordReset: (email: string) => Promise<void>;
+  requestStaffEmailOtp: (email: string) => Promise<{ resendAfterSeconds: number }>;
+  verifyStaffEmailOtp: (email: string, code: string) => Promise<void>;
+  signInWithMobilePassword: (mobile: string, password: string) => Promise<void>;
+  requestMobileSmsOtp: (mobile: string, recaptchaContainerId: string) => Promise<void>;
+  verifyMobileSmsOtp: (code: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
@@ -49,7 +74,7 @@ function writeLastActiveTs(ts: number) {
   try {
     localStorage.setItem(ADMIN_LAST_ACTIVE_STORAGE_KEY, String(ts));
   } catch {
-    // Storage unavailable in restricted browser context
+    // Storage unavailable
   }
 }
 
@@ -59,6 +84,11 @@ function clearLastActiveTs() {
   } catch {
     // Ignore storage clear errors
   }
+}
+
+function resolveOtpApiOrigin(): string {
+  const base = publishingApiUrl()?.trim().replace(/\/+$/, '');
+  return base || '';
 }
 
 export function FirebaseProvider({ children }: { children: ReactNode }) {
@@ -78,6 +108,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
   const sessionGenRef = useRef(1);
   const currentUidRef = useRef<string | null>(null);
+  const smsConfirmationRef = useRef<ConfirmationResult | null>(null);
+  const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
 
   const bumpSessionGeneration = (nextUid: string | null) => {
     sessionGenRef.current += 1;
@@ -93,7 +125,6 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       const uidChanged = currentUidRef.current !== nextUid;
       if (uidChanged) {
         bumpSessionGeneration(nextUid);
-        // Immediately revoke prior user's identity claims before any async verification runs
         setIsAdmin(false);
         setAuthorProfile(null);
         setAccountProfile(null);
@@ -140,6 +171,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
     const verifyIdentity = async () => {
       let adminAllowed = false;
+      const isPhoneOrMobileIdentity =
+        Boolean(user.phoneNumber) || isSyntheticMobileEmail(user.email);
 
       if (
         user.emailVerified &&
@@ -154,7 +187,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           const data = snap.data();
           adminAllowed = Boolean(
             snap.exists() &&
-              user.emailVerified &&
+              (user.emailVerified || isPhoneOrMobileIdentity) &&
               data?.role === 'admin' &&
               data?.active === true,
           );
@@ -206,7 +239,6 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, user, identityRefreshNonce]);
 
-  // 15-minute inactivity auto-logout protection for authenticated Administrators
   useEffect(() => {
     if (!authReady || !user || !adminChecked || !isAdmin || demoMode) return;
 
@@ -216,15 +248,12 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       expiredTriggered = true;
       bumpSessionGeneration(null);
       clearLastActiveTs();
-      const notice =
-        'Admin session expired after 15 minutes of inactivity. Please sign in with Google again.';
+      const notice = 'Admin session expired after 15 minutes of inactivity. Please sign in again.';
       setSessionExpiredNotice(notice);
       setAuthError(notice);
       setIsAdmin(false);
       setAuthorProfile(null);
-      void signOut(auth).catch(() => {
-        // Handled by auth state listener
-      });
+      void signOut(auth).catch(() => undefined);
     };
 
     const existingLastActive = readLastActiveTs();
@@ -299,8 +328,181 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Google sign-in failed.';
       if (!message.includes('popup-closed-by-user')) {
-        setAuthError(message);
+        setAuthError(mapFirebaseAuthError(err, 'google'));
       }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const signInWithEmailPassword = async (email: string, password: string) => {
+    if (isolatedPreview) return;
+    const clean = email.trim().toLowerCase();
+    if (!isPublicAuthEmail(clean)) {
+      throw new Error('Enter a valid email address.');
+    }
+    if (!password) {
+      throw new Error('Enter your password.');
+    }
+    setAuthError('');
+    setSessionExpiredNotice('');
+    setSigningIn(true);
+    try {
+      await signInWithEmailAndPassword(auth, clean, password);
+      writeLastActiveTs(Date.now());
+    } catch (err) {
+      const msg = mapFirebaseAuthError(err, 'email');
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const sendStaffPasswordReset = async (email: string) => {
+    if (isolatedPreview) return;
+    const clean = email.trim().toLowerCase();
+    if (!isPublicAuthEmail(clean)) {
+      throw new Error('Enter a valid email address first.');
+    }
+    setAuthError('');
+    await sendPasswordResetEmail(auth, clean);
+  };
+
+  const requestStaffEmailOtp = async (email: string) => {
+    const clean = email.trim().toLowerCase();
+    if (!isPublicAuthEmail(clean)) {
+      throw new Error('Enter a valid email address.');
+    }
+    setAuthError('');
+    const origin = resolveOtpApiOrigin();
+    const res = await fetch(`${origin}/api/auth/email-otp/login/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: clean }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      resendAfterSeconds?: number;
+      retryAfterSeconds?: number;
+    };
+    if (!res.ok) {
+      throw new Error(body.error || 'Unable to send email OTP.');
+    }
+    return { resendAfterSeconds: body.resendAfterSeconds ?? body.retryAfterSeconds ?? 60 };
+  };
+
+  const verifyStaffEmailOtp = async (email: string, code: string) => {
+    if (isolatedPreview) return;
+    const clean = email.trim().toLowerCase();
+    setAuthError('');
+    setSessionExpiredNotice('');
+    setSigningIn(true);
+    try {
+      const origin = resolveOtpApiOrigin();
+      const res = await fetch(`${origin}/api/auth/email-otp/login/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: clean, code: code.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        customToken?: string;
+      };
+      if (!res.ok || !body.customToken) {
+        throw new Error(body.error || 'Invalid verification code.');
+      }
+      await signInWithCustomToken(auth, body.customToken);
+      writeLastActiveTs(Date.now());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OTP verification failed.';
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const signInWithMobilePassword = async (mobile: string, password: string) => {
+    if (isolatedPreview) return;
+    const syntheticEmail = mobileToAuthEmail(mobile);
+    if (!syntheticEmail) {
+      throw new Error('Enter a valid 10-digit mobile number.');
+    }
+    if (!password) {
+      throw new Error('Enter your password.');
+    }
+    setAuthError('');
+    setSessionExpiredNotice('');
+    setSigningIn(true);
+    try {
+      await signInWithEmailAndPassword(auth, syntheticEmail, password);
+      writeLastActiveTs(Date.now());
+    } catch (err) {
+      const msg = mapFirebaseAuthError(err, 'mobile');
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const requestMobileSmsOtp = async (mobile: string, recaptchaContainerId: string) => {
+    if (isolatedPreview) return;
+    const digits = normalizeMobileDigits(mobile);
+    if (!digits) {
+      throw new Error('Enter a valid 10-digit mobile number.');
+    }
+    const e164 = `+${digits}`;
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      if (recaptchaRef.current) {
+        recaptchaRef.current.clear();
+        recaptchaRef.current = null;
+      }
+      const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, { size: 'invisible' });
+      recaptchaRef.current = verifier;
+      smsConfirmationRef.current = await signInWithPhoneNumber(auth, e164, verifier);
+    } catch (err) {
+      if (recaptchaRef.current) {
+        recaptchaRef.current.clear();
+        recaptchaRef.current = null;
+      }
+      const code = (err as { code?: string })?.code ?? '';
+      const msg =
+        code === 'auth/operation-not-allowed' || code === 'auth/billing-not-enabled'
+          ? 'SMS OTP is not enabled on Firebase yet. Use Mobile + Password, Email, or Google.'
+          : err instanceof Error
+            ? err.message
+            : 'Unable to send SMS OTP.';
+      setAuthError(msg);
+      throw new Error(msg);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const verifyMobileSmsOtp = async (code: string) => {
+    if (isolatedPreview) return;
+    const cleanCode = code.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
+      throw new Error('Enter the 6-digit SMS OTP.');
+    }
+    if (!smsConfirmationRef.current) {
+      throw new Error('Request an SMS OTP first.');
+    }
+    setAuthError('');
+    setSessionExpiredNotice('');
+    setSigningIn(true);
+    try {
+      await smsConfirmationRef.current.confirm(cleanCode);
+      smsConfirmationRef.current = null;
+      writeLastActiveTs(Date.now());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Incorrect SMS verification code.';
+      setAuthError(msg);
+      throw new Error(msg);
     } finally {
       setSigningIn(false);
     }
@@ -315,7 +517,6 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     setAuthError('');
     setSessionExpiredNotice('');
     clearLastActiveTs();
-    // Immediately clear identity flags before awaiting network signOut
     setIsAdmin(false);
     setAuthorProfile(null);
     setAccountProfile(null);
@@ -353,6 +554,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         sessionGeneration,
         sessionKey,
         signInWithGoogle,
+        signInWithEmailPassword,
+        sendStaffPasswordReset,
+        requestStaffEmailOtp,
+        verifyStaffEmailOtp,
+        signInWithMobilePassword,
+        requestMobileSmsOtp,
+        verifyMobileSmsOtp,
         signOutUser,
         enterDemoMode: () => {
           if (!syntheticPreviewAllowed || user) return;

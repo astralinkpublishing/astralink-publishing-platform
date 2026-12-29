@@ -102,11 +102,7 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
   ],
   finance: [],
   commercial: [],
-  books: [
-    { slug: '', label: 'Catalogue' },
-    { slug: 'inventory', label: 'Inventory' },
-    { slug: 'storefront', label: 'Storefront' },
-  ],
+  books: [],
   royalties: [
     { slug: '', label: 'Overview' },
     {

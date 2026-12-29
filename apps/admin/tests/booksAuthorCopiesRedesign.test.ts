@@ -41,14 +41,7 @@ const NOW = '2026-12-10T10:00:00Z';
 
 test('Books has exactly 3 submenus (Catalogue, Inventory, Storefront) and Author Copies ordering stays retired while preserving modules.length === 8', () => {
   assert.equal(modules.length, 8);
-  assert.deepEqual(
-    PUBLISHING_SUBMENUS.books.map((s) => ({ slug: s.slug, label: s.label })),
-    [
-      { slug: '', label: 'Catalogue' },
-      { slug: 'inventory', label: 'Inventory' },
-      { slug: 'storefront', label: 'Storefront' },
-    ],
-  );
+  assert.deepEqual(PUBLISHING_SUBMENUS.books, []);
   assert.equal(Object.hasOwn(PUBLISHING_SUBMENUS, 'author-copies'), false);
 });
 

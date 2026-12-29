@@ -4,7 +4,6 @@ import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, 
 import {
   ArrowLeft,
   Bell,
-  BookOpen,
   CalendarCheck2,
   Check,
   ChevronDown,
@@ -76,7 +75,6 @@ const SIDEBAR_MODULES: { id: ShellRoute; title: string; href: string; icon: type
   { id: 'authors', title: 'Authors', href: '#/authors', icon: Users },
   { id: 'agreements', title: 'Agreements', href: '#/agreements', icon: FileSignature },
   { id: 'projects', title: 'Projects', href: '#/projects', icon: FolderKanban },
-  { id: 'books', title: 'Books', href: '#/books', icon: BookOpen },
   { id: 'royalties', title: 'Royalties', href: '#/royalties', icon: Wallet },
   { id: 'finance', title: 'Finance', href: '#/finance', icon: IndianRupee },
   { id: 'support', title: 'Support', href: '#/support', icon: Headphones },
@@ -762,6 +760,8 @@ export default function AdminShell({
   const hideRailTip = () => setRailTooltip(null);
 
   const storefrontHref = liveLink(externalTools.storefrontUrl);
+  const sterlingStoreHref = liveLink(externalTools.sterlingStoreUrl ?? 'https://store.sterling.in');
+  const sterlingStoreLabel = externalTools.sterlingStoreLabel?.trim() || 'Sterling Store';
 
   return (
     <div
@@ -1015,6 +1015,21 @@ export default function AdminShell({
                     {isolatedPreview ? 'Preview' : 'Configure'}
                   </span>
                 </button>
+              )}
+
+              {sterlingStoreHref && (
+                <a
+                  role="menuitem"
+                  href={sterlingStoreHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ds-sidebar-popover-item"
+                  onClick={() => setOpenPopover(null)}
+                >
+                  <ShoppingBag size={15} aria-hidden="true" />
+                  <span className="truncate flex-1">{sterlingStoreLabel}</span>
+                  <ExternalLink size={12} className="opacity-55 shrink-0" aria-hidden="true" />
+                </a>
               )}
 
             </div>

@@ -59,7 +59,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
   if(method==='POST'){
     if(/^crm\/leads(\/[\w-]+\/(consultations|link-request|convert))?$/.test(path))return 'crm';
     if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
-    if(/^authors\/[\w-]+\/(bank-verification|activate-profile-from-agreement)$/.test(path))return 'identity';
+    if(/^authors\/[\w-]+\/(bank-verification|royalty-access|activate-profile-from-agreement)$/.test(path))return 'identity';
     if(/^author-accounts\/[\w-]+\/invitations$/.test(path))return 'identity';
     if(signing && /^publishing-requests\/[\w-]+\/publisher-signature$/.test(path))return 'agreement';
     if(/^publishing-requests(\/[\w-]+\/(consultations|messages|agreement-plan|clause-decisions|approve|revisions|cancel|reject|return-to-author))?$/.test(path))return 'agreement';
@@ -86,6 +86,10 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
     const path=req.path.slice('/api/v1/'.length);
     const read=req.method==='GET';
+    if(read && /^ifsc\/[A-Za-z0-9]{11}$/.test(path)){
+      const result=await identity({method:req.method,url:req.originalUrl,headers:req.headers,body:null});
+      return res.status(result.status).json(result.body);
+    }
     const submit=req.method==='POST';
     const patch=req.method==='PATCH';
     const profile=(read&&/^author-portal\/(profile|workspace|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile');

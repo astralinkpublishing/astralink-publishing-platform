@@ -4,21 +4,17 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
-  Award,
-  BookOpen,
   Camera,
   Check,
   CheckCircle2,
-  ChevronDown,
-  Clock,
   Eye,
   EyeOff,
-  FileCheck2,
   Globe,
+  Info,
   Landmark,
-  Lock,
-  Mail,
+  Loader2,
   Pencil,
+  Radio,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -29,7 +25,7 @@ import {
 } from 'lucide-react';
 import type { AgreementState } from '../agreements/agreementModel';
 import type { Author, CrmState } from './crmModel';
-import { BOOK_GENRE_CATEGORIES, updateAuthorPortalEmail } from './crmModel';
+import { BOOK_GENRE_CATEGORIES } from './crmModel';
 import {
   applyAdminBankVerification,
   applyAdminBioUpdate,
@@ -37,27 +33,23 @@ import {
   applyAdminPublicVisibilityUpdate,
   bankVerificationLabel,
   computeAuthorProfileProgress,
-  evaluateAuthorProfileBadges,
   evaluateAuthorProfileCompletion,
-  evaluatePublicProfileReadiness,
   hasBankDetailsProvided,
   maskAccountNumber,
   maskPanNumber,
   resolveBankVerificationStatus,
 } from './authorProfileModel';
-import type { AuthorProfileBadge } from './authorProfileModel';
+import { VALID_IFSC_RE, lookupIfscDetails } from './ifscLookup';
 import type { RoyaltyState } from '../royalties/royaltyModel';
 import type { CommercialState } from '../commercial/types';
 import AuthorAccountActivationPanel from '../commercial/components/AuthorAccountActivationPanel';
-import { updateAuthorActivation } from '../commercial/commercialStore';
 import {
   INDIA_STATES,
   composeStructuredAddress,
   getDistrictsForState,
   parseLegacyAddress,
 } from '../../../../main/src/lib/indiaLocations';
-import { Button, Input, Select, Status } from '@/design-system';
-import type { StatusTone } from '@/design-system';
+import { Button, Input, Select } from '@/design-system';
 import {
   Disclosure,
   DisclosureContent,
@@ -89,63 +81,61 @@ type Props = {
 };
 
 const nativeSelectClass =
-  'w-full min-h-[42px] rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3 py-2 text-[13px] text-[var(--ds-text)] focus-visible:border-[var(--ds-navy)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:bg-[var(--ds-surface-subtle)] disabled:text-[var(--ds-text-muted)]';
+  'w-full min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-[13px] text-[#0F172A] focus-visible:border-[#0A2A66] focus-visible:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]';
 
-function completionTone(status: 'awaiting_agreement' | 'incomplete' | 'complete'): StatusTone {
-  if (status === 'complete') return 'success';
-  if (status === 'incomplete') return 'warning';
-  return 'neutral';
+function PillBadge({
+  tone,
+  label,
+}: {
+  tone: 'green' | 'blue' | 'amber' | 'red' | 'slate';
+  label: string;
+}) {
+  const cls =
+    tone === 'green'
+      ? 'bg-[#DCFCE7] text-[#166534] ring-1 ring-[#BBF7D0]'
+      : tone === 'blue'
+        ? 'bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#BFDBFE]'
+        : tone === 'amber'
+          ? 'bg-[#FEF3C7] text-[#92400E] ring-1 ring-[#FDE68A]'
+          : tone === 'red'
+            ? 'bg-[#FEE2E2] text-[#991B1B] ring-1 ring-[#FECACA]'
+            : 'bg-[#E2E8F0] text-[#475569]';
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${cls}`}>
+      {label}
+    </span>
+  );
 }
 
-function bankTone(
-  status: 'not_provided' | 'pending_verification' | 'verified' | 'reverification_required',
-): StatusTone {
-  if (status === 'verified') return 'success';
-  if (status === 'reverification_required') return 'danger';
-  if (status === 'pending_verification') return 'warning';
-  return 'neutral';
-}
-
-function badgeToneClasses(tone: AuthorProfileBadge['tone']): string {
-  switch (tone) {
-    case 'success':
-      return 'border-[var(--ds-success-border)] bg-[var(--ds-success-bg)] text-[var(--ds-success-text)]';
-    case 'info':
-      return 'border-[#C7D7F5] bg-[var(--ds-navy-tint)] text-[var(--ds-navy)]';
-    case 'copper':
-      return 'border-[#E6C5AE] bg-[#FDF5EF] text-[#9A4B1E]';
-    case 'warning':
-      return 'border-[var(--ds-warning-border)] bg-[var(--ds-warning-bg)] text-[var(--ds-warning-text)]';
-    case 'danger':
-      return 'border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] text-[var(--ds-danger-text)]';
-    default:
-      return 'border-[var(--ds-border)] bg-[var(--ds-surface-subtle)] text-[var(--ds-slate)]';
-  }
-}
-
-function AdminBadgeIcon({ badge }: { badge: AuthorProfileBadge }) {
-  if (badge.id === 'publishing_status') {
-    if (badge.label === 'Published Author') return <Award className="size-3.5 shrink-0" aria-hidden="true" />;
-    if (badge.label === 'Contracted Author') return <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />;
-    return <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />;
-  }
-  if (badge.id === 'bank_verification') {
-    if (badge.tone === 'success') return <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />;
-    if (badge.tone === 'danger') return <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />;
-    if (badge.tone === 'warning') return <Clock className="size-3.5 shrink-0" aria-hidden="true" />;
-    return <Landmark className="size-3.5 shrink-0" aria-hidden="true" />;
-  }
-  return <FileCheck2 className="size-3.5 shrink-0" aria-hidden="true" />;
+function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label="Section details"
+        onClick={() => setOpen((v) => !v)}
+        className="grid size-5 place-items-center rounded-full text-[#475569] transition hover:bg-white/90 hover:text-[#0A2A66]"
+      >
+        <Info className="size-3.5" />
+      </button>
+      {open && (
+        <span className="absolute left-0 top-7 z-30 w-72 rounded-xl border border-[#CBD5E1] bg-white p-3 text-xs font-normal leading-relaxed text-[#334155] shadow-lg">
+          {text}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function compressAdminPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
-      reject(new Error('Please select a valid JPG, PNG, or WebP image file.'));
+      reject(new Error('Select a JPG, PNG, or WebP image.'));
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Unable to read the selected image file.'));
+    reader.onerror = () => reject(new Error('Unable to read image.'));
     reader.onload = () => {
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image file.'));
@@ -167,7 +157,7 @@ function compressAdminPhoto(file: File): Promise<string> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Canvas compression unavailable in this browser.'));
+          reject(new Error('Canvas unavailable.'));
           return;
         }
         ctx.fillStyle = '#FFFFFF';
@@ -178,10 +168,6 @@ function compressAdminPhoto(file: File): Promise<string> {
         while (dataUrl.length > 105000 && quality > 0.35) {
           quality -= 0.1;
           dataUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (dataUrl.length > 118000) {
-          reject(new Error('Compressed photo is still too large. Choose a smaller image.'));
-          return;
         }
         resolve(dataUrl);
       };
@@ -210,12 +196,10 @@ export default function AuthorSingleProfile({
   state,
   agreements,
   royalties,
-  publishedBooksCount,
   previewMode,
   commercial,
   onCommercialChange,
   onChange,
-  onBindAuthorPortalEmail,
   onOpenRoyalties,
   getBearerToken,
   defaultActor = 'Admin',
@@ -228,7 +212,6 @@ export default function AuthorSingleProfile({
     [liveAuthor, initialAuthor],
   );
 
-  // Live hydrate full canonical author record when connected so partial Author Portal saves appear immediately
   useEffect(() => {
     setLiveAuthor(null);
     if (previewMode || !getBearerToken) return;
@@ -243,9 +226,7 @@ export default function AuthorSingleProfile({
           setLiveAuthor(hydrateCanonicalAuthor(res.author, initialAuthor));
         }
       })
-      .catch(() => {
-        // Fallback to workspace author snapshot
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -259,7 +240,7 @@ export default function AuthorSingleProfile({
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [compressingPhoto, setCompressingPhoto] = useState(false);
 
-  // Full manual Admin edit state (only Full Name mandatory; all other fields optional)
+  // Manual Editor state
   const [editName, setEditName] = useState(author.name ?? '');
   const [editPenName, setEditPenName] = useState(author.penName ?? '');
   const [editEmail, setEditEmail] = useState(author.portalEmail ?? '');
@@ -275,6 +256,8 @@ export default function AuthorSingleProfile({
   const [editBankName, setEditBankName] = useState('');
   const [editAccountNumber, setEditAccountNumber] = useState('');
   const [editIfsc, setEditIfsc] = useState('');
+  const [ifscFetching, setIfscFetching] = useState(false);
+  const [ifscHint, setIfscHint] = useState('');
   const [editAccountType, setEditAccountType] = useState<'Savings' | 'Current'>('Savings');
   const [editBranchName, setEditBranchName] = useState('');
   const [editUpiId, setEditUpiId] = useState('');
@@ -285,34 +268,28 @@ export default function AuthorSingleProfile({
   const [editLinkedin, setEditLinkedin] = useState('');
   const [editGoodreads, setEditGoodreads] = useState('');
 
-  // Inline bio quick edit
+  // Bank & Royalty Portal Access state
+  const [revealAccount, setRevealAccount] = useState(false);
+  const [revealPan, setRevealPan] = useState(false);
+  const [bankSaving, setBankSaving] = useState(false);
+  const [royaltyAccessSaving, setRoyaltyAccessSaving] = useState(false);
+  const [royaltyPulse, setRoyaltyPulse] = useState(false);
+  const [bankMessage, setBankMessage] = useState('');
+  const [bankError, setBankError] = useState('');
+
+  // Main Website Profile state (Bottom Section)
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState(author.bio ?? '');
   const [savingBio, setSavingBio] = useState(false);
-  const [bioMessage, setBioMessage] = useState('');
-  const [bioError, setBioError] = useState('');
-
-  // Public Website "Our Authors" Hard-Lock card state
   const [pubCategory, setPubCategory] = useState(author.category || 'Fiction');
   const [pubRole, setPubRole] = useState(author.role ?? '');
   const [pubDisplayOrder, setPubDisplayOrder] = useState(String(author.displayOrder ?? 9999));
   const [pubSaving, setPubSaving] = useState(false);
+  const [livePulse, setLivePulse] = useState(false);
   const [pubMessage, setPubMessage] = useState('');
   const [pubError, setPubError] = useState('');
 
-  // Bank verification & reveal
-  const [bankOpen, setBankOpen] = useState(false);
-  const [revealAccount, setRevealAccount] = useState(false);
-  const [revealPan, setRevealPan] = useState(false);
-  const [bankSaving, setBankSaving] = useState(false);
-  const [bankMessage, setBankMessage] = useState('');
-  const [bankError, setBankError] = useState('');
-
-  // Exceptional Account Recovery (preview mode)
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [recoveryEmail, setRecoveryEmail] = useState(author.portalEmail ?? '');
-  const [recoveryNotice, setRecoveryNotice] = useState('');
-  const [recoveryError, setRecoveryError] = useState('');
 
   function populateEditorFromAuthor(target: Author) {
     const addr = resolveAuthorAddress(target);
@@ -331,6 +308,7 @@ export default function AuthorSingleProfile({
     setEditBankName(target.bankDetails?.bankName ?? '');
     setEditAccountNumber(target.bankDetails?.accountNumber ?? '');
     setEditIfsc(target.bankDetails?.ifscCode ?? '');
+    setIfscHint('');
     setEditAccountType(target.bankDetails?.accountType === 'Current' ? 'Current' : 'Savings');
     setEditBranchName(target.bankDetails?.branchName ?? '');
     setEditUpiId(target.bankDetails?.upiId ?? '');
@@ -348,45 +326,53 @@ export default function AuthorSingleProfile({
     setProfileError('');
     setEditingBio(false);
     setBioDraft(author.bio ?? '');
-    setBioMessage('');
-    setBioError('');
     setPubCategory(author.category || 'Fiction');
     setPubRole(author.role ?? '');
     setPubDisplayOrder(String(author.displayOrder ?? 9999));
     setPubMessage('');
     setPubError('');
-    setBankOpen(false);
     setRevealAccount(false);
     setRevealPan(false);
     setBankMessage('');
     setBankError('');
-    setRecoveryOpen(false);
-    setRecoveryEmail(author.portalEmail ?? '');
-    setRecoveryNotice('');
-    setRecoveryError('');
+    setRoyaltyPulse(false);
+    setLivePulse(false);
   }, [author.id]);
 
+  // Auto-fill Bank & Branch when 11-char IFSC is entered in Admin Editor
   useEffect(() => {
-    if (!editingBio) setBioDraft(author.bio ?? '');
-    setPubCategory(author.category || 'Fiction');
-    setPubRole(author.role ?? '');
-    setPubDisplayOrder(String(author.displayOrder ?? 9999));
-  }, [author.bio, author.category, author.role, author.displayOrder, editingBio]);
-
-  const effectivePublishedCount =
-    typeof publishedBooksCount === 'number'
-      ? publishedBooksCount
-      : typeof author.publishedBooksCount === 'number'
-        ? author.publishedBooksCount
-        : 0;
+    if (!editingProfile) return;
+    const code = editIfsc.trim().toUpperCase();
+    if (!VALID_IFSC_RE.test(code)) {
+      setIfscHint('');
+      return;
+    }
+    let cancelled = false;
+    setIfscFetching(true);
+    void lookupIfscDetails(code, !previewMode ? publishingApiUrl() : null).then((info) => {
+      if (cancelled) return;
+      setIfscFetching(false);
+      if (info) {
+        setEditBankName(info.bankName);
+        if (info.branchName) setEditBranchName(info.branchName);
+        setIfscHint(
+          info.branchName ? `${info.bankName} · ${info.branchName}` : info.bankName,
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editIfsc, editingProfile, previewMode]);
 
   const completion = evaluateAuthorProfileCompletion(author, agreements);
   const progressPercent = computeAuthorProfileProgress(author);
-  const publicReadiness = evaluatePublicProfileReadiness(author);
-  const badges = evaluateAuthorProfileBadges(author, agreements, effectivePublishedCount);
   const bankStatus = resolveBankVerificationStatus(author);
   const hasBank = hasBankDetailsProvided(author.bankDetails);
   const bank = author.bankDetails;
+  const isRoyaltyAccessActive = Boolean(author.royaltyPortalAccess);
+  const isWebsiteLive = Boolean(author.showOnOurAuthors);
+
   const socialEntries = (
     [
       ['Website', author.socialLinks?.website],
@@ -482,6 +468,7 @@ export default function AuthorSingleProfile({
         panNumber: editPanNumber.trim().toUpperCase(),
         bio: editBio,
         photo: editPhoto,
+        allowIncomplete: true,
         socialLinks: {
           website: editWebsite,
           instagram: editInstagram,
@@ -507,14 +494,12 @@ export default function AuthorSingleProfile({
         setLiveAuthor(hydrated);
         await onChange(mergeUpdatedAuthorIntoState(hydrated));
         setEditingProfile(false);
-        setProfileNotice(
-          res.bankVerificationInvalidated
-            ? 'Author profile saved. Updated bank details now require verification.'
-            : 'Author profile saved and synced with Author Portal.',
-        );
+        setProfileNotice('Profile saved.');
       } else {
         const outcome = applyAdminFullProfileUpdate(
-          state.authors.some((a) => a.id === author.id) ? state.authors : [...state.authors, author],
+          state.authors.some((a) => a.id === author.id)
+            ? state.authors
+            : [...state.authors, author],
           agreements,
           author.id,
           patch,
@@ -523,91 +508,12 @@ export default function AuthorSingleProfile({
         setLiveAuthor(outcome.updated);
         await onChange({ ...state, authors: outcome.authors });
         setEditingProfile(false);
-        setProfileNotice(
-          outcome.bankVerificationInvalidated
-            ? 'Profile saved. Updated bank details require re-verification.'
-            : 'Author profile saved.',
-        );
+        setProfileNotice('Profile saved.');
       }
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Unable to save author profile.');
+      setProfileError(err instanceof Error ? err.message : 'Unable to save profile.');
     } finally {
       setSavingProfile(false);
-    }
-  }
-
-  async function handleSavePublicVisibility(nextVisible: boolean) {
-    setPubError('');
-    setPubMessage('');
-    setPubSaving(true);
-    try {
-      const orderNum = Number(pubDisplayOrder);
-      const input = {
-        showOnOurAuthors: nextVisible,
-        category: pubCategory,
-        role: pubRole,
-        displayOrder: Number.isFinite(orderNum) && orderNum >= 1 ? Math.round(orderNum) : undefined,
-      };
-      const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
-      if (apiBaseUrl && getBearerToken) {
-        const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
-        const res = await adapter.setAdminAuthorPublicVisibility(author.id, input);
-        const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
-      } else {
-        const atIso = new Date().toISOString();
-        const outcome = applyAdminPublicVisibilityUpdate(
-          state.authors.some((a) => a.id === author.id) ? state.authors : [...state.authors, author],
-          author.id,
-          input,
-          atIso,
-        );
-        setLiveAuthor(outcome.updated);
-        await onChange({ ...state, authors: outcome.authors });
-      }
-      setPubMessage(
-        nextVisible
-          ? 'Author is now live on Main Website · Our Authors.'
-          : 'Author hidden from Main Website · Our Authors.',
-      );
-    } catch (err) {
-      setPubError(
-        err instanceof Error ? err.message : 'Unable to update Our Authors visibility.',
-      );
-    } finally {
-      setPubSaving(false);
-    }
-  }
-
-  async function handleSaveBio(e: FormEvent) {
-    e.preventDefault();
-    setBioError('');
-    setBioMessage('');
-    setSavingBio(true);
-    try {
-      const atIso = new Date().toISOString();
-      const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
-      if (!previewMode && (!apiBaseUrl || !getBearerToken)) {
-        throw new Error('Could not save the changes. Please try again.');
-      }
-      if (apiBaseUrl && getBearerToken) {
-        const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
-        const res = await adapter.updateAdminAuthorBio(author.id, bioDraft);
-        const hydrated = hydrateCanonicalAuthor(res.author, author);
-        setLiveAuthor(hydrated);
-        await onChange(mergeUpdatedAuthorIntoState(hydrated));
-      } else {
-        const { authors, updated } = applyAdminBioUpdate(state.authors, author.id, bioDraft, atIso);
-        setLiveAuthor(updated);
-        await onChange({ ...state, authors });
-      }
-      setEditingBio(false);
-      setBioMessage(previewMode ? 'Biography updated for this session.' : 'Biography updated.');
-    } catch (err) {
-      setBioError(err instanceof Error ? err.message : 'Unable to save biography.');
-    } finally {
-      setSavingBio(false);
     }
   }
 
@@ -618,9 +524,6 @@ export default function AuthorSingleProfile({
     try {
       const atIso = new Date().toISOString();
       const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
-      if (!previewMode && (!apiBaseUrl || !getBearerToken)) {
-        throw new Error('Could not save the changes. Please try again.');
-      }
       if (apiBaseUrl && getBearerToken) {
         const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
         const res = await adapter.setAdminBankVerification(author.id, decision);
@@ -638,36 +541,122 @@ export default function AuthorSingleProfile({
         setLiveAuthor(updated);
         await onChange({ ...state, authors });
       }
-      setBankMessage(
-        decision === 'verify'
-          ? 'Bank details verified. The "Bank Verified" badge is now live on Author Portal and ready in Royalties.'
-          : 'Verification cleared. Details must be re-verified before royalty settlement.',
-      );
+      setBankMessage(decision === 'verify' ? 'Bank details verified.' : 'Verification reset.');
     } catch (err) {
-      setBankError(err instanceof Error ? err.message : 'Unable to update verification status.');
+      setBankError(err instanceof Error ? err.message : 'Unable to update verification.');
     } finally {
       setBankSaving(false);
     }
   }
 
-  async function handleSaveRecoveryEmail(e: FormEvent) {
-    e.preventDefault();
-    setRecoveryError('');
-    setRecoveryNotice('');
+  async function handleToggleRoyaltyAccess(nextEnabled: boolean) {
+    setBankError('');
+    setBankMessage('');
+    setRoyaltyAccessSaving(true);
     try {
-      const next = updateAuthorPortalEmail(state, author.id, recoveryEmail);
-      await onChange(next);
-      const updated = next.authors.find((a) => a.id === author.id);
-      if (updated?.portalEmail && onBindAuthorPortalEmail) {
-        await onBindAuthorPortalEmail(author.id, updated.portalEmail);
+      const atIso = new Date().toISOString();
+      const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
+      if (apiBaseUrl && getBearerToken) {
+        const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
+        const res = await adapter.setAdminRoyaltyPortalAccess(author.id, nextEnabled);
+        const hydrated = hydrateCanonicalAuthor(res.author, author);
+        setLiveAuthor(hydrated);
+        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+      } else {
+        const updated: Author = {
+          ...author,
+          royaltyPortalAccess: nextEnabled,
+          royaltyPortalGrantedAt: nextEnabled ? atIso : undefined,
+        };
+        setLiveAuthor(updated);
+        await onChange(mergeUpdatedAuthorIntoState(updated));
       }
-      setRecoveryNotice(
-        updated?.portalEmail
-          ? `Portal account email updated to ${updated.portalEmail}.`
-          : 'Portal account email cleared.',
-      );
+      if (nextEnabled) {
+        setRoyaltyPulse(true);
+        setTimeout(() => setRoyaltyPulse(false), 1800);
+        setBankMessage('Royalty Dashboard access granted.');
+      } else {
+        setBankMessage('Royalty Dashboard access paused.');
+      }
     } catch (err) {
-      setRecoveryError(err instanceof Error ? err.message : 'Unable to update portal email.');
+      setBankError(err instanceof Error ? err.message : 'Unable to update Royalty access.');
+    } finally {
+      setRoyaltyAccessSaving(false);
+    }
+  }
+
+  async function handleSaveBio(e: FormEvent) {
+    e.preventDefault();
+    setPubError('');
+    setPubMessage('');
+    setSavingBio(true);
+    try {
+      const atIso = new Date().toISOString();
+      const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
+      if (apiBaseUrl && getBearerToken) {
+        const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
+        const res = await adapter.updateAdminAuthorBio(author.id, bioDraft);
+        const hydrated = hydrateCanonicalAuthor(res.author, author);
+        setLiveAuthor(hydrated);
+        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+      } else {
+        const { authors, updated } = applyAdminBioUpdate(state.authors, author.id, bioDraft, atIso);
+        setLiveAuthor(updated);
+        await onChange({ ...state, authors });
+      }
+      setEditingBio(false);
+      setPubMessage('Biography saved.');
+    } catch (err) {
+      setPubError(err instanceof Error ? err.message : 'Unable to save biography.');
+    } finally {
+      setSavingBio(false);
+    }
+  }
+
+  async function handleSavePublicVisibility(nextVisible: boolean) {
+    setPubError('');
+    setPubMessage('');
+    setPubSaving(true);
+    try {
+      const orderNum = Number(pubDisplayOrder);
+      const input = {
+        showOnOurAuthors: nextVisible,
+        allowIncomplete: true,
+        category: pubCategory,
+        role: pubRole,
+        displayOrder: Number.isFinite(orderNum) && orderNum >= 1 ? Math.round(orderNum) : undefined,
+      };
+      const apiBaseUrl = !previewMode ? publishingApiUrl() : null;
+      if (apiBaseUrl && getBearerToken) {
+        const adapter = new ConnectedAuthorIdentityAdapter({ apiBaseUrl, getBearerToken });
+        const res = await adapter.setAdminAuthorPublicVisibility(author.id, input);
+        const hydrated = hydrateCanonicalAuthor(res.author, author);
+        setLiveAuthor(hydrated);
+        await onChange(mergeUpdatedAuthorIntoState(hydrated));
+      } else {
+        const atIso = new Date().toISOString();
+        const outcome = applyAdminPublicVisibilityUpdate(
+          state.authors.some((a) => a.id === author.id)
+            ? state.authors
+            : [...state.authors, author],
+          author.id,
+          input,
+          atIso,
+        );
+        setLiveAuthor(outcome.updated);
+        await onChange({ ...state, authors: outcome.authors });
+      }
+      if (nextVisible) {
+        setLivePulse(true);
+        setTimeout(() => setLivePulse(false), 1800);
+        setPubMessage('Author is now Live on Main Website.');
+      } else {
+        setPubMessage('Removed from Main Website.');
+      }
+    } catch (err) {
+      setPubError(err instanceof Error ? err.message : 'Unable to update Main Website status.');
+    } finally {
+      setPubSaving(false);
     }
   }
 
@@ -678,8 +667,8 @@ export default function AuthorSingleProfile({
     .join('');
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-8">
-      {/* Top Bar: Back + Switcher */}
+    <div className="mx-auto max-w-4xl space-y-5 pb-8">
+      {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button
           size="sm"
@@ -706,431 +695,342 @@ export default function AuthorSingleProfile({
         )}
       </div>
 
-      {/* Identity Header with Badges, Progress Bar & Quick Actions */}
+      {/* Compact Identity Header */}
       <section
         aria-label="Author identity"
-        className="rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 sm:p-6 space-y-4"
+        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-4 bg-gradient-to-r from-[#EEF3FB] via-[#F5F8FD] to-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ds-border)] bg-[var(--ds-navy-tint)] text-[20px] font-bold text-[var(--ds-navy)] sm:size-[72px]">
+            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#0A2A66] text-lg font-bold text-white shadow-sm">
               {author.photo ? (
                 <img src={author.photo} alt={author.name} className="size-full object-cover" />
               ) : (
-                <span aria-hidden="true">{initials || <User className="size-6" />}</span>
+                <span>{initials || <User className="size-6" />}</span>
               )}
             </div>
 
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="truncate text-[22px] font-bold tracking-[-0.02em] text-[var(--ds-text)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-bold tracking-tight text-[#0F172A]">
                   {author.name}
                 </h1>
-                <Status tone={completionTone(completion.status)} label={completion.label} />
+                <PillBadge
+                  tone={completion.status === 'complete' ? 'green' : 'amber'}
+                  label={`${progressPercent}% Profile`}
+                />
               </div>
-
-              <p className="text-[13px] text-[var(--ds-text-muted)] tabular-nums">
+              <p className="text-xs font-medium text-[#64748B] tabular-nums">
                 {author.id}
-                {author.penName ? ` · Pen name: ${author.penName}` : ''}
+                {author.penName ? ` · ${author.penName}` : ''}
                 {author.location ? ` · ${author.location}` : ''}
-              </p>
-
-              <p className="text-[12px] text-[var(--ds-slate)]">
-                {completion.status === 'complete'
-                  ? 'Profile complete · Synced with Author Portal'
-                  : `Missing: ${completion.missingItems.join(', ')}`}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isRoyaltyAccessActive && <PillBadge tone="green" label="Royalty Portal Live" />}
+            {isWebsiteLive && <PillBadge tone="blue" label="Main Website Live" />}
             <Button
               size="sm"
               variant={editingProfile ? 'secondary' : 'primary'}
-              leadingIcon={editingProfile ? <X className="size-3.5" /> : <Pencil className="size-3.5" />}
+              leadingIcon={
+                editingProfile ? <X className="size-3.5" /> : <Pencil className="size-3.5" />
+              }
               onClick={() => (editingProfile ? setEditingProfile(false) : openFullEditor())}
             >
-              {editingProfile ? 'Close Editor' : 'Edit Profile'}
+              {editingProfile ? 'Close' : 'Edit Profile'}
             </Button>
-            {onOpenRoyalties && (
-              <Button
-                size="sm"
-                variant="secondary"
-                leadingIcon={<Wallet className="size-3.5" />}
-                trailingIcon={<ArrowUpRight className="size-3.5" />}
-                onClick={() => onOpenRoyalties(author.id)}
-              >
-                Royalties
-              </Button>
-            )}
           </div>
         </div>
 
-        {/* Badges + Compact Profile Progress Bar */}
-        <div className="flex flex-col gap-3 border-t border-[var(--ds-border-subtle)] pt-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" aria-label="Author status badges">
-            {badges.map((badge) => (
-              <span
-                key={badge.id}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeToneClasses(badge.tone)}`}
-              >
-                <AdminBadgeIcon badge={badge} />
-                {badge.label}
-              </span>
-            ))}
-            {author.showOnOurAuthors && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C7D7F5] bg-[var(--ds-navy-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ds-navy)]">
-                <Globe className="size-3" aria-hidden="true" />
-                Live on Our Authors
-              </span>
+        {(profileNotice || profileError) && (
+          <div className="border-t border-[#EEF2F6] px-5 py-2.5">
+            {profileNotice && (
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]" role="status">
+                <CheckCircle2 className="size-3.5" /> {profileNotice}
+              </p>
+            )}
+            {profileError && (
+              <p className="text-xs font-semibold text-[#B42318]" role="alert">
+                {profileError}
+              </p>
             )}
           </div>
-
-          <div className="w-full shrink-0 space-y-1 sm:w-48">
-            <div className="flex items-baseline justify-between gap-2 text-[12px]">
-              <span className="font-medium text-[var(--ds-text-muted)]">Profile complete</span>
-              <span
-                className={`font-semibold tabular-nums ${
-                  progressPercent === 100 ? 'text-[var(--ds-success-text)]' : 'text-[var(--ds-navy)]'
-                }`}
-              >
-                {progressPercent}%
-              </span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--ds-neutral-bg)]">
-              <div
-                style={{ width: `${progressPercent}%` }}
-                className={cn(
-                  'h-full rounded-full',
-                  progressPercent === 100 ? 'bg-[var(--ds-success-text)]' : 'bg-[var(--ds-navy)]',
-                )}
-              />
-            </div>
-          </div>
-        </div>
-
-        {profileNotice && (
-          <p className="flex items-center gap-2 text-[12px] font-medium text-[var(--ds-success-text)]" role="status">
-            <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-            {profileNotice}
-          </p>
-        )}
-        {profileError && (
-          <p className="text-[12px] font-medium text-[var(--ds-danger-text)]" role="alert">
-            {profileError}
-          </p>
         )}
       </section>
 
-      {/* Admin Full Manual Profile Editor (All Author Portal fields, ONLY Full Name mandatory) */}
+      {/* Admin Full Editor Drawer */}
       {editingProfile && (
         <section
           ref={editorSectionRef}
-          aria-label="Edit author profile manually"
-          className="rounded-[var(--radius-panel)] border-2 border-[var(--ds-navy)]/25 bg-[var(--ds-surface)] p-5 sm:p-6 space-y-5"
+          aria-label="Edit author profile"
+          className="overflow-hidden rounded-2xl border-2 border-[#0A2A66]/25 bg-white shadow-md"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ds-border-subtle)] pb-3.5">
-            <div>
-              <h2 className="text-[16px] font-semibold text-[var(--ds-navy)]">
-                Manual Profile Editor (Admin)
-              </h2>
-              <p className="text-[12px] text-[var(--ds-text-muted)]">
-                Only Full Name is required. All other fields are optional and sync directly with Author Portal.
-              </p>
+          <div className="flex items-center justify-between border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-[#0F172A]">Edit Author Profile</h2>
+              <InfoTip text="Only Full Name is mandatory. Entering an 11-character IFSC code automatically fills Bank Name and Branch." />
             </div>
             <Button size="sm" variant="ghost" onClick={() => setEditingProfile(false)}>
               Cancel
             </Button>
           </div>
 
-          <form onSubmit={(e) => void handleSaveFullProfile(e)} className="space-y-6">
-            {/* Photo */}
-            <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-control)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-subtle)] p-3.5">
-              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--ds-border)] bg-[var(--ds-navy-tint)] text-[18px] font-bold text-[var(--ds-navy)]">
+          <form onSubmit={(e) => void handleSaveFullProfile(e)} className="p-5 space-y-5">
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0A2A66] text-base font-bold text-white">
                 {editPhoto ? (
                   <img src={editPhoto} alt="Preview" className="size-full object-cover" />
                 ) : (
                   initials || 'A'
                 )}
               </div>
-              <div className="space-y-1.5">
-                <div className="text-[13px] font-semibold text-[var(--ds-text)]">
-                  Author photograph (required for Our Authors)
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={photoInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    hidden
-                    onChange={(e) => void handleAdminPhotoUpload(e)}
-                  />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(e) => void handleAdminPhotoUpload(e)}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={compressingPhoto}
+                  leadingIcon={<Camera className="size-3.5" />}
+                  onClick={() => photoInputRef.current?.click()}
+                >
+                  {editPhoto ? 'Change Photo' : 'Upload Photo'}
+                </Button>
+                {editPhoto && (
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
-                    loading={compressingPhoto}
-                    leadingIcon={<Camera className="size-3.5" />}
-                    onClick={() => photoInputRef.current?.click()}
+                    variant="ghost"
+                    leadingIcon={<Trash2 className="size-3.5" />}
+                    onClick={() => setEditPhoto(null)}
                   >
-                    {editPhoto ? 'Replace photo' : 'Upload photo'}
+                    Remove
                   </Button>
-                  {editPhoto && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      leadingIcon={<Trash2 className="size-3.5" />}
-                      onClick={() => setEditPhoto(null)}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </div>
+                )}
               </div>
             </div>
 
-            {/* Identity & Contact */}
-            <div className="space-y-3">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                Identity &amp; Contact
-              </h3>
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <Input
-                  label="Full name"
-                  required
-                  maxLength={120}
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                />
-                <Input
-                  label="Pen name"
-                  maxLength={120}
-                  value={editPenName}
-                  onChange={(e) => setEditPenName(e.target.value)}
-                />
-                <Input
-                  label="Email address"
-                  type="email"
-                  maxLength={160}
-                  value={editEmail}
-                  onChange={(e) => setEditEmail(e.target.value)}
-                />
-                <Input
-                  label="Mobile number"
-                  type="tel"
-                  maxLength={30}
-                  value={editMobile}
-                  onChange={(e) => setEditMobile(e.target.value)}
-                />
-                <Input
-                  label="WhatsApp number"
-                  type="tel"
-                  maxLength={30}
-                  value={editWhatsapp}
-                  onChange={(e) => setEditWhatsapp(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Structured Address */}
-            <div className="space-y-3 border-t border-[var(--ds-border-subtle)] pt-4">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                Structured Address (State &amp; District)
-              </h3>
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <Input
-                  label="House / street address & locality"
-                  maxLength={240}
-                  value={editAddressLine}
-                  onChange={(e) => setEditAddressLine(e.target.value)}
-                  wrapperClassName="sm:col-span-2"
-                />
-                <label className="block space-y-1">
-                  <span className="text-[12px] font-semibold text-[var(--ds-slate)]">
-                    State / Union Territory
-                  </span>
-                  <select
-                    aria-label="State or Union Territory"
-                    className={nativeSelectClass}
-                    value={editStateName}
-                    onChange={(e) => {
-                      setEditStateName(e.target.value);
-                      setEditDistrict('');
-                    }}
-                  >
-                    <option value="">Select state or UT</option>
-                    {INDIA_STATES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[12px] font-semibold text-[var(--ds-slate)]">District</span>
-                  <select
-                    aria-label="District"
-                    className={nativeSelectClass}
-                    disabled={!editStateName}
-                    value={editDistrict}
-                    onChange={(e) => setEditDistrict(e.target.value)}
-                  >
-                    <option value="">
-                      {editStateName ? 'Select district' : 'Select state first'}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Input
+                label="Full name"
+                required
+                maxLength={120}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
+              <Input
+                label="Pen name"
+                maxLength={120}
+                value={editPenName}
+                onChange={(e) => setEditPenName(e.target.value)}
+              />
+              <Input
+                label="Email"
+                type="email"
+                maxLength={160}
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+              <Input
+                label="Mobile"
+                type="tel"
+                maxLength={30}
+                value={editMobile}
+                onChange={(e) => setEditMobile(e.target.value)}
+              />
+              <Input
+                label="WhatsApp"
+                type="tel"
+                maxLength={30}
+                value={editWhatsapp}
+                onChange={(e) => setEditWhatsapp(e.target.value)}
+              />
+              <Input
+                label="PAN number"
+                maxLength={10}
+                value={editPanNumber}
+                onChange={(e) =>
+                  setEditPanNumber(
+                    e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10),
+                  )
+                }
+              />
+              <Input
+                label="Street address"
+                maxLength={240}
+                value={editAddressLine}
+                onChange={(e) => setEditAddressLine(e.target.value)}
+                wrapperClassName="sm:col-span-2"
+              />
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#334155]">State / UT</span>
+                <select
+                  className={nativeSelectClass}
+                  value={editStateName}
+                  onChange={(e) => {
+                    setEditStateName(e.target.value);
+                    setEditDistrict('');
+                  }}
+                >
+                  <option value="">Select state</option>
+                  {INDIA_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
                     </option>
-                    {editStateDistricts.map((dist) => (
-                      <option key={dist} value={dist}>
-                        {dist}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Input
-                  label="City / Town"
-                  maxLength={80}
-                  value={editCity}
-                  onChange={(e) => setEditCity(e.target.value)}
-                />
-                <Input
-                  label="PIN code"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={editPinCode}
-                  onChange={(e) => setEditPinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                />
-              </div>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#334155]">District</span>
+                <select
+                  className={nativeSelectClass}
+                  disabled={!editStateName}
+                  value={editDistrict}
+                  onChange={(e) => setEditDistrict(e.target.value)}
+                >
+                  <option value="">Select district</option>
+                  {editStateDistricts.map((dist) => (
+                    <option key={dist} value={dist}>
+                      {dist}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Input
+                label="City / Town"
+                maxLength={80}
+                value={editCity}
+                onChange={(e) => setEditCity(e.target.value)}
+              />
+              <Input
+                label="PIN code"
+                inputMode="numeric"
+                maxLength={6}
+                value={editPinCode}
+                onChange={(e) => setEditPinCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
             </div>
 
-            {/* Bank & Tax */}
-            <div className="space-y-3 border-t border-[var(--ds-border-subtle)] pt-4">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                Royalty Bank &amp; Tax Details
-              </h3>
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {/* Bank Fields with Auto-IFSC */}
+            <div className="grid grid-cols-1 gap-3.5 border-t border-[#EEF2F6] pt-4 sm:grid-cols-2">
+              <Input
+                label="Account holder name"
+                maxLength={120}
+                value={editAccountHolder}
+                onChange={(e) => setEditAccountHolder(e.target.value)}
+              />
+              <div>
                 <Input
-                  label="Account holder name"
-                  maxLength={120}
-                  value={editAccountHolder}
-                  onChange={(e) => setEditAccountHolder(e.target.value)}
-                />
-                <Input
-                  label="Bank name"
-                  maxLength={120}
-                  value={editBankName}
-                  onChange={(e) => setEditBankName(e.target.value)}
-                />
-                <Input
-                  label="Account number"
-                  maxLength={40}
-                  value={editAccountNumber}
-                  onChange={(e) => setEditAccountNumber(e.target.value)}
-                />
-                <Input
-                  label="IFSC code"
+                  label="IFSC code (Auto-fills Bank & Branch)"
                   maxLength={11}
                   value={editIfsc}
                   onChange={(e) =>
-                    setEditIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))
-                  }
-                />
-                <label className="block space-y-1">
-                  <span className="text-[12px] font-semibold text-[var(--ds-slate)]">
-                    Account type
-                  </span>
-                  <select
-                    aria-label="Account type"
-                    className={nativeSelectClass}
-                    value={editAccountType}
-                    onChange={(e) =>
-                      setEditAccountType(e.target.value === 'Current' ? 'Current' : 'Savings')
-                    }
-                  >
-                    <option value="Savings">Savings</option>
-                    <option value="Current">Current</option>
-                  </select>
-                </label>
-                <Input
-                  label="Branch name"
-                  maxLength={120}
-                  value={editBranchName}
-                  onChange={(e) => setEditBranchName(e.target.value)}
-                />
-                <Input
-                  label="UPI ID"
-                  maxLength={100}
-                  value={editUpiId}
-                  onChange={(e) => setEditUpiId(e.target.value)}
-                />
-                <Input
-                  label="PAN number"
-                  maxLength={10}
-                  value={editPanNumber}
-                  onChange={(e) =>
-                    setEditPanNumber(
-                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10),
+                    setEditIfsc(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11),
                     )
                   }
-                  placeholder="e.g. ABCDE1234F"
+                  placeholder="e.g. HDFC0001234"
                 />
+                {ifscFetching && (
+                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#0A2A66]">
+                    <Loader2 className="size-3 animate-spin" /> Detecting bank…
+                  </span>
+                )}
+                {!ifscFetching && ifscHint && (
+                  <span className="mt-1 block text-[11px] font-medium text-[#166534]">
+                    Auto-detected: {ifscHint}
+                  </span>
+                )}
               </div>
+              <Input
+                label="Bank name"
+                maxLength={120}
+                value={editBankName}
+                onChange={(e) => setEditBankName(e.target.value)}
+              />
+              <Input
+                label="Branch name"
+                maxLength={120}
+                value={editBranchName}
+                onChange={(e) => setEditBranchName(e.target.value)}
+              />
+              <Input
+                label="Account number"
+                maxLength={40}
+                value={editAccountNumber}
+                onChange={(e) => setEditAccountNumber(e.target.value)}
+              />
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#334155]">Account type</span>
+                <select
+                  className={nativeSelectClass}
+                  value={editAccountType}
+                  onChange={(e) =>
+                    setEditAccountType(e.target.value === 'Current' ? 'Current' : 'Savings')
+                  }
+                >
+                  <option value="Savings">Savings</option>
+                  <option value="Current">Current</option>
+                </select>
+              </label>
+              <Input
+                label="UPI ID"
+                maxLength={100}
+                value={editUpiId}
+                onChange={(e) => setEditUpiId(e.target.value)}
+              />
             </div>
 
-            {/* Bio & Social Links */}
-            <div className="space-y-3 border-t border-[var(--ds-border-subtle)] pt-4">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                Public Biography &amp; Links
-              </h3>
-              <label className="block space-y-1.5">
-                <span className="text-[12px] font-semibold text-[var(--ds-slate)]">
-                  Author biography (15+ characters required for Our Authors)
-                </span>
+            {/* Bio & Links */}
+            <div className="space-y-3 border-t border-[#EEF2F6] pt-4">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#334155]">Biography</span>
                 <textarea
-                  rows={4}
+                  rows={3}
                   maxLength={4000}
                   value={editBio}
                   onChange={(e) => setEditBio(e.target.value)}
-                  className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3.5 py-2.5 text-[14px] leading-relaxed text-[var(--ds-text)] focus-visible:border-[var(--ds-navy)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
                 />
               </label>
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <Input
                   label="Website"
                   type="url"
-                  maxLength={240}
                   value={editWebsite}
                   onChange={(e) => setEditWebsite(e.target.value)}
                 />
                 <Input
                   label="Instagram"
                   type="url"
-                  maxLength={240}
                   value={editInstagram}
                   onChange={(e) => setEditInstagram(e.target.value)}
                 />
                 <Input
                   label="LinkedIn"
                   type="url"
-                  maxLength={240}
                   value={editLinkedin}
                   onChange={(e) => setEditLinkedin(e.target.value)}
                 />
                 <Input
                   label="Goodreads"
                   type="url"
-                  maxLength={240}
                   value={editGoodreads}
                   onChange={(e) => setEditGoodreads(e.target.value)}
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--ds-border-subtle)] pt-4">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setEditingProfile(false)}
-              >
+            <div className="flex justify-end gap-2 border-t border-[#EEF2F6] pt-4">
+              <Button type="button" variant="secondary" onClick={() => setEditingProfile(false)}>
                 Cancel
               </Button>
               <Button
@@ -1139,688 +1039,489 @@ export default function AuthorSingleProfile({
                 loading={savingProfile}
                 leadingIcon={<Check className="size-4" />}
               >
-                Save Full Profile
+                Save Changes
               </Button>
             </div>
           </form>
         </section>
       )}
 
-      {/* Public Website · Our Authors Visibility Card (with Hard Lock) */}
-      <section
-        aria-labelledby="author-our-authors-heading"
-        className="rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 sm:p-6 space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ds-border-subtle)] pb-4">
-          <div className="flex items-center gap-3">
-            <Globe className="size-4 shrink-0 text-[var(--ds-navy)]" aria-hidden="true" />
-            <div>
-              <h2
-                id="author-our-authors-heading"
-                className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ds-text)]"
-              >
-                Main Website · Our Authors
-              </h2>
-              <p className="mt-0.5 text-[12px] text-[var(--ds-text-muted)]">
-                Publishes only public-safe profile fields (Name, Photo, Bio, City/State, Links). Never exposes Bank, PAN, or Contact.
-              </p>
-            </div>
-          </div>
-          <Status
-            tone={author.showOnOurAuthors ? 'success' : publicReadiness.ready ? 'neutral' : 'warning'}
-            label={
-              author.showOnOurAuthors
-                ? 'Live on Our Authors'
-                : publicReadiness.ready
-                  ? 'Hidden (Ready)'
-                  : 'Locked · Incomplete'
-            }
-          />
-        </div>
-
-        {/* Hard-Lock 3-Point Readiness Checklist */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {[
-            { label: 'Full name', ok: publicReadiness.hasName },
-            { label: 'Profile photograph', ok: publicReadiness.hasPhoto },
-            { label: 'Biography (15+ chars)', ok: publicReadiness.hasBio },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className={cn(
-                'flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-[12px] font-medium',
-                item.ok
-                  ? 'border-[var(--ds-success-border)] bg-[var(--ds-success-bg)] text-[var(--ds-success-text)]'
-                  : 'border-[var(--ds-warning-border)] bg-[var(--ds-warning-bg)] text-[var(--ds-warning-text)]',
-              )}
-            >
-              {item.ok ? (
-                <Check className="size-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{item.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Public Display Metadata */}
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          <Select
-            label="Genre category"
-            value={pubCategory}
-            onValueChange={setPubCategory}
-            options={BOOK_GENRE_CATEGORIES.map((c) => ({ value: c, label: c }))}
-          />
-          <Input
-            label="Public role / tagline"
-            maxLength={100}
-            value={pubRole}
-            onChange={(e) => setPubRole(e.target.value)}
-            placeholder="e.g. Novelist & Poet"
-          />
-          <Input
-            label="Display order"
-            type="number"
-            min={1}
-            max={9999}
-            value={pubDisplayOrder}
-            onChange={(e) => setPubDisplayOrder(e.target.value)}
-          />
-        </div>
-
-        {/* Toggle / Hard-Lock Action Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ds-border-subtle)] pt-3.5">
-          {!publicReadiness.ready && !author.showOnOurAuthors ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ds-warning-text)]">
-                <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-                Add {publicReadiness.missing.join(' & ')} to unlock Our Authors visibility.
-              </span>
-              <Button size="sm" variant="secondary" onClick={openFullEditor}>
-                Add missing details
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2.5">
-              {author.showOnOurAuthors ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={pubSaving}
-                    onClick={() => void handleSavePublicVisibility(true)}
-                  >
-                    Save Public Display Settings
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={pubSaving}
-                    onClick={() => void handleSavePublicVisibility(false)}
-                  >
-                    Hide from Our Authors
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  loading={pubSaving}
-                  disabled={!publicReadiness.ready}
-                  leadingIcon={<Globe className="size-3.5" />}
-                  onClick={() => void handleSavePublicVisibility(true)}
-                >
-                  Enable on Our Authors
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {pubError && (
-          <p className="text-[12px] font-medium text-[var(--ds-danger-text)]" role="alert">
-            {pubError}
-          </p>
-        )}
-        {pubMessage && (
-          <p className="text-[12px] font-medium text-[var(--ds-success-text)]" role="status">
-            {pubMessage}
-          </p>
-        )}
-      </section>
-
-      {/* Personal Information (Synced with Author Portal) */}
+      {/* ==================================================================== */}
+      {/* SECTION 1 (TOP): PERSONAL INFORMATION                                */}
+      {/* ==================================================================== */}
       <section
         aria-labelledby="author-personal-heading"
-        className="rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-6"
+        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[var(--ds-border-subtle)]">
-          <div>
-            <h2
-              id="author-personal-heading"
-              className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ds-text)]"
-            >
-              Personal Information
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <User className="size-4" />
+            </span>
+            <h2 id="author-personal-heading" className="text-sm font-semibold text-[#0F172A]">
+              1. Personal Information
             </h2>
-            <p className="mt-0.5 text-[12px] text-[var(--ds-text-muted)]">
-              Synced bidirectionally with Author Portal · My Profile.
-            </p>
+            <InfoTip text="Synced bidirectionally with Author Portal · My Profile." />
           </div>
-          <Button size="sm" variant="ghost" leadingIcon={<Pencil className="size-3.5" />} onClick={openFullEditor}>
+          <Button
+            size="sm"
+            variant="ghost"
+            leadingIcon={<Pencil className="size-3.5" />}
+            onClick={openFullEditor}
+          >
             Edit
           </Button>
         </div>
 
-        <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-4 p-5 sm:grid-cols-2">
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              Full name
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Full Name
             </dt>
-            <dd className="mt-1 text-[14px] font-medium text-[var(--ds-text)]">
-              {author.name || 'Not provided'}
+            <dd className="mt-0.5 text-sm font-semibold text-[#0F172A]">
+              {author.name || '—'}
             </dd>
           </div>
-
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              Pen name
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Pen Name
             </dt>
-            <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-              {author.penName || <span className="text-[var(--ds-text-muted)]">Not set</span>}
+            <dd className="mt-0.5 text-sm text-[#0F172A]">{author.penName || '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Email
+            </dt>
+            <dd className="mt-0.5 break-all text-sm text-[#0F172A]">
+              {author.portalEmail || '—'}
             </dd>
           </div>
-
           <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              Email address
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Mobile / WhatsApp
             </dt>
-            <dd className="mt-1 text-[14px] text-[var(--ds-text)] break-all">
-              {author.portalEmail || (
-                <span className="text-[var(--ds-text-muted)]">Not provided</span>
+            <dd className="mt-0.5 text-sm tabular-nums text-[#0F172A]">
+              {[author.mobileNumber, author.whatsappNumber]
+                .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+                .join(' · ') || '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Address &amp; Location
+            </dt>
+            <dd className="mt-0.5 text-sm text-[#0F172A]">
+              {author.address || author.location || '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              PAN Number
+            </dt>
+            <dd className="mt-0.5 flex items-center gap-2 font-mono text-sm text-[#0F172A]">
+              <span>
+                {revealPan ? author.panNumber || '—' : maskPanNumber(author.panNumber)}
+              </span>
+              {author.panNumber && (
+                <button
+                  type="button"
+                  onClick={() => setRevealPan((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-sans text-xs font-medium text-[#0A2A66] hover:bg-[#EEF3FB]"
+                >
+                  {revealPan ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                  <span>{revealPan ? 'Hide' : 'Show'}</span>
+                </button>
               )}
             </dd>
           </div>
-
-          <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              Mobile number
-            </dt>
-            <dd className="mt-1 text-[14px] tabular-nums text-[var(--ds-text)]">
-              {author.mobileNumber || (
-                <span className="text-[var(--ds-text-muted)]">Not provided</span>
-              )}
-            </dd>
-          </div>
-
-          <div>
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              WhatsApp number
-            </dt>
-            <dd className="mt-1 text-[14px] tabular-nums text-[var(--ds-text)]">
-              {author.whatsappNumber || (
-                <span className="text-[var(--ds-text-muted)]">Same as mobile / not provided</span>
-              )}
-            </dd>
-          </div>
-
-          {(author.state || author.district || author.pinCode) && (
-            <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                State · District · PIN
-              </dt>
-              <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-                {[author.district, author.state, author.pinCode].filter(Boolean).join(' · ')}
-              </dd>
-            </div>
-          )}
-
-          <div className="sm:col-span-2">
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-              Address &amp; location
-            </dt>
-            <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-              {author.address || author.location || (
-                <span className="text-[var(--ds-text-muted)]">Not provided</span>
-              )}
-            </dd>
-          </div>
-
-          {socialEntries.length > 0 && (
-            <div className="sm:col-span-2">
-              <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                Website &amp; social links
-              </dt>
-              <dd className="mt-1.5 flex flex-wrap gap-2">
-                {socialEntries.map(([label, href]) => (
-                  <a
-                    key={label}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ds-border)] bg-[var(--ds-surface-subtle)] px-3 py-1 text-[12px] font-medium text-[var(--ds-navy)] hover:underline"
-                  >
-                    <Globe className="size-3" aria-hidden="true" />
-                    {label}
-                  </a>
-                ))}
-              </dd>
-            </div>
-          )}
         </dl>
       </section>
 
-      {/* Author Biography (Quick Inline Admin Editing) */}
+      {/* ==================================================================== */}
+      {/* SECTION 2 (MIDDLE): BANK DETAILS & ROYALTY PORTAL ACCESS             */}
+      {/* ==================================================================== */}
       <section
-        aria-labelledby="author-bio-heading"
-        className="rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-6"
+        aria-labelledby="author-bank-heading"
+        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--ds-border-subtle)]">
-          <div>
-            <h2
-              id="author-bio-heading"
-              className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ds-text)]"
-            >
-              Author Biography
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <Landmark className="size-4" />
+            </span>
+            <h2 id="author-bank-heading" className="text-sm font-semibold text-[#0F172A]">
+              2. Bank Account Details &amp; Royalty Access
             </h2>
-            <p className="mt-0.5 text-[12px] text-[var(--ds-text-muted)]">
-              Used for book back covers and Our Authors listing. Edits sync directly with Author Portal.
-            </p>
+            <InfoTip text="Verify author bank details and grant immediate Royalty Dashboard access regardless of book project stage (displays ₹0 / Pending until statements are published)." />
           </div>
 
-          {!editingBio && (
-            <Button
-              size="sm"
-              variant="secondary"
-              leadingIcon={<Pencil className="size-3.5" />}
-              onClick={() => {
-                setBioDraft(author.bio ?? '');
-                setBioMessage('');
-                setBioError('');
-                setEditingBio(true);
-              }}
-            >
-              Edit Bio
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <PillBadge
+              tone={
+                bankStatus === 'verified'
+                  ? 'green'
+                  : bankStatus === 'reverification_required'
+                    ? 'red'
+                    : bankStatus === 'pending_verification'
+                      ? 'amber'
+                      : 'slate'
+              }
+              label={bankVerificationLabel(bankStatus)}
+            />
+          </div>
         </div>
 
-        <div className="mt-4">
-          {editingBio ? (
-            <form onSubmit={(e) => void handleSaveBio(e)} className="space-y-3">
-              <label className="block">
-                <span className="sr-only">Author biography</span>
-                <textarea
-                  rows={5}
-                  maxLength={4000}
-                  value={bioDraft}
-                  onChange={(e) => setBioDraft(e.target.value)}
-                  placeholder="Write or refine the author's biography…"
-                  className="w-full rounded-[var(--radius-control)] border border-[var(--ds-border)] bg-[var(--ds-surface)] px-3.5 py-2.5 text-[14px] leading-relaxed text-[var(--ds-text)] focus-visible:border-[var(--ds-navy)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
-                />
-              </label>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] tabular-nums text-[var(--ds-text-muted)]">
-                  {bioDraft.trim().length} / 4000 characters
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setEditingBio(false);
-                      setBioDraft(author.bio ?? '');
-                      setBioError('');
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="primary"
-                    loading={savingBio}
-                    leadingIcon={<Check className="size-3.5" />}
-                  >
-                    Save Biography
-                  </Button>
-                </div>
-              </div>
-            </form>
-          ) : author.bio?.trim() ? (
-            <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--ds-text)]">
-              {author.bio}
-            </p>
-          ) : (
-            <p className="text-[13px] text-[var(--ds-text-muted)]">
-              No biography added yet. The author can write one in My Profile, or you can click Edit Bio above.
-            </p>
+        <div className="p-5 space-y-5">
+          {bankStatus === 'reverification_required' && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
+            >
+              <AlertTriangle className="size-4 shrink-0" />
+              <span>Bank details were modified — re-verify before payout.</span>
+            </div>
           )}
 
-          {bioError && (
-            <p className="mt-3 text-[12px] font-medium text-[var(--ds-danger-text)]" role="alert">
-              {bioError}
-            </p>
+          {hasBank ? (
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-4 rounded-xl bg-[#F8FAFC] p-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Account Holder
+                </dt>
+                <dd className="mt-0.5 text-sm font-semibold text-[#0F172A]">
+                  {bank?.accountHolderName || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  IFSC Code
+                </dt>
+                <dd className="mt-0.5 font-mono text-sm font-semibold text-[#0A2A66]">
+                  {bank?.ifscCode || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Bank &amp; Branch
+                </dt>
+                <dd className="mt-0.5 text-sm text-[#0F172A]">
+                  {[bank?.bankName, bank?.branchName].filter(Boolean).join(' · ') || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Account Number
+                </dt>
+                <dd className="mt-0.5 flex items-center gap-2 font-mono text-sm text-[#0F172A]">
+                  <span>
+                    {revealAccount
+                      ? bank?.accountNumber || '—'
+                      : maskAccountNumber(bank?.accountNumber)}
+                  </span>
+                  {bank?.accountNumber && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealAccount((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-sans text-xs font-medium text-[#0A2A66] hover:bg-white"
+                    >
+                      {revealAccount ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                      <span>{revealAccount ? 'Hide' : 'Show'}</span>
+                    </button>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Account Type
+                </dt>
+                <dd className="mt-0.5 text-sm text-[#0F172A]">
+                  {bank?.accountType || 'Savings'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  UPI ID
+                </dt>
+                <dd className="mt-0.5 font-mono text-sm text-[#0F172A]">{bank?.upiId || '—'}</dd>
+              </div>
+            </dl>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3">
+              <span className="text-sm text-[#64748B]">No bank details added yet.</span>
+              <Button size="sm" variant="secondary" onClick={openFullEditor}>
+                Add Bank Details
+              </Button>
+            </div>
           )}
-          {bioMessage && (
-            <p className="mt-3 text-[12px] font-medium text-[var(--ds-success-text)]" role="status">
-              {bioMessage}
-            </p>
-          )}
+
+          {/* Action Row: Bank Verification + Animated Royalty Portal Access Side-by-Side */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2F6] pt-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {hasBank &&
+                (bankStatus !== 'verified' ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    loading={bankSaving}
+                    leadingIcon={<ShieldCheck className="size-4" />}
+                    onClick={() => void handleBankVerification('verify')}
+                  >
+                    Verify Bank Details
+                  </Button>
+                ) : (
+                  <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#86EFAC] bg-[#F0FDF4] px-3.5 text-xs font-semibold text-[#166534]">
+                    <CheckCircle2 className="size-4" />
+                    <span>Bank Verified</span>
+                    <button
+                      type="button"
+                      disabled={bankSaving}
+                      onClick={() => void handleBankVerification('invalidate')}
+                      className="ml-1.5 underline opacity-75 hover:opacity-100"
+                    >
+                      Reset
+                    </button>
+                  </span>
+                ))}
+
+              {/* Animated Royalty Portal Access Button (Unconditional, highlighted beside Bank Verification) */}
+              <button
+                type="button"
+                disabled={royaltyAccessSaving}
+                onClick={() => void handleToggleRoyaltyAccess(!isRoyaltyAccessActive)}
+                className={cn(
+                  'group relative inline-flex min-h-10 items-center gap-2.5 overflow-hidden rounded-xl px-4 py-2 text-xs font-semibold transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] disabled:opacity-60',
+                  isRoyaltyAccessActive
+                    ? 'border border-[#34D399] bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-[0_6px_18px_-4px_rgba(16,185,129,0.55)] hover:brightness-105'
+                    : 'bg-gradient-to-r from-[#0A2A66] via-[#163E8F] to-[#CE6C2F] text-white shadow-[0_6px_18px_-4px_rgba(10,42,102,0.45)] hover:scale-[1.02] active:scale-[0.99]',
+                  royaltyPulse && 'ring-4 ring-[#34D399]/50 scale-[1.03]',
+                )}
+              >
+                {royaltyAccessSaving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : isRoyaltyAccessActive ? (
+                  <span className="relative flex size-2.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                    <span className="relative inline-flex size-2.5 rounded-full bg-white" />
+                  </span>
+                ) : (
+                  <Sparkles className="size-4 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" />
+                )}
+                <span>
+                  {isRoyaltyAccessActive
+                    ? 'Royalty Dashboard Access Active'
+                    : 'Grant Royalty Portal Access'}
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
+              <span className="tabular-nums">
+                Pending: <strong className="text-[#0F172A]">{money(royaltySummary.pendingAmount)}</strong>
+              </span>
+              <span className="tabular-nums">
+                Paid: <strong className="text-[#0F172A]">{money(royaltySummary.paidAmount)}</strong>
+              </span>
+              {onOpenRoyalties && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leadingIcon={<Wallet className="size-3.5" />}
+                  trailingIcon={<ArrowUpRight className="size-3.5" />}
+                  onClick={() => onOpenRoyalties(author.id)}
+                >
+                  Royalty Ledger
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {bankError && <p className="text-xs font-semibold text-[#B42318]" role="alert">{bankError}</p>}
+          {bankMessage && <p className="text-xs font-semibold text-[#166534]" role="status">{bankMessage}</p>}
         </div>
       </section>
 
-      {/* Bank, Tax & Royalty Payout Verification Card */}
-      <Disclosure
-        open={bankOpen || bankStatus === 'pending_verification' || bankStatus === 'reverification_required'}
-        onOpenChange={setBankOpen}
-        className="rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)]"
+      {/* ==================================================================== */}
+      {/* SECTION 3 (BOTTOM): MAIN WEBSITE PROFILE ("OUR AUTHORS")             */}
+      {/* ==================================================================== */}
+      <section
+        aria-labelledby="author-our-authors-heading"
+        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
       >
-        <DisclosureTrigger>
-          <button
-            type="button"
-            className="flex min-h-[60px] w-full items-center justify-between gap-3 px-6 py-4 text-left transition-colors hover:bg-[var(--ds-surface-hover)] rounded-[var(--radius-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-navy)]"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <Landmark className="size-4 shrink-0 text-[var(--ds-navy)]" aria-hidden="true" />
-              <div className="min-w-0">
-                <div className="text-[15px] font-semibold text-[var(--ds-text)]">
-                  Bank, Tax &amp; Royalty Payouts
-                </div>
-                <div className="text-[12px] text-[var(--ds-text-muted)]">
-                  Private payout details · Verify here to display Bank Verified badge &amp; enable Royalties
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <Status tone={bankTone(bankStatus)} label={bankVerificationLabel(bankStatus)} />
-              <ChevronDown
-                className={cn(
-                  'size-4 text-[var(--ds-text-muted)] transition-transform duration-200',
-                  (bankOpen || bankStatus === 'pending_verification' || bankStatus === 'reverification_required') &&
-                    'rotate-180',
-                )}
-                aria-hidden="true"
-              />
-            </div>
-          </button>
-        </DisclosureTrigger>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <Globe className="size-4" />
+            </span>
+            <h2 id="author-our-authors-heading" className="text-sm font-semibold text-[#0F172A]">
+              3. Main Website Profile (Our Authors)
+            </h2>
+            <InfoTip text="Publishes public-safe author details (Name, Photo, Biography, Category, Role, Social Links) to the Main Website. Private bank, PAN, and contact details are never exposed. Works for both live and test authors." />
+          </div>
 
-        <DisclosureContent>
-          <div className="border-t border-[var(--ds-border-subtle)] px-6 py-5 space-y-5">
-            {bankStatus === 'reverification_required' && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-[var(--ds-danger-border)] bg-[var(--ds-danger-bg)] px-3.5 py-2.5 text-[12px] text-[var(--ds-danger-text)]"
-              >
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Payout details were updated. Re-verify these bank details before releasing any royalty settlement.
-                </span>
-              </div>
-            )}
+          <PillBadge
+            tone={isWebsiteLive ? 'green' : 'slate'}
+            label={isWebsiteLive ? 'Live on Main Website' : 'Offline'}
+          />
+        </div>
 
-            {hasBank ? (
-              <>
-                <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Account holder name
-                    </dt>
-                    <dd className="mt-1 text-[14px] font-medium text-[var(--ds-text)]">
-                      {bank?.accountHolderName || 'Not provided'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Bank name
-                    </dt>
-                    <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-                      {bank?.bankName || 'Not provided'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Account number
-                    </dt>
-                    <dd className="mt-1 flex items-center gap-2 text-[14px] font-mono tabular-nums text-[var(--ds-text)]">
-                      <span>
-                        {revealAccount
-                          ? bank?.accountNumber || 'Not provided'
-                          : maskAccountNumber(bank?.accountNumber)}
-                      </span>
-                      {bank?.accountNumber && (
-                        <button
-                          type="button"
-                          onClick={() => setRevealAccount((v) => !v)}
-                          aria-label={revealAccount ? 'Hide account number' : 'Reveal account number'}
-                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-sans text-[11px] font-medium text-[var(--ds-navy)] hover:bg-[var(--ds-navy-tint)]"
-                        >
-                          {revealAccount ? (
-                            <>
-                              <EyeOff className="size-3" /> Hide
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="size-3" /> Show
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      IFSC code
-                    </dt>
-                    <dd className="mt-1 text-[14px] font-mono text-[var(--ds-text)]">
-                      {bank?.ifscCode || 'Not provided'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Account type
-                    </dt>
-                    <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-                      {bank?.accountType || 'Savings'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Branch name
-                    </dt>
-                    <dd className="mt-1 text-[14px] text-[var(--ds-text)]">
-                      {bank?.branchName || 'Not provided'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      UPI ID
-                    </dt>
-                    <dd className="mt-1 text-[14px] font-mono text-[var(--ds-text)]">
-                      {bank?.upiId || 'Not provided'}
-                    </dd>
-                  </div>
-
-                  <div>
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      PAN number
-                    </dt>
-                    <dd className="mt-1 flex items-center gap-2 text-[14px] font-mono tabular-nums text-[var(--ds-text)]">
-                      <span>
-                        {revealPan
-                          ? author.panNumber || 'Not provided'
-                          : maskPanNumber(author.panNumber)}
-                      </span>
-                      {author.panNumber && (
-                        <button
-                          type="button"
-                          onClick={() => setRevealPan((v) => !v)}
-                          aria-label={revealPan ? 'Hide PAN number' : 'Reveal PAN number'}
-                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-sans text-[11px] font-medium text-[var(--ds-navy)] hover:bg-[var(--ds-navy-tint)]"
-                        >
-                          {revealPan ? (
-                            <>
-                              <EyeOff className="size-3" /> Hide
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="size-3" /> Show
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </dd>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ds-text-muted)]">
-                      Verification status
-                    </dt>
-                    <dd className="mt-1 text-[13px] text-[var(--ds-text)]">
-                      {bankVerificationLabel(bankStatus)}
-                      {bankStatus === 'verified' && author.bankVerifiedAt && (
-                        <span className="block text-[11px] text-[var(--ds-text-muted)]">
-                          Verified {author.bankVerifiedAt.slice(0, 10)}
-                          {author.bankVerifiedBy ? ` by ${author.bankVerifiedBy}` : ''}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--ds-border-subtle)]">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {bankStatus !== 'verified' ? (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        loading={bankSaving}
-                        leadingIcon={<ShieldCheck className="size-4" />}
-                        onClick={() => void handleBankVerification('verify')}
-                      >
-                        Verify Bank Details
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={bankSaving}
-                        onClick={() => void handleBankVerification('invalidate')}
-                      >
-                        Require Re-verification
-                      </Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={openFullEditor}>
-                      Edit Bank Details
-                    </Button>
-                  </div>
-
-                  {onOpenRoyalties && (
-                    <Button
-                      size="sm"
-                      variant={bankStatus === 'verified' ? 'primary' : 'secondary'}
-                      leadingIcon={<Wallet className="size-3.5" />}
-                      trailingIcon={<ArrowUpRight className="size-3.5" />}
-                      onClick={() => onOpenRoyalties(author.id)}
-                    >
-                      Open in Royalties
-                    </Button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[13px] text-[var(--ds-text-muted)]">
-                  No bank or UPI details added yet. The author can add payout details in Author Portal → My Profile, or you can add them manually.
-                </p>
-                <Button size="sm" variant="secondary" onClick={openFullEditor}>
-                  Add Bank Details
-                </Button>
-              </div>
-            )}
-
-            {/* Compact Royalty Summary Strip */}
-            {onOpenRoyalties && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-subtle)] px-4 py-3 text-[12px]">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--ds-slate)]">
-                  <span>
-                    <strong className="text-[var(--ds-text)]">Statements:</strong>{' '}
-                    {royaltySummary.totalStatements}
-                  </span>
-                  <span>
-                    <strong className="text-[var(--ds-text)]">Pending payout:</strong>{' '}
-                    <span className="tabular-nums">{money(royaltySummary.pendingAmount)}</span>
-                  </span>
-                  <span>
-                    <strong className="text-[var(--ds-text)]">Settled:</strong>{' '}
-                    <span className="tabular-nums">{money(royaltySummary.paidAmount)}</span>
-                  </span>
-                </div>
+        <div className="p-5 space-y-5">
+          {/* Biography Display & Quick Edit */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                Public Biography
+              </span>
+              {!editingBio && (
                 <button
                   type="button"
-                  onClick={() => onOpenRoyalties(author.id)}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--ds-navy)] hover:underline"
+                  onClick={() => {
+                    setBioDraft(author.bio ?? '');
+                    setEditingBio(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A2A66] hover:underline"
                 >
-                  Manage in Royalties <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  <Pencil className="size-3" /> Edit Bio
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            {bankError && (
-              <p className="text-[12px] font-medium text-[var(--ds-danger-text)]" role="alert">
-                {bankError}
-              </p>
-            )}
-            {bankMessage && (
-              <p className="text-[12px] font-medium text-[var(--ds-success-text)]" role="status">
-                {bankMessage}
+            {editingBio ? (
+              <form onSubmit={(e) => void handleSaveBio(e)} className="space-y-2.5">
+                <textarea
+                  rows={4}
+                  maxLength={4000}
+                  value={bioDraft}
+                  onChange={(e) => setBioDraft(e.target.value)}
+                  placeholder="Enter public author biography…"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditingBio(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" variant="primary" loading={savingBio}>
+                    Save Bio
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#0F172A]">
+                {author.bio?.trim() || (
+                  <span className="text-[#94A3B8]">No biography added yet.</span>
+                )}
               </p>
             )}
           </div>
-        </DisclosureContent>
-      </Disclosure>
 
+          {socialEntries.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {socialEntries.map(([label, href]) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#0A2A66] hover:bg-[#EEF3FB]"
+                >
+                  <Globe className="size-3" />
+                  {label}
+                </a>
+              ))}
+            </div>
+          )}
+
+          {/* Public Metadata Inputs */}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+            <Select
+              label="Category"
+              value={pubCategory}
+              onValueChange={setPubCategory}
+              options={BOOK_GENRE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            />
+            <Input
+              label="Role / Tagline"
+              maxLength={100}
+              value={pubRole}
+              onChange={(e) => setPubRole(e.target.value)}
+              placeholder="e.g. Novelist & Poet"
+            />
+            <Input
+              label="Display Order"
+              type="number"
+              min={1}
+              max={9999}
+              value={pubDisplayOrder}
+              onChange={(e) => setPubDisplayOrder(e.target.value)}
+            />
+          </div>
+
+          {/* Interactive Animated "Make Live on Main Website" Row (Works for ALL authors including test authors) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2F6] pt-4">
+            <button
+              type="button"
+              disabled={pubSaving}
+              onClick={() => void handleSavePublicVisibility(!isWebsiteLive)}
+              className={cn(
+                'group relative inline-flex min-h-11 items-center gap-2.5 overflow-hidden rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] disabled:opacity-60',
+                isWebsiteLive
+                  ? 'border border-[#34D399] bg-gradient-to-r from-[#059669] to-[#10B981] text-white shadow-[0_8px_22px_-6px_rgba(16,185,129,0.6)] hover:brightness-105'
+                  : 'bg-gradient-to-r from-[#0A2A66] to-[#1E40AF] text-white shadow-[0_8px_20px_-6px_rgba(10,42,102,0.5)] hover:scale-[1.02] active:scale-[0.99]',
+                livePulse && 'ring-4 ring-[#34D399]/50 scale-[1.03]',
+              )}
+            >
+              {pubSaving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : isWebsiteLive ? (
+                <span className="relative flex size-3">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-80" />
+                  <span className="relative inline-flex size-3 rounded-full bg-white" />
+                </span>
+              ) : (
+                <Radio className="size-4 transition-transform duration-300 group-hover:scale-110" />
+              )}
+              <span>
+                {isWebsiteLive ? 'Live on Main Website (Click to Hide)' : 'Make Live on Main Website'}
+              </span>
+            </button>
+
+            {isWebsiteLive && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={pubSaving}
+                onClick={() => void handleSavePublicVisibility(true)}
+              >
+                Update Display Settings
+              </Button>
+            )}
+          </div>
+
+          {pubError && <p className="text-xs font-semibold text-[#B42318]" role="alert">{pubError}</p>}
+          {pubMessage && <p className="text-xs font-semibold text-[#166534]" role="status">{pubMessage}</p>}
+        </div>
+      </section>
+
+      {/* Optional Portal Invitation / Account Controls */}
       {!previewMode && commercial && onCommercialChange && (
         <Disclosure
           open={recoveryOpen}
           onOpenChange={setRecoveryOpen}
-          className="rounded-[var(--radius-panel)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
+          className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white"
         >
           <DisclosureTrigger>
             <button
               type="button"
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius-panel)] px-6 py-3.5 text-left transition-colors hover:bg-[var(--ds-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-navy)]"
+              className="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
             >
-              <div className="flex items-center gap-2.5">
-                <ShieldAlert className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--ds-slate)]">
-                    Portal Access &amp; Account Controls
-                  </div>
-                  <div className="text-[11px] text-[var(--ds-text-muted)]">
-                    Send portal invite, activate, pause, or review sign-in access
-                  </div>
-                </div>
-              </div>
-              <ChevronDown
-                className={cn(
-                  'size-4 text-[var(--ds-text-muted)] transition-transform duration-200',
-                  recoveryOpen && 'rotate-180',
-                )}
-                aria-hidden="true"
-              />
+              <span className="inline-flex items-center gap-2">
+                <ShieldAlert className="size-4" />
+                <span>Portal Sign-In &amp; Invitation Controls</span>
+              </span>
+              <span>{recoveryOpen ? 'Hide' : 'Open'}</span>
             </button>
           </DisclosureTrigger>
           <DisclosureContent>
-            <div className="border-t border-[var(--ds-border-subtle)] p-5">
+            <div className="border-t border-[#EEF2F6] p-5">
               <AuthorAccountActivationPanel
                 key={author.id}
                 authorId={author.id}
@@ -1830,125 +1531,6 @@ export default function AuthorSingleProfile({
                 getBearerToken={getBearerToken}
                 previewMode={false}
               />
-            </div>
-          </DisclosureContent>
-        </Disclosure>
-      )}
-
-      {/* Exceptional Account Recovery & Security (Preview Mode) */}
-      {previewMode && (
-        <Disclosure
-          open={recoveryOpen}
-          onOpenChange={setRecoveryOpen}
-          className="rounded-[var(--radius-panel)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
-        >
-          <DisclosureTrigger>
-            <button
-              type="button"
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 px-6 py-3.5 text-left transition-colors hover:bg-[var(--ds-surface-hover)] rounded-[var(--radius-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-navy)]"
-            >
-              <div className="flex items-center gap-2.5">
-                <ShieldAlert className="size-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
-                <div>
-                  <div className="text-[13px] font-semibold text-[var(--ds-slate)]">
-                    Account Recovery &amp; Security
-                  </div>
-                  <div className="text-[11px] text-[var(--ds-text-muted)]">
-                    Restricted administrative tools for exceptional account recovery only
-                  </div>
-                </div>
-              </div>
-              <ChevronDown
-                className={cn(
-                  'size-4 text-[var(--ds-text-muted)] transition-transform duration-200',
-                  recoveryOpen && 'rotate-180',
-                )}
-                aria-hidden="true"
-              />
-            </button>
-          </DisclosureTrigger>
-
-          <DisclosureContent>
-            <div className="border-t border-[var(--ds-border-subtle)] px-6 py-5 space-y-5">
-              <form onSubmit={handleSaveRecoveryEmail} className="space-y-3">
-                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-                  <div className="flex-1">
-                    <Input
-                      label="Author Portal sign-in email"
-                      type="email"
-                      value={recoveryEmail}
-                      onChange={(e) => setRecoveryEmail(e.target.value)}
-                      placeholder="author@gmail.com"
-                      leadingIcon={<Mail className="size-3.5" />}
-                    />
-                  </div>
-                  <Button type="submit" size="sm" variant="secondary">
-                    Update email
-                  </Button>
-                </div>
-                {recoveryError && (
-                  <p className="text-[12px] font-medium text-[var(--ds-danger-text)]" role="alert">
-                    {recoveryError}
-                  </p>
-                )}
-                {recoveryNotice && (
-                  <p className="text-[12px] font-medium text-[var(--ds-success-text)]" role="status">
-                    {recoveryNotice}
-                  </p>
-                )}
-              </form>
-
-              {(() => {
-                const accountRecord = commercial?.accounts.find((a) => a.authorId === author.id);
-                if (!accountRecord) return null;
-                const isPaused = accountRecord.activationState === 'suspended';
-                const isActive = accountRecord.activationState === 'author_workspace_active';
-                const statusLabel = isActive ? 'Active' : isPaused ? 'Paused' : 'Not yet active';
-                const tone: StatusTone = isActive ? 'success' : isPaused ? 'warning' : 'neutral';
-
-                const handleTogglePortalAccess = () => {
-                  if (!commercial || !onCommercialChange || !previewMode) return;
-                  setRecoveryError('');
-                  setRecoveryNotice('');
-                  try {
-                    const nextState = isPaused ? 'author_workspace_active' : 'suspended';
-                    const updated = updateAuthorActivation(
-                      commercial,
-                      accountRecord.id,
-                      nextState,
-                      new Date().toISOString(),
-                      undefined,
-                      { mode: 'preview' },
-                    );
-                    onCommercialChange(updated);
-                    setRecoveryNotice(
-                      nextState === 'suspended'
-                        ? 'Author portal access paused.'
-                        : 'Author portal access resumed.',
-                    );
-                  } catch (err) {
-                    setRecoveryError(
-                      err instanceof Error ? err.message : 'Unable to change portal access.',
-                    );
-                  }
-                };
-
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ds-border-subtle)] pt-4">
-                    <div className="space-y-0.5">
-                      <div className="text-[12px] font-semibold text-[var(--ds-text)]">
-                        Portal account access
-                      </div>
-                      <Status tone={tone} label={statusLabel} />
-                    </div>
-                    {(isActive || isPaused) && (
-                      <Button size="sm" variant="secondary" onClick={handleTogglePortalAccess}>
-                        {isPaused ? 'Resume portal access' : 'Pause portal access'}
-                      </Button>
-                    )}
-                  </div>
-                );
-              })()}
             </div>
           </DisclosureContent>
         </Disclosure>

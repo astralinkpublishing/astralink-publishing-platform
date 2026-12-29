@@ -81,13 +81,47 @@ export default function AuthorMyRoyaltiesView({ authorName, authorId, statements
   return <div className="space-y-4">
     {bookOptions.length>1&&<div className="max-w-sm"><Select className="min-h-11" aria-label="Filter royalty statements by title" value={selectedBook} onValueChange={value=>{setBookFilter(value);setError('')}} options={[{value:'',label:'All titles'},...bookOptions]}/></div>}
     {!rows.length ? (
-      <section role="status" className={card+' space-y-2 p-5'}>
-        <h2 className="font-semibold text-[var(--ds-navy)]">No statements yet</h2>
-        <p className="text-sm text-[var(--ds-slate)]">
-          {selectedBook ? 'No royalty statement has been shared for this book yet.' : 'Earnings and payments will appear here when your publisher shares a statement.'}
-        </p>
-        {selectedBook && <Button variant="secondary" className="min-h-11" onClick={()=>setBookFilter('')}>Show all titles</Button>}
-      </section>
+      <div className={card + ' grid gap-5 p-5 sm:p-6 lg:grid-cols-2'}>
+        <section aria-label="Royalty earnings" className="space-y-4 tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-[var(--ds-slate)]">Total royalty earnings</span>
+            <Status tone="warning" label="Pending" />
+          </div>
+          <div className="text-4xl font-semibold tracking-tight text-[var(--ds-navy)]">
+            {money(0)}
+          </div>
+          <div className="grid grid-cols-2 gap-4 pt-1">
+            <div>
+              <div className="text-xs text-[var(--ds-slate)]">Royalties received</div>
+              <div className="mt-1 text-lg font-semibold text-[var(--ds-navy)]">{money(0)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--ds-slate)]">Pending payout</div>
+              <div className="mt-1 text-lg font-semibold text-[var(--ds-copper-shadow)]">
+                {money(0)}
+              </div>
+            </div>
+          </div>
+        </section>
+        <section className="flex flex-col justify-between space-y-3 border-t border-[var(--ds-border-subtle)] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-sm font-medium text-[var(--ds-slate)]">Copies sold</span>
+            <strong className="text-2xl tabular-nums text-[var(--ds-navy)]">0</strong>
+          </div>
+          <p className="text-xs text-[var(--ds-text-muted)]">
+            {selectedBook
+              ? 'No royalty statement has been issued for this title yet.'
+              : 'Royalty Dashboard is active. Earnings and statements appear here once reporting periods are published.'}
+          </p>
+          {selectedBook && (
+            <div>
+              <Button variant="secondary" size="sm" onClick={() => setBookFilter('')}>
+                Show all titles
+              </Button>
+            </div>
+          )}
+        </section>
+      </div>
     ) : (
       <>
       <div className={card+' grid gap-5 p-4 sm:p-6 lg:grid-cols-2 lg:gap-6'}>

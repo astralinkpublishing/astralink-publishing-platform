@@ -109,9 +109,9 @@ async function startServer() {
   app.use('/api/account', apiSecurityHeaders, createAccountRouter(auth, db));
   app.use('/api/auth/email-otp', apiSecurityHeaders, createEmailOtpRouter(auth, db));
   app.use('/api/public/consultations', apiSecurityHeaders, createPublicConsultationsRouter(db));
-  // Only the original publishing database has the legacy public roster.
+  // Serve opted-in public author profiles across production and staging (including test authors).
   const feed = createReviewCatalogueFeed({ db, auth, allowPublicProfiles:
-    target === production && process.env.ASTRALINK_ISOLATED_SANDBOX !== 'true' });
+    process.env.ASTRALINK_ISOLATED_SANDBOX !== 'true' });
   app.all('/api/authors/catalogue', apiSecurityHeaders, reviewCatalogueHttpHandler(feed));
   if (process.env.ASTRALINK_ISOLATED_SANDBOX === 'true') {
     app.use('/api/admin/v1/catalogue', apiSecurityHeaders, createIsolatedCatalogueAdminRouter({ db, auth, feed }));

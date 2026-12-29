@@ -360,6 +360,9 @@ export interface PublishingRequestDocumentV1 {
   /** Optional customer-provided intake information; not a signed invoice or legal address. */
   penName?: string;
   billingAddress?: string;
+  language?: string;
+  genre?: string;
+  authorGovtId?: string;
   bookTitle: string;
   manuscriptSummary: string;
   standardTermsRef?: string;
@@ -443,6 +446,11 @@ export interface UpdatePublishingRequestDetailsInputV1 {
   manuscriptSummary?: string;
   customRequirements?: string;
   addRequestedChange?: { summary: string; decisionNote?: string };
+  penName?: string;
+  billingAddress?: string;
+  language?: string;
+  genre?: string;
+  authorGovtId?: string;
 }
 
 export interface UpdatePublishingRequestReviewInputV1 {

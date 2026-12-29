@@ -1793,9 +1793,10 @@ export default function App() {
         )
       ) : route === 'settings' ? (
         <>
-        {(!selected || selected==='agreements') && !loadingWorkspace && (isConnectedAdmin || isPreviewMode) &&
-          <AgreementPreferences key={selected+sessionKey} terms={selected==='agreements'}
-            settings={agreementSettings} preview={isPreviewMode} save={handleSaveAgreementSettings}/>}
+        {selected==='agreements' && !loadingWorkspace && (isConnectedAdmin || isPreviewMode) && (
+          <AgreementPreferences key={selected+sessionKey} terms
+            settings={agreementSettings} preview={isPreviewMode} save={handleSaveAgreementSettings}/>
+        )}
         {!selected && isConnectedAdmin && <details className="mt-5 text-sm">
           <summary className="cursor-pointer py-3">Advanced</summary>
           <div className="grid gap-4 py-3 sm:grid-cols-2">

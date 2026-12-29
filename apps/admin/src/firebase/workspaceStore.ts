@@ -874,6 +874,10 @@ export async function syncAgreementSettings(
     // Existing unversioned templates are v1. Store the version from the first revision onward.
     ...((next.defaultTermsVersion ?? 1) > 1 ? {defaultTermsVersion: next.defaultTermsVersion} : {}),
     publisherName: clampString(next.publisherName, 120),
+    ...(next.publisherLogoDataUrl !== undefined ? {publisherLogoDataUrl: clampString(next.publisherLogoDataUrl,150000)} : {}),
+    ...(next.registrationNumber !== undefined ? {registrationNumber: clampString(next.registrationNumber,60)} : {}),
+    ...(next.annexureRawText !== undefined ? {annexureRawText: clampString(next.annexureRawText,45000)} : {}),
+    ...(typeof next.nextAuthorSequence === 'number' && Number.isFinite(next.nextAuthorSequence) ? {nextAuthorSequence: Math.max(1, Math.min(999999, Math.round(next.nextAuthorSequence)))} : {}),
     ...(next.registeredAddress !== undefined ? {registeredAddress: clampString(next.registeredAddress,300)} : {}),
     ...(next.gstin !== undefined ? {gstin: clampString(next.gstin,20)} : {}),
     ...(next.publisherEmail !== undefined ? {publisherEmail: clampString(next.publisherEmail,120)} : {}),
@@ -1387,6 +1391,10 @@ export async function loadPpmsWorkspaceFromFirestore(): Promise<PpmsWorkspaceSna
     if (agSetSnap.exists()) {
       const raw = stripAudit(agSetSnap.data());
       agreementSettings = {
+        publisherLogoDataUrl: typeof raw.publisherLogoDataUrl === 'string' ? raw.publisherLogoDataUrl : '',
+        registrationNumber: typeof raw.registrationNumber === 'string' ? raw.registrationNumber : '',
+        annexureRawText: typeof raw.annexureRawText === 'string' ? raw.annexureRawText : '',
+        nextAuthorSequence: typeof raw.nextAuthorSequence === 'number' && Number.isFinite(raw.nextAuthorSequence) ? Math.max(1, Math.round(raw.nextAuthorSequence)) : 1,
         publisherName: String(raw.publisherName || DEFAULT_AGREEMENT_SETTINGS.publisherName),
         registeredAddress: String(raw.registeredAddress ?? ""),
         gstin: String(raw.gstin ?? ""),

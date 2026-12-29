@@ -230,7 +230,7 @@ service cloud.firestore {
 
     function isValidAgreementSettings(data) {
       return data.keys().hasAll(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'createdAt', 'updatedAt', 'updatedByUid']) &&
-        data.keys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'registeredAddress', 'gstin', 'publisherEmail', 'publisherPhone', 'publisherWebsite', 'jurisdiction', 'publisherContact', 'defaultTermsVersion', 'createdAt', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'registeredAddress', 'gstin', 'publisherEmail', 'publisherPhone', 'publisherWebsite', 'jurisdiction', 'publisherContact', 'defaultTermsVersion', 'publisherLogoDataUrl', 'registrationNumber', 'annexureRawText', 'nextAuthorSequence', 'createdAt', 'updatedAt', 'updatedByUid']) &&
         isBoundedString(data.publisherName, 1, 120) &&
         isBoundedString(data.publisherTagline, 0, 200) &&
         isOptionalBoundedString(data, 'registeredAddress', 300) &&
@@ -245,6 +245,10 @@ service cloud.firestore {
         isBoundedString(data.adminSignatureDataUrl, 0, 120000) &&
         isBoundedMapList(data.defaultTermsSections, 30) &&
         isOptionalBoundedInt(data, 'defaultTermsVersion', 1, 2147483647) &&
+        isOptionalBoundedString(data, 'publisherLogoDataUrl', 150000) &&
+        isOptionalBoundedString(data, 'registrationNumber', 60) &&
+        isOptionalBoundedString(data, 'annexureRawText', 45000) &&
+        isOptionalBoundedInt(data, 'nextAuthorSequence', 1, 999999) &&
         data.updatedByUid == request.auth.uid;
     }
 
@@ -748,7 +752,7 @@ service cloud.firestore {
         incoming().get('defaultTermsVersion', 1) <= existing().get('defaultTermsVersion', 1) + 1 &&
         (incoming().defaultTermsSections == existing().defaultTermsSections ||
           incoming().get('defaultTermsVersion', 1) == existing().get('defaultTermsVersion', 1) + 1) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'registeredAddress', 'gstin', 'publisherEmail', 'publisherPhone', 'publisherWebsite', 'jurisdiction', 'publisherContact', 'defaultTermsVersion', 'updatedAt', 'updatedByUid']) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['publisherName', 'publisherTagline', 'signatoryName', 'signatoryDesignation', 'adminSignatureDataUrl', 'defaultTermsSections', 'registeredAddress', 'gstin', 'publisherEmail', 'publisherPhone', 'publisherWebsite', 'jurisdiction', 'publisherContact', 'defaultTermsVersion', 'publisherLogoDataUrl', 'registrationNumber', 'annexureRawText', 'nextAuthorSequence', 'updatedAt', 'updatedByUid']) &&
         isAdmin();
       allow delete: if false;
     }

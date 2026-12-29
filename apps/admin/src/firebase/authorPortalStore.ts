@@ -88,6 +88,13 @@ export function hydrateCanonicalAuthor(
       typeof profile.showOnOurAuthors === 'boolean'
         ? profile.showOnOurAuthors
         : fallback?.showOnOurAuthors,
+    royaltyPortalAccess:
+      typeof profile.royaltyPortalAccess === 'boolean'
+        ? profile.royaltyPortalAccess
+        : fallback?.royaltyPortalAccess,
+    royaltyPortalGrantedAt:
+      (typeof profile.royaltyPortalGrantedAt === 'string' && profile.royaltyPortalGrantedAt) ||
+      fallback?.royaltyPortalGrantedAt,
     publishedBooksCount:
       typeof profile.publishedBooksCount === 'number'
         ? profile.publishedBooksCount

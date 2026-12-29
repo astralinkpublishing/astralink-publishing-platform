@@ -70,6 +70,7 @@ export type AdminAuthorProfilePatch = AuthorPortalProfilePatch & {
   testimonial?: string;
   displayOrder?: number;
   showOnOurAuthors?: boolean;
+  allowIncomplete?: boolean;
 };
 
 export type AuthorPortalProfilePatch = {
@@ -960,7 +961,7 @@ export function applyAdminFullProfileUpdate(
     showOnOurAuthors: nextShowOnOurAuthors,
   };
 
-  if (nextShowOnOurAuthors) {
+  if (nextShowOnOurAuthors && !patch.allowIncomplete) {
     const readiness = evaluatePublicProfileReadiness(candidate);
     if (!readiness.ready) {
       throw new Error(
@@ -985,6 +986,7 @@ export function applyAdminPublicVisibilityUpdate(
   authorId: string,
   input: {
     showOnOurAuthors: boolean;
+    allowIncomplete?: boolean;
     category?: string;
     role?: string;
     displayOrder?: number;
@@ -997,7 +999,7 @@ export function applyAdminPublicVisibilityUpdate(
   }
   const current = authors[index];
   const readiness = evaluatePublicProfileReadiness(current);
-  if (input.showOnOurAuthors && !readiness.ready) {
+  if (input.showOnOurAuthors && !readiness.ready && !input.allowIncomplete) {
     throw new Error(
       `Profile is locked from "Our Authors" until these details are added: ${readiness.missing.join(', ')}.`,
     );

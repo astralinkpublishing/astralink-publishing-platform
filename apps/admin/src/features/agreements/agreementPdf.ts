@@ -6,6 +6,7 @@ import {
   PUBLISHING_TEAM_CONTACT,
   getAuthoritativePlan,
   resolveAgreementClauses,
+  resolveMasterAnnexureText,
   resolveTerms,
   rightsLabels,
 } from './agreementModel.ts';
@@ -131,6 +132,14 @@ async function rasterizeImageUrlToPng(
   });
 }
 
+async function loadPublisherLogoPng(customLogoDataUrl?: string): Promise<string | null> {
+  if (customLogoDataUrl && customLogoDataUrl.trim()) {
+    const custom = await rasterizeImageUrlToPng(customLogoDataUrl.trim(), 520, 146);
+    if (custom) return custom;
+  }
+  return loadAstralinkLogoPng();
+}
+
 async function loadAstralinkLogoPng(): Promise<string | null> {
   const baseUrl =
     typeof import.meta !== 'undefined' &&
@@ -171,6 +180,8 @@ type ResolvedPublisherHeader = {
   publisherName: string;
   registeredAddress: string;
   gstin: string;
+  registrationNumber: string;
+  signatoryDesignation: string;
   email: string;
   phone: string;
   website: string;
@@ -191,6 +202,8 @@ function resolvePublisherHeader(
     settings?.registeredAddress?.trim() ||
     PUBLISHING_TEAM_CONTACT.cityState;
   const gstin = embeddedMeta?.gstin?.trim() || settings?.gstin?.trim() || '';
+  const registrationNumber = settings?.registrationNumber?.trim() || '';
+  const signatoryDesignation = settings?.signatoryDesignation?.trim() || 'Authorized Signatory';
   const email =
     embeddedMeta?.email?.trim() ||
     settings?.publisherEmail?.trim() ||
@@ -217,6 +230,8 @@ function resolvePublisherHeader(
     publisherName,
     registeredAddress,
     gstin,
+    registrationNumber,
+    signatoryDesignation,
     email,
     phone,
     website,
@@ -317,8 +332,14 @@ function drawEditorialHeader(
       doc.text(line, pageWidth - margin, rightY, { align: 'right' });
       rightY += 3.5;
     }
-    if (pub.gstin) {
-      doc.text(`GSTIN: ${pdfSafeText(pub.gstin)}`, pageWidth - margin, rightY, { align: 'right' });
+    if (pub.gstin || pub.registrationNumber) {
+      const taxLine = [
+        pub.gstin ? `GSTIN: ${pub.gstin}` : '',
+        pub.registrationNumber ? `Reg. No: ${pub.registrationNumber}` : '',
+      ]
+        .filter(Boolean)
+        .join('  |  ');
+      doc.text(pdfSafeText(taxLine), pageWidth - margin, rightY, { align: 'right' });
       rightY += 3.5;
     }
     const contactLines = doc.splitTextToSize(pdfSafeText(pub.contactLine), rightColW).slice(0, 2);
@@ -401,8 +422,11 @@ function drawPartiesBlock(
   y: number,
   pub: ResolvedPublisherHeader,
   author: {
+    authorId?: string | null;
     name: string;
     penName?: string;
+    phone?: string;
+    govtId?: string;
     email?: string;
     address?: string;
   },
@@ -414,16 +438,21 @@ function drawPartiesBlock(
 
   const pubLines = [
     pub.registeredAddress,
-    pub.gstin ? `GSTIN: ${pub.gstin}` : '',
+    [pub.gstin ? `GSTIN: ${pub.gstin}` : '', pub.registrationNumber ? `Reg: ${pub.registrationNumber}` : '']
+      .filter(Boolean)
+      .join(' | '),
     pub.contactLine,
   ]
     .filter(Boolean)
     .flatMap((l) => doc.splitTextToSize(pdfSafeText(l), colW - 8));
 
   const authorLines = [
+    [author.authorId ? `Author ID: ${author.authorId}` : '', author.govtId ? `ID / PAN: ${author.govtId}` : '']
+      .filter(Boolean)
+      .join(' | '),
     author.penName ? `Pen Name: ${author.penName}` : '',
-    author.email || '',
-    author.address || '',
+    [author.phone || '', author.email || ''].filter(Boolean).join(' | '),
+    author.address ? `Address: ${author.address}` : '',
   ]
     .filter(Boolean)
     .flatMap((l) => doc.splitTextToSize(pdfSafeText(l), colW - 8));
@@ -843,9 +872,15 @@ export async function downloadAgreementPdf(
 export type CanonicalAgreementPdfInput = {
   agreementId: string;
   revision: number;
+  authorId?: string | null;
   bookTitle: string;
+  bookLanguage?: string;
+  bookGenre?: string;
+  manuscriptSummary?: string;
   authorName: string;
   authorEmail?: string;
+  authorPhone?: string;
+  authorGovtId?: string;
   penName?: string;
   billingAddress?: string;
   planName: string;
@@ -897,7 +932,7 @@ export async function buildCanonicalAgreementPdfDocument(
   const contentWidth = pageWidth - margin * 2;
   const bottomSafeY = pageHeight - 22;
 
-  const logoPng = await loadAstralinkLogoPng();
+  const logoPng = await loadPublisherLogoPng(input.settings?.publisherLogoDataUrl);
   const refLine = `Ref: ${input.agreementId} - Revision ${input.revision} - Jurisdiction: ${pub.jurisdiction}`;
 
   let y = drawEditorialHeader(
@@ -946,19 +981,25 @@ export async function buildCanonicalAgreementPdfDocument(
     y += 5;
   };
 
-  // Parties Block
+  // Parties Block (Publisher + Author Profile Details)
   y = drawPartiesBlock(doc, margin, contentWidth, y, pub, {
+    authorId: input.authorId,
     name: input.authorName,
     penName: input.penName,
+    phone: input.authorPhone,
+    govtId: input.authorGovtId,
     email: input.authorEmail,
     address: input.billingAddress,
   });
 
-  // Annexure A: Commercial Schedule
-  sectionHeading('Annexure A - Author & Publishing Package');
+  // Section 1: Book & Selected Publishing Plan Details
+  sectionHeading('1. Book Details & Selected Publishing Plan');
   const scheduleRows: [string, string][] = [
-    ['Work Title', input.bookTitle],
-    ['Publishing Plan', input.planName],
+    ['Book Title', input.bookTitle],
+    ...(input.bookLanguage ? [['Book Language', input.bookLanguage] as [string, string]] : []),
+    ...(input.bookGenre ? [['Book Genre', input.bookGenre] as [string, string]] : []),
+    ...(input.manuscriptSummary ? [['Book / Manuscript Details', input.manuscriptSummary] as [string, string]] : []),
+    ['Selected Publishing Plan', input.planName],
     ...(typeof input.basePricePaise === 'number' ? [['Plan List Price', formatMoneyPaise(input.basePricePaise)] as [string, string]] : []),
     ...(typeof input.agreedAmountPaise === 'number' ? [['Agreed Publishing Total', formatMoneyPaise(input.agreedAmountPaise)] as [string, string]] : []),
     ...(input.paymentScheduleSummary ? [['Payment Schedule', input.paymentScheduleSummary] as [string, string]] : []),
@@ -1034,9 +1075,10 @@ export async function buildCanonicalAgreementPdfDocument(
     y += 2;
   }
 
-  // Annexure B: Legal Document / Terms
-  sectionHeading('Annexure B - Standard Publishing Terms');
-  const rawLines = (cleanLegalBody || 'Standard publishing terms will be finalized before signing.')
+  // Section 2: Master Annexure (Single-Paste Publishing Rights & Terms)
+  sectionHeading('2. Annexure - Publishing Rights & Terms');
+  const fallbackMasterText = resolveMasterAnnexureText(input.settings);
+  const rawLines = (cleanLegalBody || fallbackMasterText || 'Standard publishing terms will be finalized before signing.')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
@@ -1106,11 +1148,26 @@ export async function buildCanonicalAgreementPdfDocument(
   doc.setFontSize(8);
   doc.setTextColor(...NAVY);
   doc.text(pdfSafeText(`FOR ${pub.publisherName.toUpperCase()} (PUBLISHER)`), leftX + 4, y + 6);
+  const pubSigImg =
+    input.settings?.adminSignatureDataUrl && (input.publisherSignature?.typedName || input.executed)
+      ? await rasterizeImageUrlToPng(input.settings.adminSignatureDataUrl, 360, 110)
+      : null;
   if (input.publisherSignature?.typedName) {
-    doc.setFont('times', 'italic');
-    doc.setFontSize(13);
-    doc.setTextColor(...NAVY);
-    doc.text(pdfSafeText(input.publisherSignature.typedName), leftX + 4, y + 17);
+    if (pubSigImg) {
+      try {
+        doc.addImage(pubSigImg, 'PNG', leftX + 4, y + 8, 38, 10.5);
+      } catch {
+        doc.setFont('times', 'italic');
+        doc.setFontSize(13);
+        doc.setTextColor(...NAVY);
+        doc.text(pdfSafeText(input.publisherSignature.typedName), leftX + 4, y + 17);
+      }
+    } else {
+      doc.setFont('times', 'italic');
+      doc.setFontSize(13);
+      doc.setTextColor(...NAVY);
+      doc.text(pdfSafeText(input.publisherSignature.typedName), leftX + 4, y + 17);
+    }
     doc.setDrawColor(...RULE);
     doc.line(leftX + 4, y + 19.5, leftX + boxW - 4, y + 19.5);
     doc.setFont('times', 'bold');

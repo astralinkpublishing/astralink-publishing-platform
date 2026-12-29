@@ -110,6 +110,8 @@ export type Author = {
   profileUnlockedByAgreementId?: string;
   executedAgreementIds?: string[];
   publishedBooksCount?: number;
+  royaltyPortalAccess?: boolean;
+  royaltyPortalGrantedAt?: string;
   bankVerificationStatus?: BankVerificationStatus;
   bankVerifiedAt?: string;
   bankVerifiedBy?: string;

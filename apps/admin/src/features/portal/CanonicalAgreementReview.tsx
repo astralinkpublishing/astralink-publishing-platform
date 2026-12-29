@@ -19,7 +19,6 @@ import SignaturePadCanvas from '../agreements/SignaturePadCanvas';
 import {normalizeSignatureAppearance} from '../agreements/signatureAppearance';
 import {
   AGREEMENT_CUSTOMIZATION_PLACEHOLDER,
-  PLAN_CUSTOMIZATION_PLACEHOLDER,
 } from '../agreements/agreementModel';
 import AgreementPaymentSummaryPanel from '../commercial/components/AgreementPaymentSummaryPanel';
 
@@ -269,8 +268,17 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
     return {
       agreementId: review.agreementId,
       revision: review.approvedRevision,
+      authorId: review.authorId ?? null,
       bookTitle: review.contract.bookTitle,
+      bookLanguage: review.language || undefined,
+      bookGenre: review.genre || undefined,
+      manuscriptSummary: review.manuscriptSummary || undefined,
       authorName: review.contract.authorName,
+      authorEmail: review.authorEmail || undefined,
+      authorPhone: review.authorPhone || undefined,
+      authorGovtId: review.authorGovtId || undefined,
+      penName: review.penName || undefined,
+      billingAddress: review.billingAddress || undefined,
       planName: plan.planName,
       basePricePaise: plan.basePricePaise,
       agreedAmountPaise: negotiated.agreedAmountPaise,
@@ -553,21 +561,32 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
                       <p className="text-xs text-[var(--ds-text-muted)]">Last request: {review.authorReview.note}</p>
                     )}
                     {!review.executed && (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="space-y-1.5">
-                          <label htmlFor={`canonical-plan-note-${review.agreementId}`} className="text-xs font-medium text-[var(--ds-slate)]">Note about plan</label>
-                          <textarea id={`canonical-plan-note-${review.agreementId}`} aria-label="Changes to your plan" rows={2} maxLength={1500} className="w-full rounded-lg border border-[var(--ds-border)] bg-white p-2.5 text-sm" value={planNote} onChange={e=>setPlanNote(e.target.value)} disabled={busy} placeholder={PLAN_CUSTOMIZATION_PLACEHOLDER}/>
-                          {typeof api.addCustomizationComment==='function' && planNote.trim() && (
-                            <Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('plan')}>Send plan note</Button>
-                          )}
-                        </div>
-                        <div className="space-y-1.5">
-                          <label htmlFor={`canonical-terms-note-${review.agreementId}`} className="text-xs font-medium text-[var(--ds-slate)]">Note about agreement</label>
-                          <textarea id={`canonical-terms-note-${review.agreementId}`} aria-label="Changes to your agreement" rows={2} maxLength={1500} className="w-full rounded-lg border border-[var(--ds-border)] bg-white p-2.5 text-sm" value={note} onChange={e=>setNote(e.target.value)} disabled={busy} placeholder={AGREEMENT_CUSTOMIZATION_PLACEHOLDER}/>
-                          {typeof api.addCustomizationComment==='function' && note.trim() && (
-                            <Button size="sm" variant="secondary" loading={busy} leadingIcon={<Send size={13}/>} onClick={()=>void postThreadComment('agreement')}>Send agreement note</Button>
-                          )}
-                        </div>
+                      <div className="space-y-2">
+                        <label htmlFor={`canonical-terms-note-${review.agreementId}`} className="text-xs font-semibold text-[var(--ds-slate)]">
+                          Comment / Change Request
+                        </label>
+                        <textarea
+                          id={`canonical-terms-note-${review.agreementId}`}
+                          aria-label="Comment or change request"
+                          rows={3}
+                          maxLength={1500}
+                          className="w-full rounded-xl border border-[var(--ds-border)] bg-white p-3 text-sm"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          disabled={busy}
+                          placeholder={AGREEMENT_CUSTOMIZATION_PLACEHOLDER}
+                        />
+                        {typeof api.addCustomizationComment === 'function' && note.trim() && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={busy}
+                            leadingIcon={<Send size={13} />}
+                            onClick={() => void postThreadComment('agreement')}
+                          >
+                            Send Comment
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -579,21 +598,24 @@ export default function CanonicalAgreementReview({api,onDashboard,paymentHref,on
               key={review.agreementId} load={() => api.getAgreementPaymentSummary(review.agreementId)} sandboxApi={api} />}
           </div>}
 
-          <Dialog open={changeOpen} onOpenChange={open=>{if(!busy)setChangeOpen(open);}} title="Request changes" maxWidth="sm">
+          <Dialog open={changeOpen} onOpenChange={open=>{if(!busy)setChangeOpen(open);}} title="Request Changes" maxWidth="sm">
             <div className="space-y-3 min-w-0">
               {error&&<p role="alert" className="text-sm text-[var(--ds-danger-text)]">{error}</p>}
-              {(
-                <label className="block text-sm font-medium text-[var(--ds-text)]">
-                  Changes to your plan <span className="font-normal text-[var(--ds-text-muted)]">(optional)</span>
-                  <textarea rows={3} maxLength={1500} className="mt-1 block w-full min-w-0 rounded-md border border-[var(--ds-border)] p-2.5 text-base sm:text-sm" value={planNote} onChange={e=>setPlanNote(e.target.value)} disabled={busy}/>
-                </label>
-              )}
-              <label className="block text-sm font-medium text-[var(--ds-text)]">
-                Changes to your agreement (optional)
-                <textarea rows={4} maxLength={1500} className="mt-1 block w-full min-w-0 rounded-md border border-[var(--ds-border)] p-2.5 text-base sm:text-sm" value={note} onChange={e=>setNote(e.target.value)} disabled={busy} placeholder="Describe the adjustments you would like before signing"/>
+              <label className="block space-y-1.5 text-sm font-medium text-[var(--ds-text)]">
+                <span>Describe the changes needed (Profile, Plan, or Agreement)</span>
+                <textarea
+                  rows={4}
+                  maxLength={1500}
+                  className="block w-full min-w-0 rounded-xl border border-[var(--ds-border)] p-3 text-base sm:text-sm"
+                  value={note}
+                  onChange={e=>setNote(e.target.value)}
+                  disabled={busy}
+                  placeholder="Write any corrections to your name/address, plan details, or agreement terms..."
+                />
               </label>
-              <p className="text-xs text-[var(--ds-text-muted)]">Your draft notes will be submitted once and cleared after sending.</p>
-              <Button className="min-h-11" variant="primary" loading={busy} disabled={(!note.trim()&&!planNote.trim())||busy} onClick={()=>void requestChanges()}>Send request</Button>
+              <Button className="min-h-11 w-full" variant="primary" loading={busy} disabled={!note.trim()||busy} onClick={()=>void requestChanges()}>
+                Send Change Request
+              </Button>
             </div>
           </Dialog>
 

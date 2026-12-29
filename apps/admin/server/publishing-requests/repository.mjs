@@ -360,6 +360,15 @@ function archiveDocIdFor(requestId, revision) {
 function buildAgreementReviewView(doc, firstPartySigningEnabled) {
   return {
     agreementId: doc.id,
+    authorId: doc.authorId ?? null,
+    authorEmail: doc.authorEmail ?? '',
+    authorPhone: doc.authorPhone ?? '',
+    penName: doc.penName ?? '',
+    billingAddress: doc.billingAddress ?? '',
+    language: doc.language ?? '',
+    genre: doc.genre ?? '',
+    authorGovtId: doc.authorGovtId ?? '',
+    manuscriptSummary: doc.manuscriptSummary ?? '',
     requestRevision: doc.revision,
     approvedRevision: doc.approvedRevision,
     approvedCanonicalSha256: doc.approvedCanonicalSha256,
@@ -1052,6 +1061,26 @@ export function createPublishingRequestService({
           patch.customRequirements !== undefined
             ? String(patch.customRequirements).trim().slice(0, 2000)
             : current.customRequirements;
+        const nextPenName =
+          patch.penName !== undefined
+            ? String(patch.penName).trim().slice(0, 120)
+            : current.penName;
+        const nextBillingAddress =
+          patch.billingAddress !== undefined
+            ? String(patch.billingAddress).trim().slice(0, 400)
+            : current.billingAddress;
+        const nextLanguage =
+          patch.language !== undefined
+            ? String(patch.language).trim().slice(0, 80)
+            : current.language;
+        const nextGenre =
+          patch.genre !== undefined
+            ? String(patch.genre).trim().slice(0, 120)
+            : current.genre;
+        const nextAuthorGovtId =
+          patch.authorGovtId !== undefined
+            ? String(patch.authorGovtId).trim().slice(0, 60)
+            : current.authorGovtId;
 
         let nextChanges = current.requestedChanges ?? [];
         if (patch.addRequestedChange !== undefined && patch.addRequestedChange !== null) {
@@ -1103,6 +1132,9 @@ export function createPublishingRequestService({
           }
         }
 
+        const crmPath = isStaff && current.authorId ? `crm_authors/${current.authorId}` : null;
+        const crmSnap = crmPath ? await tx.get(crmPath) : null;
+
         const nextDoc = {
           ...current,
           authorName: nextAuthorName,
@@ -1110,6 +1142,11 @@ export function createPublishingRequestService({
           bookTitle: nextBookTitle,
           manuscriptSummary: nextManuscriptSummary,
           customRequirements: nextCustomRequirements,
+          ...(nextPenName !== undefined ? { penName: nextPenName } : {}),
+          ...(nextBillingAddress !== undefined ? { billingAddress: nextBillingAddress } : {}),
+          ...(nextLanguage !== undefined ? { language: nextLanguage } : {}),
+          ...(nextGenre !== undefined ? { genre: nextGenre } : {}),
+          ...(nextAuthorGovtId !== undefined ? { authorGovtId: nextAuthorGovtId } : {}),
           requestedChanges: nextChanges,
           // Material edits invalidate any unexecuted approval digest
           approvedRevision: null,
@@ -1137,6 +1174,22 @@ export function createPublishingRequestService({
           });
         }
 
+        if (crmPath && crmSnap?.exists) {
+          const prevCrm = crmSnap.data();
+          tx.set(
+            crmPath,
+            {
+              ...prevCrm,
+              name: nextAuthorName,
+              ...(nextAuthorPhone ? { phone: nextAuthorPhone, mobileNumber: nextAuthorPhone } : {}),
+              ...(nextPenName !== undefined ? { penName: nextPenName } : {}),
+              ...(nextBillingAddress ? { address: nextBillingAddress } : {}),
+              ...(nextAuthorGovtId ? { panNumber: nextAuthorGovtId } : {}),
+              updatedAt: nowIso,
+            },
+            { merge: true },
+          );
+        }
         tx.set(path, nextDoc);
         appendAuditEventInTransaction(tx, {
           collection: PUBLISHING_REQUEST_AUDIT_COLLECTION,

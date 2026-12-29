@@ -37,30 +37,10 @@ export function agreementDraftTemplate(request:PublishingRequestDocumentV1):stri
  ].join('\n');
 }
 
-import type {PublisherAgreementSettings} from '../../agreements/agreementModel';
+import { resolveMasterAnnexureText } from '../../agreements/agreementModel.ts';
+import type { PublisherAgreementSettings } from '../../agreements/agreementModel.ts';
 
-// Price and negotiated conditions belong to the authoritative commercial
-// snapshot. Never copy mutable amounts into the saved legal text.
-export function masterDraft(r:PublishingRequestDocumentV1,s:PublisherAgreementSettings){
-  const line=(v:string)=>v.replace(/[\r\n]+/g,' ').trim();
-  const contact = [s.publisherEmail?.trim(), s.publisherPhone?.trim()].filter(Boolean).join(' · ') || s.publisherContact?.trim() || '';
-  return [
-    'Publisher: '+line(s.publisherName),
-    s.registeredAddress?'Registered address: '+line(s.registeredAddress):'',
-    s.gstin?'GSTIN: '+line(s.gstin):'',
-    s.publisherEmail?'Email: '+line(s.publisherEmail):'',
-    s.publisherPhone?'Phone: '+line(s.publisherPhone):'',
-    s.publisherWebsite?'Website: '+line(s.publisherWebsite):'',
-    contact?'Contact: '+line(contact):'',
-    s.jurisdiction?'Jurisdiction: '+line(s.jurisdiction):'',
-    'This agreement is between '+line(s.publisherName)+' and '+line(r.authorName)+' for publication of “'+line(r.bookTitle)+'”.',
-    'Author email: '+line(r.authorEmail),
-    r.penName?'Pen name: '+line(r.penName):'',
-    r.billingAddress?'Billing address: '+line(r.billingAddress):'',
-    'The approved plan and commercial schedule form Annexure A.',
-    'Licence scope (language, formats, territory and duration): [REVIEW: Confirm licence scope]',
-    'Annexure B · Standard terms · v'+(s.defaultTermsVersion??1),
-    ...s.defaultTermsSections.map(c=>c.heading+'\n'+c.body)
-  ].filter(Boolean).join('\n\n');
+export function masterDraft(_r: PublishingRequestDocumentV1, s: PublisherAgreementSettings): string {
+  return resolveMasterAnnexureText(s);
 }
 

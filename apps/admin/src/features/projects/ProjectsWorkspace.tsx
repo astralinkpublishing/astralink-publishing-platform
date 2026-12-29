@@ -13,7 +13,6 @@ import {
   Search,
 } from 'lucide-react';
 import type { CommercialOperationsAdapter, CommercialPlan } from '../../backend/commercialOperations';
-import {SignedAgreementTerms,ConnectedPayments} from '../commercial/components/ConnectedCommercial';
 import type { PublishingOperationsAdapter } from '../../backend/publishingOperations';
 import type { ExternalToolsConfig } from '../../domain/externalTools';
 import { Button, Input, SegmentedProgress, Select } from '../../design-system';
@@ -25,7 +24,7 @@ import type { RoyaltyState } from '../royalties/royaltyModel';
 import type { AuthorSubmissionsState } from '../submissions/types';
 import type { SupportState } from '../support/supportModel';
 import {
-  SIMPLE_BOOK_STEPS,
+  ADMIN_BOOK_SECTIONS,
   computeBookProductionSummary,
   computeProjectHeaderIndicators,
   createDefaultDraftParts,
@@ -34,13 +33,13 @@ import {
   createInitialPublishingProgress,
 } from './bookProductionModel';
 import type {
+  AdminBookSectionId,
   BookCoverState,
   BookDraftPart,
   BookProductionNotification,
   BookProductionState,
   EditionIsbnRecord,
   PublishingProgressState,
-  SimpleBookStepId,
 } from './bookProductionModel';
 import {
   getPreviewBookProduction,
@@ -58,8 +57,6 @@ import {
   AuthorCopiesStageView,
   BookCoverArt,
   BookCoverStageView,
-  CoverIdeaStageView,
-  FormattedProofStageView,
   IsbnStageView,
   ManuscriptStageView,
   PublishedLinksStageView,
@@ -530,24 +527,30 @@ export default function ProjectsWorkspace({
       commercial,
     });
 
-    const stepMap: Record<string, SimpleBookStepId> = {
+    const stepMap: Record<string, AdminBookSectionId> = {
       manuscript: 'manuscript',
-      'cover-idea': 'cover-idea',
-      'proof-approval': 'proof-approval',
-      draft: 'proof-approval',
-      'final-approval': 'proof-approval',
-      'cover-approval': 'cover-approval',
-      cover: 'cover-approval',
+      'proof-approval': 'manuscript',
+      draft: 'manuscript',
+      'final-approval': 'manuscript',
+      cover: 'cover',
+      'cover-idea': 'cover',
+      'cover-approval': 'cover',
       isbn: 'isbn',
       'author-copies': 'author-copies',
       'published-links': 'published-links',
       publishing: 'published-links',
     };
-    const activeSimpleStep: SimpleBookStepId =
+    const activeSection: AdminBookSectionId =
       (initialTab && stepMap[initialTab]) ||
       stepMap[summary.currentStage] ||
       'manuscript';
-    const activeStage = activeSimpleStep;
+    const activeStage = activeSection;
+    const currentIdx = ADMIN_BOOK_SECTIONS.findIndex((s) => s.id === activeSection);
+    const prevSection = currentIdx > 0 ? ADMIN_BOOK_SECTIONS[currentIdx - 1] : null;
+    const nextSection =
+      currentIdx >= 0 && currentIdx < ADMIN_BOOK_SECTIONS.length - 1
+        ? ADMIN_BOOK_SECTIONS[currentIdx + 1]
+        : null;
     const active = selectedProject.state === 'active' && !selectedProject.publishedDemo;
 
     const handleStageSelect = (stage: string) => {
@@ -722,60 +725,78 @@ export default function ProjectsWorkspace({
           />
         </section>
 
-        {/* 5. Seven-step clean linear workflow navigation */}
-        <nav className="book-stage-nav" role="tablist" aria-label="Book project workflow">
-          {SIMPLE_BOOK_STEPS.map((step) => {
-            const isSelected = activeSimpleStep === step.id;
+        {/* 5. Five consolidated filled-pill sections */}
+        <nav
+          role="tablist"
+          aria-label="Book project sections"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5"
+        >
+          {ADMIN_BOOK_SECTIONS.map((sec) => {
+            const isSelected = activeSection === sec.id;
             const stepDone =
-              (step.id === 'manuscript' && summary.stages.manuscript.status === 'done') ||
-              (step.id === 'cover-idea' &&
-                (Boolean(prod.cover.preferences.concept || prod.cover.preferences.colors || prod.cover.preferences.suggestions) ||
-                  prod.cover.preferences.referenceImages.length > 0 ||
-                  summary.stages.cover.status === 'done')) ||
-              (step.id === 'proof-approval' && summary.stages.draft.status === 'done') ||
-              (step.id === 'cover-approval' && summary.stages.cover.status === 'done') ||
-              (step.id === 'isbn' && summary.stages.isbn.status === 'done') ||
-              (step.id === 'author-copies' &&
+              (sec.id === 'manuscript' &&
+                summary.stages.manuscript.status === 'done' &&
+                summary.stages.draft.status === 'done') ||
+              (sec.id === 'cover' && summary.stages.cover.status === 'done') ||
+              (sec.id === 'isbn' && summary.stages.isbn.status === 'done') ||
+              (sec.id === 'author-copies' &&
                 ['not_applicable', 'dispatched', 'delivered'].includes(
                   prod.publishing.authorCopiesDispatch?.status ?? '',
                 )) ||
-              (step.id === 'published-links' && summary.stages.publishing.status === 'done');
+              (sec.id === 'published-links' && summary.stages.publishing.status === 'done');
 
             return (
               <button
-                key={step.id}
+                key={sec.id}
                 type="button"
                 role="tab"
-                id={`book-stage-tab-${step.id}`}
+                id={`book-stage-tab-${sec.id}`}
                 aria-selected={isSelected}
-                aria-controls={`book-stage-panel-${step.id}`}
-                className="book-stage-nav__item"
-                data-status={stepDone ? 'done' : isSelected ? 'active' : 'upcoming'}
-                onClick={() => handleStageSelect(step.id)}
+                aria-controls={`book-stage-panel-${sec.id}`}
+                onClick={() => handleStageSelect(sec.id)}
+                className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#0A2A66] text-white shadow-sm'
+                    : stepDone
+                      ? 'bg-[#ECFDF5] text-[#166534] hover:bg-[#DCFCE7]'
+                      : 'text-[#334155] hover:bg-white'
+                }`}
               >
-                <span className="book-stage-nav__index" aria-hidden="true">
-                  {stepDone ? <Check className="size-3.5" /> : step.order}
+                <span
+                  className={`grid size-5 place-items-center rounded-full text-xs font-bold ${
+                    isSelected
+                      ? 'bg-white/20 text-white'
+                      : stepDone
+                        ? 'bg-[#166534] text-white'
+                        : 'bg-[#E2E8F0] text-[#475569]'
+                  }`}
+                >
+                  {stepDone ? <Check className="size-3" /> : sec.order}
                 </span>
-                <span>{step.label}</span>
+                <span className="whitespace-nowrap">{sec.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* 6. Current stage full-width workspace */}
+        {/* 6. Active section workspace */}
         <div
           role="tabpanel"
-          id={`book-stage-panel-${activeSimpleStep}`}
-          aria-labelledby={`book-stage-tab-${activeSimpleStep}`}
+          id={`book-stage-panel-${activeSection}`}
+          aria-labelledby={`book-stage-tab-${activeSection}`}
           className="book-workspace__stage-panel"
         >
-          {activeSimpleStep === 'manuscript' && (
+          {activeSection === 'manuscript' && (
             <ManuscriptStageView
               project={selectedProject}
               author={author}
               projects={state}
               submissions={submissions}
               summary={summary}
+              draftParts={prod.draftParts}
+              onChangeDraftParts={handlePreviewDraftPartsChange}
+              onProductionUpdated={handleProductionUpdated}
+              onPushNotification={demo ? pushPreviewNotification : undefined}
               active={active}
               demo={demo}
               publishingApi={publishingApi}
@@ -785,29 +806,7 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeSimpleStep === 'cover-idea' && (
-            <CoverIdeaStageView
-              project={selectedProject}
-              coverState={prod.cover}
-              demo={demo}
-              publishingApi={publishingApi}
-            />
-          )}
-
-          {activeSimpleStep === 'proof-approval' && (
-            <FormattedProofStageView
-              project={selectedProject}
-              draftParts={prod.draftParts}
-              onChangeDraftParts={handlePreviewDraftPartsChange}
-              onProductionUpdated={handleProductionUpdated}
-              onPushNotification={demo ? pushPreviewNotification : undefined}
-              active={active}
-              demo={demo}
-              publishingApi={publishingApi}
-            />
-          )}
-
-          {activeSimpleStep === 'cover-approval' && (
+          {activeSection === 'cover' && (
             <BookCoverStageView
               project={selectedProject}
               author={author}
@@ -821,7 +820,7 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeSimpleStep === 'isbn' && (
+          {activeSection === 'isbn' && (
             <IsbnStageView
               project={selectedProject}
               author={author}
@@ -831,13 +830,14 @@ export default function ProjectsWorkspace({
               onProductionUpdated={handleProductionUpdated}
               onPushNotification={demo ? pushPreviewNotification : undefined}
               onUpdateProjects={onChange}
+              onPersistedProject={onPersistedProject}
               active={active}
               demo={demo}
               publishingApi={publishingApi}
             />
           )}
 
-          {activeSimpleStep === 'author-copies' && (
+          {activeSection === 'author-copies' && (
             <AuthorCopiesStageView
               project={selectedProject}
               publishingProgress={prod.publishing}
@@ -848,7 +848,7 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeSimpleStep === 'published-links' && (
+          {activeSection === 'published-links' && (
             <PublishedLinksStageView
               project={selectedProject}
               ops={ops}
@@ -864,28 +864,32 @@ export default function ProjectsWorkspace({
           )}
         </div>
 
-        {!demo&&commercialApi?.configured&&<details className="rounded-lg border border-[var(--ds-border)] p-4 space-y-3 min-w-0"><summary className="cursor-pointer text-sm font-medium">Agreement &amp; payments</summary><SignedAgreementTerms key={selectedProject.id} api={commercialApi} projectId={selectedProject.id}/><ConnectedPayments key={selectedProject.id+':payments'} api={commercialApi} projectId={selectedProject.id} publishingApi={publishingApi}/></details>}
+        {/* 7. Clean Previous / Next navigation bar (no 404 details or informational text blocks) */}
+        <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-4">
+          {prevSection ? (
+            <Button
+              type="button"
+              variant="secondary"
+              leadingIcon={<ArrowLeft className="size-4" />}
+              onClick={() => handleStageSelect(prevSection.id)}
+            >
+              Previous: {prevSection.label}
+            </Button>
+          ) : (
+            <span />
+          )}
 
-        {/* 7. One prominent next action */}
-        <footer className="book-next-action" aria-label="Next action">
-          <div className="min-w-0 space-y-1">
-            <span className="book-next-action__eyebrow">Next step</span>
-            <h2 className="book-next-action__title">{summary.nextAction.title}</h2>
-            <p className="book-next-action__detail">{summary.nextAction.detail}</p>
-          </div>
-          {(stepMap[summary.nextAction.stage] ?? summary.nextAction.stage) !== activeStage ? (
+          {nextSection && (
             <Button
               type="button"
               variant="primary"
               trailingIcon={<ArrowRight className="size-4" />}
-              onClick={() => handleStageSelect(summary.nextAction.stage)}
+              onClick={() => handleStageSelect(nextSection.id)}
             >
-              {summary.nextAction.buttonLabel}
+              Next: {nextSection.label}
             </Button>
-          ) : (
-            <span className="text-[14px] font-medium text-[#0A2A66]">You are on this step</span>
           )}
-        </footer>
+        </div>
       </div>
     );
   }

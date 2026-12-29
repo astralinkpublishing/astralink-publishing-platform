@@ -1,7 +1,7 @@
 import { AstralinkLoader } from '../../../../../main/src/components/common/AstralinkLoader';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Download, ExternalLink } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, FileText, Info } from 'lucide-react';
 import { Button, Input, Section, Status } from '@/design-system';
 import type {
   ConnectedSubmission,
@@ -22,20 +22,26 @@ type ManuscriptInputMethod = 'docx' | 'pdf' | 'gdrive';
 const statusLabel = (value: string) => value.replaceAll('_', ' ');
 const summarize = (item: ConnectedSubmission) =>
   item.externalUrl
-    ? 'Google Drive / External Link'
-    : item.fileName || item.conceptDescription || item.proposedBio || item.correctionText || labels[item.kind];
+    ? 'Google Drive Link'
+    : item.fileName ||
+      item.conceptDescription ||
+      item.proposedBio ||
+      item.correctionText ||
+      labels[item.kind];
 
 export default function ConnectedSubmissions({
   api,
   projectId,
   kind,
   author,
+  manuscriptApproved = false,
   onReviewed,
 }: {
   api: PublishingOperationsAdapter;
   projectId: string;
   kind: SubmissionKind;
   author: boolean;
+  manuscriptApproved?: boolean;
   onReviewed?: () => void;
 }) {
   const [items, setItems] = useState<ConnectedSubmission[]>([]);
@@ -48,11 +54,13 @@ export default function ConnectedSubmissions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [externalVerified, setExternalVerified] = useState(false);
+  const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const [msMethod, setMsMethod] = useState<ManuscriptInputMethod>('docx');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [driveUrl, setDriveUrl] = useState('');
+  const [commentText, setCommentText] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const attempt = useRef({ key: crypto.randomUUID(), uploads: new Map<File, PrivateFile>() });
 
@@ -112,7 +120,10 @@ export default function ConnectedSubmissions({
     }
   }
 
-  async function upload(file: File, category: Parameters<PublishingOperationsAdapter['reserve']>[2]) {
+  async function upload(
+    file: File,
+    category: Parameters<PublishingOperationsAdapter['reserve']>[2],
+  ) {
     const cache = attempt.current.uploads;
     let reserved = cache.get(file);
     if (!reserved) {
@@ -144,7 +155,7 @@ export default function ConnectedSubmissions({
     const values = new FormData(form);
     void run(async () => {
       const payload: Record<string, unknown> = {
-        submissionNotes: '',
+        submissionNotes: commentText.trim(),
         supportingFileIds: [],
         externalLinks: [],
         previousVersionId: latest?.id,
@@ -189,25 +200,83 @@ export default function ConnectedSubmissions({
       form.reset();
       setSelectedFile(null);
       setDriveUrl('');
+      setCommentText('');
       setLoad((n) => n + 1);
       onReviewed?.();
     });
   }
 
-  function review(item: ConnectedSubmission, status: string) {
-    void run(async () => {
+  async function adminDownloadFile(fileId: string, fallbackName: string) {
+    await run(async () => {
+      const matched = files.find((f) => f.id === fileId);
+      if (matched && matched.status === 'quarantined') {
+        await api.clearFile(projectId, matched, crypto.randomUUID());
+      }
+      await api.download(projectId, fileId, matched?.name || fallbackName);
+      if (matched?.status === 'quarantined') {
+        setLoad((n) => n + 1);
+      }
+    });
+  }
+
+  async function adminApproveSubmission(item: ConnectedSubmission) {
+    await run(async () => {
+      let currentItem = item;
+      if (item.fileId) {
+        const matchedFile = files.find((f) => f.id === item.fileId);
+        if (matchedFile && matchedFile.status === 'quarantined') {
+          await api.clearFile(projectId, matchedFile, crypto.randomUUID());
+        }
+      }
+      if (['pending_review', 'resubmitted'].includes(currentItem.workflowStatus)) {
+        await api.review(
+          projectId,
+          currentItem,
+          { status: 'under_review' },
+          crypto.randomUUID(),
+        );
+        const refreshed = await api.submissions(projectId, kind);
+        if (refreshed.latest) currentItem = refreshed.latest;
+      }
       await api.review(
         projectId,
-        item,
+        currentItem,
         {
-          status,
-          authorFeedback: feedback,
-          externalLinkVerified: externalVerified,
+          status: 'approved',
+          externalLinkVerified: Boolean(currentItem.externalUrl),
+        },
+        crypto.randomUUID(),
+      );
+      setLoad((n) => n + 1);
+      onReviewed?.();
+    });
+  }
+
+  async function adminRequestCorrection(item: ConnectedSubmission) {
+    if (!feedback.trim()) return;
+    await run(async () => {
+      let currentItem = item;
+      if (['pending_review', 'resubmitted'].includes(currentItem.workflowStatus)) {
+        await api.review(
+          projectId,
+          currentItem,
+          { status: 'under_review' },
+          crypto.randomUUID(),
+        );
+        const refreshed = await api.submissions(projectId, kind);
+        if (refreshed.latest) currentItem = refreshed.latest;
+      }
+      await api.review(
+        projectId,
+        currentItem,
+        {
+          status: 'corrections_requested',
+          authorFeedback: feedback.trim(),
         },
         crypto.randomUUID(),
       );
       setFeedback('');
-      setExternalVerified(false);
+      setRequestCorrectionOpen(false);
       setLoad((n) => n + 1);
       onReviewed?.();
     });
@@ -226,19 +295,198 @@ export default function ConnectedSubmissions({
     );
   }
 
-  const canSubmit =
-    !latest || ['corrections_requested', 'approved', 'rejected'].includes(latest.workflowStatus);
-  const isUnderReview = latest?.workflowStatus === 'under_review';
+  const isApproved =
+    manuscriptApproved ||
+    Boolean(approvedVersionId) ||
+    latest?.workflowStatus === 'approved' ||
+    items.some((item) => item.workflowStatus === 'approved');
+
+  const isCorrectionPhase = Boolean(
+    !isApproved && latest && ['corrections_requested', 'rejected'].includes(latest.workflowStatus),
+  );
+
+  const canSubmit = !isApproved && (!latest || isCorrectionPhase);
   const canReview =
-    latest && ['pending_review', 'resubmitted', 'under_review'].includes(latest.workflowStatus);
+    !isApproved &&
+    latest &&
+    ['pending_review', 'resubmitted', 'under_review'].includes(latest.workflowStatus);
   const visibleItems = [
     ...new Map([...(latest ? [latest] : []), ...items].map((item) => [item.id, item])).values(),
   ].sort((a, b) => b.versionNumber - a.versionNumber);
 
+  /* ------------------------------------------------------------------------ */
+  /* ADMIN VIEW: Filled Header Card (Received / Not Received + Download)      */
+  /* ------------------------------------------------------------------------ */
+  if (!author) {
+    const hasReceived = visibleItems.length > 0 || files.some((f) => f.category === 'manuscript');
+    const latestEntry = visibleItems[0] ?? null;
+    const fallbackMsFile = files.find((f) => f.category === 'manuscript') ?? null;
+
+    return (
+      <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+          <div className="relative flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <FileText className="size-4" />
+            </span>
+            <h3 className="text-sm font-semibold text-[#0F172A]">Author Manuscript</h3>
+            <button
+              type="button"
+              aria-label="Manuscript info"
+              onClick={() => setInfoOpen((v) => !v)}
+              className="grid size-5 place-items-center rounded-full text-[#475569] hover:bg-white/80 hover:text-[#0A2A66]"
+            >
+              <Info className="size-3.5" />
+            </button>
+            {infoOpen && (
+              <div className="absolute left-0 top-8 z-20 w-72 rounded-xl border border-[#CBD5E1] bg-white p-3 text-xs text-[#334155] shadow-lg">
+                Shows the manuscript file (DOCX / PDF up to 20 MB) or Google Drive link submitted from the Author Portal.
+              </div>
+            )}
+          </div>
+
+          <span
+            className={
+              isApproved
+                ? 'inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-semibold text-[#166534] ring-1 ring-[#BBF7D0]'
+                : hasReceived
+                  ? 'inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3 py-1 text-xs font-semibold text-[#1E40AF] ring-1 ring-[#BFDBFE]'
+                  : 'inline-flex items-center gap-1.5 rounded-full bg-[#E2E8F0] px-3 py-1 text-xs font-semibold text-[#475569]'
+            }
+          >
+            {isApproved
+              ? 'Manuscript Approved'
+              : hasReceived
+                ? 'Manuscript Received'
+                : 'Not Received'}
+          </span>
+        </div>
+
+        <div className="p-4 space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg border border-[#F5C2C7] bg-[#FFF5F5] px-3 py-2 text-xs text-[#B42318]">
+              {error}
+            </p>
+          )}
+
+          {loading ? (
+            <AstralinkLoader label="Checking manuscript…" />
+          ) : !hasReceived ? (
+            <div className="flex items-center justify-between gap-3 text-sm text-[#64748B]">
+              <span>Awaiting manuscript upload from author.</span>
+              <Button size="sm" variant="ghost" onClick={() => setLoad((n) => n + 1)}>
+                Refresh
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm font-semibold text-[#0F172A]">
+                      {latestEntry
+                        ? `${summarize(latestEntry)} (v${latestEntry.versionNumber})`
+                        : fallbackMsFile?.name}
+                    </strong>
+                    {latestEntry && !isApproved && (
+                      <Status label={statusLabel(latestEntry.workflowStatus)} tone="info" />
+                    )}
+                  </div>
+                  {latestEntry?.submissionNotes && (
+                    <p className="whitespace-pre-wrap text-xs text-[#475569]">
+                      Author comment: {latestEntry.submissionNotes}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {latestEntry?.externalUrl && (
+                    <a
+                      href={latestEntry.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#0A2A66] px-3.5 text-xs font-semibold text-white hover:bg-[#14377A]"
+                    >
+                      <span>Open Drive Link</span>
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  )}
+                  {(latestEntry?.fileId || fallbackMsFile?.id) && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      leadingIcon={<Download className="size-3.5" />}
+                      onClick={() =>
+                        void adminDownloadFile(
+                          (latestEntry?.fileId || fallbackMsFile?.id)!,
+                          latestEntry?.fileName || fallbackMsFile?.name || 'Manuscript',
+                        )
+                      }
+                    >
+                      Download Manuscript
+                    </Button>
+                  )}
+                  {canReview && latestEntry && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        leadingIcon={<CheckCircle2 className="size-3.5" />}
+                        onClick={() => void adminApproveSubmission(latestEntry)}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => setRequestCorrectionOpen((v) => !v)}
+                      >
+                        Request Correction
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {requestCorrectionOpen && latestEntry && (
+                <div className="flex flex-col gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:flex-row sm:items-center">
+                  <input
+                    type="text"
+                    value={feedback}
+                    onChange={(e) => setFeedback(e.target.value)}
+                    placeholder="Reason / note for author..."
+                    className="min-h-9 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A]"
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy || !feedback.trim()}
+                    onClick={() => void adminRequestCorrection(latestEntry)}
+                  >
+                    Send Request
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* AUTHOR PORTAL VIEW (Untouched)                                           */
+  /* ------------------------------------------------------------------------ */
   return (
     <div className="space-y-4">
       {error && (
-        <p role="alert" className="rounded-lg border border-[#F5C2C7] bg-[#FFF5F5] px-3.5 py-2.5 text-sm text-[#B42318]">
+        <p
+          role="alert"
+          className="rounded-lg border border-[#F5C2C7] bg-[#FFF5F5] px-3.5 py-2.5 text-sm text-[#B42318]"
+        >
           {error}
         </p>
       )}
@@ -247,68 +495,95 @@ export default function ConnectedSubmissions({
         <AstralinkLoader label="Loading manuscript…" />
       ) : (
         <>
+          {isApproved && visibleItems.length === 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-sm font-semibold text-[#116344]">
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>Manuscript approved.</span>
+            </div>
+          )}
+
           {visibleItems.length > 0 && (
             <ul className="divide-y divide-[#EEF2F6] rounded-xl border border-[#E5E9F0] bg-white px-4">
-              {visibleItems.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-sm font-semibold text-[#0F172A]">
-                        {summarize(item)} (v{item.versionNumber})
-                      </strong>
-                      <Status
-                        label={
-                          item.id === approvedVersionId
-                            ? 'Approved'
-                            : statusLabel(item.workflowStatus)
-                        }
-                        tone={item.workflowStatus === 'approved' ? 'success' : 'neutral'}
-                      />
+              {(isApproved ? visibleItems.slice(0, 1) : visibleItems).map((item) => {
+                const rowApproved =
+                  isApproved &&
+                  (item.id === approvedVersionId ||
+                    item.workflowStatus === 'approved' ||
+                    item.id === visibleItems[0]?.id);
+                return (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm font-semibold text-[#0F172A]">
+                          {summarize(item)} (v{item.versionNumber})
+                        </strong>
+                        <Status
+                          label={rowApproved ? 'Approved' : statusLabel(item.workflowStatus)}
+                          tone={rowApproved ? 'success' : 'neutral'}
+                        />
+                      </div>
+                      {item.submissionNotes && (
+                        <p className="whitespace-pre-wrap text-xs text-[#475569]">
+                          Comment: {item.submissionNotes}
+                        </p>
+                      )}
+                      {!rowApproved && item.authorFeedback && (
+                        <p className="text-xs font-medium text-[#AD5528]">
+                          Admin feedback: {item.authorFeedback}
+                        </p>
+                      )}
                     </div>
-                    {item.authorFeedback && (
-                      <p className="text-xs text-[#AD5528]">Note: {item.authorFeedback}</p>
-                    )}
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.externalUrl && (
-                      <a
-                        href={item.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#D4DAE3] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F8FAFC]"
-                      >
-                        <span>Open Google Drive Link</span>
-                        <ExternalLink className="size-3.5" />
-                      </a>
-                    )}
-                    {item.fileId && (item.workflowStatus === 'approved' || !author) && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        leadingIcon={<Download className="size-3.5" />}
-                        onClick={() =>
-                          void run(() =>
-                            api.download(projectId, item.fileId!, item.fileName || 'Manuscript'),
-                          )
-                        }
-                      >
-                        Download
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.externalUrl && (
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#D4DAE3] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F8FAFC]"
+                        >
+                          <span>Open Google Drive Link</span>
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      )}
+                      {item.fileId && rowApproved && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          leadingIcon={<Download className="size-3.5" />}
+                          onClick={() =>
+                            void run(() =>
+                              api.download(projectId, item.fileId!, item.fileName || 'Manuscript'),
+                            )
+                          }
+                        >
+                          Download
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
           {canSubmit && (
-            <form className="space-y-3.5 rounded-xl border border-[#E5E9F0] bg-white p-4" onSubmit={handleSubmit}>
+            <form
+              className="space-y-3.5 rounded-xl border border-[#E5E9F0] bg-white p-4"
+              onSubmit={handleSubmit}
+            >
               {kind === 'manuscript' ? (
                 <>
-                  <label className="block space-y-1.5 text-sm font-semibold text-[#0F172A]">
-                    <span>Choose upload method</span>
+                  <div className="text-sm font-semibold text-[#0F172A]">
+                    {isCorrectionPhase ? 'Upload Correction File' : 'Upload Manuscript / Correction File'}
+                  </div>
+
+                  <label className="block space-y-1.5 text-xs font-semibold text-[#334155]">
+                    <span>Select File Type / Link</span>
                     <select
                       value={msMethod}
                       disabled={busy}
@@ -321,8 +596,8 @@ export default function ConnectedSubmissions({
                       }}
                       className="block min-h-11 w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-sm font-medium text-[#0F172A] focus:border-[#0A2A66] focus:outline-none"
                     >
-                      <option value="docx">DOCX / Word File Upload (Max 20 MB)</option>
-                      <option value="pdf">PDF File Upload (Max 20 MB)</option>
+                      <option value="docx">DOCX / Word File (Max 20 MB)</option>
+                      <option value="pdf">PDF File (Max 20 MB)</option>
                       <option value="gdrive">Google Drive Link</option>
                     </select>
                   </label>
@@ -339,13 +614,17 @@ export default function ConnectedSubmissions({
                         placeholder="https://drive.google.com/file/d/..."
                       />
                       <p className="text-xs text-[#64748B]">
-                        Make sure link sharing access is enabled for Astralink Publishing before submitting.
+                        Enable link sharing access before submitting.
                       </p>
                     </div>
                   ) : (
                     <label className="block rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-sm">
                       <span className="block font-semibold text-[#0F172A]">
-                        {msMethod === 'pdf' ? 'Select PDF Manuscript' : 'Select DOCX / Word Manuscript'}
+                        {isCorrectionPhase
+                          ? 'Upload Correction File'
+                          : msMethod === 'pdf'
+                            ? 'Upload Manuscript / Correction File (PDF)'
+                            : 'Upload Manuscript / Correction File (DOCX / Word)'}
                       </span>
                       <span className="mt-0.5 block text-xs text-[#64748B]">
                         Maximum file size: 20 MB
@@ -363,6 +642,19 @@ export default function ConnectedSubmissions({
                       />
                     </label>
                   )}
+
+                  <label className="block space-y-1 text-xs font-semibold text-[#334155]">
+                    <span>Corrections / Comments (Optional)</span>
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      disabled={busy}
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value)}
+                      placeholder="Enter any corrections or comments here..."
+                      className="block w-full rounded-lg border border-[#D4DAE3] bg-white px-3 py-2 text-sm font-normal text-[#0F172A] focus:border-[#0A2A66] focus:outline-none"
+                    />
+                  </label>
                 </>
               ) : (
                 <textarea
@@ -382,96 +674,13 @@ export default function ConnectedSubmissions({
               )}
 
               <Button type="submit" variant="primary" className="min-h-11" disabled={busy}>
-                {busy ? 'Uploading…' : latest ? 'Upload Updated Manuscript' : 'Upload Manuscript'}
+                {busy
+                  ? 'Uploading…'
+                  : isCorrectionPhase
+                    ? 'Upload Correction File'
+                    : 'Upload File'}
               </Button>
             </form>
-          )}
-
-          {!author && files.some((f) => f.category === 'manuscript') && (
-            <div className="space-y-2 rounded-xl border border-[#E5E9F0] bg-white p-4">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Uploaded Manuscript Files</h3>
-              {files
-                .filter((f) => f.category === 'manuscript')
-                .map((file) => (
-                  <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>
-                      {file.name} · v{file.version}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Status label={statusLabel(file.status)} />
-                      {file.status === 'quarantined' && (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            void run(async () => {
-                              await api.clearFile(projectId, file, crypto.randomUUID());
-                              setLoad((n) => n + 1);
-                            })
-                          }
-                        >
-                          Verify File
-                        </Button>
-                      )}
-                      {file.status === 'approved' && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busy}
-                          leadingIcon={<Download className="size-3.5" />}
-                          onClick={() => void run(() => api.download(projectId, file.id, file.name))}
-                        >
-                          Download
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          )}
-
-          {!author && canReview && latest && (
-            <div className="space-y-3 rounded-xl border border-[#E5E9F0] bg-white p-4">
-              <textarea
-                className="block w-full rounded-lg border border-[#D4DAE3] p-2.5 text-sm"
-                rows={2}
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
-                placeholder="Note for author (required only if requesting re-upload)"
-              />
-              {isUnderReview && latest.externalUrl && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={externalVerified}
-                    onChange={(e) => setExternalVerified(e.target.checked)}
-                  />
-                  <span>I opened and verified the Google Drive link</span>
-                </label>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {!isUnderReview && (
-                  <Button size="sm" disabled={busy} onClick={() => review(latest, 'under_review')}>
-                    Start Review
-                  </Button>
-                )}
-                {isUnderReview && (
-                  <>
-                    <Button size="sm" variant="primary" disabled={busy} onClick={() => review(latest, 'approved')}>
-                      Approve Manuscript
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy || !feedback.trim()}
-                      onClick={() => review(latest, 'corrections_requested')}
-                    >
-                      Request Re-upload
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
           )}
         </>
       )}
@@ -484,12 +693,14 @@ export function ConnectedSubmissionWorkspace({
   projectId,
   kinds,
   author,
+  manuscriptApproved = false,
   onReviewed,
 }: {
   api: PublishingOperationsAdapter;
   projectId: string;
   kinds: readonly SubmissionKind[];
   author: boolean;
+  manuscriptApproved?: boolean;
   onReviewed?: () => void;
 }) {
   return (
@@ -499,6 +710,7 @@ export function ConnectedSubmissionWorkspace({
       projectId={projectId}
       kind={kinds[0] ?? 'manuscript'}
       author={author}
+      manuscriptApproved={manuscriptApproved}
       onReviewed={onReviewed}
     />
   );

@@ -622,6 +622,7 @@ export default function PortalBookWorkspace({
             isAdminPreview={isAdminPreview}
             publishingApi={publishingApi}
             focusSection={productionFocus}
+            includedAuthorCopies={activeAgreement?.snapshot?.terms?.authorCopiesIncluded ?? null}
             onChanged={onRefresh}
           />
 
@@ -769,6 +770,11 @@ export default function PortalBookWorkspace({
               projectId={project.id}
               kinds={['manuscript', 'profile_update', 'cover_brief', 'author_correction']}
               author
+              manuscriptApproved={Boolean(
+                project.finalManuscriptId ||
+                  project.publishedDemo ||
+                  (project.milestones as Record<string, { state?: string }> | undefined)?.manuscript_review?.state === 'approved',
+              )}
               onReviewed={onRefresh}
             />
           ) : (

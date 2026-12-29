@@ -67,7 +67,7 @@ export function createPrivateFileService({db, privateStorage, clock = () => new 
     const declaration = fileDeclaration(input);
     if (declaration.category === invoice) staffOnly(actor);
     if (invoiceReviewOnly && declaration.category === 'isbn_allotment' &&
-        (!allowEditorialReview || !['admin','owner_super_admin'].includes(actor.role))) denyAccess();
+        (!allowEditorialReview || !['admin','owner_super_admin','publishing_ops'].includes(actor.role))) denyAccess();
     if (actor.role === 'author' && ['design','proof','production','book_draft','cover_sample','isbn_allotment'].includes(declaration.category)) denyAccess();
     const previousFileId = input.previousFileId ? documentId(input.previousFileId) : null;
     const nowIso = new Date(currentTime()).toISOString();
@@ -162,7 +162,7 @@ export function createPrivateFileService({db, privateStorage, clock = () => new 
       const editorial = allowEditorialReview && ['book_draft','cover_sample','cover_reference','cover_reference_image','design','proof'].includes(file.category)
         && input.shareInvoiceWithAuthor !== true;
       const clearingIsbn = allowEditorialReview && file.category === 'isbn_allotment' &&
-        ['admin','owner_super_admin'].includes(actor.role) && input.shareInvoiceWithAuthor !== true;
+        ['admin','owner_super_admin','publishing_ops'].includes(actor.role) && input.shareInvoiceWithAuthor !== true;
       if (!sharingInvoice && !reviewingManuscript && !editorial && !clearingIsbn) denyAccess();
     }
     if (!['approved','rejected'].includes(input.status)) {

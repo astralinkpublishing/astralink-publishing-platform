@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import {
+  Briefcase,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -8,12 +8,14 @@ import {
   Globe,
   Hash,
   Image as ImageIcon,
+  Info,
+  Palette,
   Send,
   Truck,
   Upload,
 } from 'lucide-react';
 import type { PublishingOperationsAdapter } from '../../backend/publishingOperations';
-import { Button, InlineFeedback, Input, Select } from '../../design-system';
+import { Button, InlineFeedback, Input } from '../../design-system';
 import type { Author } from '../authors/crmModel';
 import type { OpsState } from '../books/distributionModel';
 import ConnectedSubmissions from '../submissions/components/ConnectedSubmissions';
@@ -26,17 +28,16 @@ import {
   COVER_SLOT_LABELS,
   ISBN_TRACKER_LABELS,
   PLATFORM_DEFINITIONS,
-  ensureEditionIsbnRecord,
   formatShortDate,
   getAvailableCoverSamples,
   getPrimaryFormattedProof,
   normalizeAuthorCopiesStatus,
+  resolveEffectiveIsbnEditions,
   resolveFormattedProofRoundInfo,
   sendCoverSamplesToAuthor,
   uploadCoverSampleSlot,
   uploadDraftPartFile,
   validateAllotmentFile,
-  validateIsbn13,
   validatePlatformUrl,
 } from './bookProductionModel';
 import type {
@@ -49,12 +50,13 @@ import type {
   BookStageId,
   CoverSlotId,
   EditionIsbnRecord,
+  IsbnEditionStatus,
   PlatformLinkKey,
   PublishingProgressState,
 } from './bookProductionModel';
 import { readFileAsDataUrl } from './imageCompression';
 import { addEdition, currentVersion, formats } from './projectModel';
-import type { Format, Project, ProjectState } from './projectModel';
+import type { Project, ProjectState } from './projectModel';
 
 export function BookCoverArt({
   title,
@@ -101,6 +103,45 @@ type PushNotifFn = (
   input: Omit<BookProductionNotification, 'id' | 'read' | 'readAt' | 'createdAt'>,
 ) => void;
 
+type BadgeTone = 'green' | 'blue' | 'amber' | 'slate';
+
+function StatusPill({ tone, label }: { tone: BadgeTone; label: string }) {
+  const cls =
+    tone === 'green'
+      ? 'bg-[#DCFCE7] text-[#166534] ring-1 ring-[#BBF7D0]'
+      : tone === 'amber'
+        ? 'bg-[#FEF3C7] text-[#92400E] ring-1 ring-[#FDE68A]'
+        : tone === 'blue'
+          ? 'bg-[#DBEAFE] text-[#1E40AF] ring-1 ring-[#BFDBFE]'
+          : 'bg-[#E2E8F0] text-[#475569]';
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${cls}`}>
+      {label}
+    </span>
+  );
+}
+
+function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label="More info"
+        onClick={() => setOpen((v) => !v)}
+        className="grid size-5 place-items-center rounded-full text-[#475569] transition hover:bg-white/90 hover:text-[#0A2A66]"
+      >
+        <Info className="size-3.5" />
+      </button>
+      {open && (
+        <span className="absolute left-0 top-7 z-30 w-72 rounded-xl border border-[#CBD5E1] bg-white p-3 text-xs font-normal leading-relaxed text-[#334155] shadow-lg">
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 async function downloadStaffOrPreviewFile(
   demo: boolean,
   publishingApi: PublishingOperationsAdapter | undefined,
@@ -130,14 +171,17 @@ async function downloadStaffOrPreviewFile(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin Step 1: Manuscript                                                   */
+/* Admin Section 1: Manuscript (Receipt + Working Status + Formatted Proof)   */
 /* -------------------------------------------------------------------------- */
 
 export function ManuscriptStageView({
   project,
   projects,
   submissions,
-  summary,
+  draftParts = [],
+  onChangeDraftParts,
+  onProductionUpdated,
+  onPushNotification,
   active,
   demo,
   publishingApi,
@@ -149,6 +193,10 @@ export function ManuscriptStageView({
   projects: ProjectState;
   submissions: AuthorSubmissionsState;
   summary: BookProductionSummary;
+  draftParts?: BookDraftPart[];
+  onChangeDraftParts?: (next: BookDraftPart[]) => void;
+  onProductionUpdated?: (next: BookProductionState) => void;
+  onPushNotification?: PushNotifFn;
   active: boolean;
   demo: boolean;
   publishingApi?: PublishingOperationsAdapter;
@@ -157,269 +205,236 @@ export function ManuscriptStageView({
   onPersistedProject?: (project: Project) => void;
 }) {
   const [demoFileName, setDemoFileName] = useState('');
+  const [workBusy, setWorkBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [workError, setWorkError] = useState('');
 
-  if (!demo && publishingApi) {
-    return (
-      <div className="book-stage-content">
-        <section className="book-stage-section">
-          <div className="book-stage-section__head">
-            <div>
-              <h2>1. Author Manuscript</h2>
-              <p className="book-stage-muted">
-                Download the author&apos;s uploaded Word / PDF manuscript or open their Google Drive link.
-              </p>
-            </div>
-          </div>
-          <ConnectedSubmissions
-            projectId={project.id}
-            kind="manuscript"
-            author={false}
-            api={publishingApi}
-            onReviewed={() => onPersistedProject?.(project)}
-          />
-        </section>
-      </div>
-    );
-  }
-
+  const part = getPrimaryFormattedProof(draftParts, project);
+  const isWorking = part.workStatus === 'working';
   const latest = submissions.manuscripts
     .filter((m) => m.projectId === project.id)
     .sort((a, b) => b.versionNumber - a.versionNumber)[0];
   const latestVer = currentVersion(project, 'manuscript', null);
+  const hasDemoMs = Boolean(latest || latestVer);
+
+  async function handleSetWorkStatus(nextStatus: 'not_started' | 'working') {
+    setWorkError('');
+    setWorkBusy(true);
+    try {
+      if (!demo && publishingApi) {
+        const updated = await publishingApi.updateDraftParts(project.id, {
+          action: 'set_work_status',
+          partId: part.id,
+          workStatus: nextStatus,
+        });
+        onProductionUpdated?.(updated);
+      } else {
+        onChangeDraftParts?.([{ ...part, workStatus: nextStatus, updatedAt: new Date().toISOString() }]);
+      }
+    } catch (err) {
+      setWorkError(err instanceof Error ? err.message : 'Unable to update work status.');
+    } finally {
+      setWorkBusy(false);
+    }
+  }
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>1. Author Manuscript</h2>
-            <p className="book-stage-muted">{summary.stages.manuscript.detail}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E9F0] bg-white p-4">
-          <div className="flex items-center gap-3">
-            <FileText className="size-5 text-[#0A2A66]" />
-            <div>
-              <strong className="block text-sm text-[#242A30]">
-                {latest?.fileName ?? latestVer?.name ?? 'No manuscript uploaded yet'}
-              </strong>
-              {latest?.sizeBytes && (
-                <span className="text-xs text-[#606B75]">{formatFileSize(latest.sizeBytes)}</span>
-              )}
+    <div className="space-y-5">
+      {/* Block 1: Manuscript Receipt & Download */}
+      {!demo && publishingApi ? (
+        <ConnectedSubmissions
+          projectId={project.id}
+          kind="manuscript"
+          author={false}
+          api={publishingApi}
+          onReviewed={() => onPersistedProject?.(project)}
+        />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                <FileText className="size-4" />
+              </span>
+              <h3 className="text-sm font-semibold text-[#0F172A]">Author Manuscript</h3>
+              <InfoTip text="Shows whether the author's manuscript file or Google Drive link has been received." />
             </div>
-          </div>
-          {(latest || latestVer) && (
-            <div className="flex flex-wrap gap-2">
-              {latest?.externalUrl ? (
-                <a
-                  href={latest.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#D4DAE3] px-3 text-xs font-semibold text-[#0A2A66]"
-                >
-                  <span>Open Google Drive Link</span>
-                  <ExternalLink className="size-3.5" />
-                </a>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  leadingIcon={<Download className="size-3.5" />}
-                  onClick={() =>
-                    void downloadStaffOrPreviewFile(
-                      true,
-                      undefined,
-                      project.id,
-                      null,
-                      null,
-                      latest?.fileName ?? latestVer?.name ?? 'manuscript.docx',
-                    )
-                  }
-                >
-                  Download
-                </Button>
-              )}
-              {active && latest && latest.reviewStatus !== 'approved' && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => {
-                    const res = reviewManuscript(
-                      submissions,
-                      projects,
-                      {
-                        manuscriptId: latest.id,
-                        decision: 'approved',
-                        reviewNotes: 'Approved',
-                        reviewer: 'Admin',
-                      },
-                      new Date().toISOString(),
-                      { mode: 'preview' },
-                    );
-                    onUpdateSubmissions(res.submissions, res.projects);
-                    setNotice('Manuscript approved.');
-                  }}
-                >
-                  Approve
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {active && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!demoFileName.trim()) return;
-              const res = submitManuscript(
-                submissions,
-                projects,
-                {
-                  projectId: project.id,
-                  authorId: project.authorId,
-                  method: 'direct_upload',
-                  fileName: demoFileName.trim(),
-                  sizeBytes: 120000,
-                  submissionNotes: '',
-                  assignedEditor: 'Admin',
-                  previewExcerpt: '',
-                },
-                new Date().toISOString(),
-                { mode: 'preview' },
-              );
-              onUpdateSubmissions(res.submissions, res.projects);
-              setDemoFileName('');
-              setNotice('Uploaded in preview.');
-            }}
-          >
-            <Input
-              label="Preview manuscript filename"
-              placeholder="manuscript.docx"
-              value={demoFileName}
-              onChange={(e) => setDemoFileName(e.target.value)}
+            <StatusPill
+              tone={latest?.reviewStatus === 'approved' ? 'green' : hasDemoMs ? 'blue' : 'slate'}
+              label={
+                latest?.reviewStatus === 'approved'
+                  ? 'Manuscript Approved'
+                  : hasDemoMs
+                    ? 'Manuscript Received'
+                    : 'Not Received'
+              }
             />
-            <Button type="submit" size="sm" variant="secondary">
-              Simulate Upload
-            </Button>
-          </form>
-        )}
-        {notice && <InlineFeedback tone="success" message={notice} onDismiss={() => setNotice('')} />}
-      </section>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Admin Step 2: Cover Idea (Read-Only View of Author's 3 Boxes + Image)      */
-/* -------------------------------------------------------------------------- */
-
-export function CoverIdeaStageView({
-  project,
-  coverState,
-  demo,
-  publishingApi,
-}: {
-  project: Project;
-  coverState: BookCoverState;
-  demo: boolean;
-  publishingApi?: PublishingOperationsAdapter;
-}) {
-  const [busyId, setBusyId] = useState('');
-  const [error, setError] = useState('');
-  const prefs = coverState.preferences;
-  const hasAny =
-    Boolean(prefs.concept || prefs.colors || prefs.suggestions || prefs.style) ||
-    prefs.referenceImages.length > 0;
-
-  return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>2. Author&apos;s Cover Idea</h2>
-            <p className="book-stage-muted">
-              Cover description and reference image submitted by the author from the Author Portal.
-            </p>
           </div>
-          {prefs.updatedAt && (
-            <span className="text-xs text-[#606B75]">Updated {formatShortDate(prefs.updatedAt)}</span>
-          )}
+
+          <div className="p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <strong className="block text-sm text-[#0F172A]">
+                  {latest?.fileName ?? latestVer?.name ?? 'Awaiting manuscript from author'}
+                </strong>
+                {latest?.sizeBytes && (
+                  <span className="text-xs text-[#64748B]">{formatFileSize(latest.sizeBytes)}</span>
+                )}
+              </div>
+              {hasDemoMs && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    leadingIcon={<Download className="size-3.5" />}
+                    onClick={() =>
+                      void downloadStaffOrPreviewFile(
+                        true,
+                        undefined,
+                        project.id,
+                        null,
+                        null,
+                        latest?.fileName ?? latestVer?.name ?? 'manuscript.docx',
+                      )
+                    }
+                  >
+                    Download Manuscript
+                  </Button>
+                  {active && latest && latest.reviewStatus !== 'approved' && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const res = reviewManuscript(
+                          submissions,
+                          projects,
+                          {
+                            manuscriptId: latest.id,
+                            decision: 'approved',
+                            reviewNotes: 'Approved',
+                            reviewer: 'Admin',
+                          },
+                          new Date().toISOString(),
+                          { mode: 'preview' },
+                        );
+                        onUpdateSubmissions(res.submissions, res.projects);
+                        setNotice('Manuscript approved.');
+                      }}
+                    >
+                      Approve
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {active && (
+              <form
+                className="flex flex-wrap items-end gap-2 border-t border-[#EEF2F6] pt-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!demoFileName.trim()) return;
+                  const res = submitManuscript(
+                    submissions,
+                    projects,
+                    {
+                      projectId: project.id,
+                      authorId: project.authorId,
+                      method: 'direct_upload',
+                      fileName: demoFileName.trim(),
+                      sizeBytes: 120000,
+                      submissionNotes: '',
+                      assignedEditor: 'Admin',
+                      previewExcerpt: '',
+                    },
+                    new Date().toISOString(),
+                    { mode: 'preview' },
+                  );
+                  onUpdateSubmissions(res.submissions, res.projects);
+                  setDemoFileName('');
+                }}
+              >
+                <Input
+                  placeholder="Simulate upload (e.g. manuscript.docx)"
+                  value={demoFileName}
+                  onChange={(e) => setDemoFileName(e.target.value)}
+                />
+                <Button type="submit" size="sm" variant="secondary">
+                  Simulate Receive
+                </Button>
+              </form>
+            )}
+            {notice && <InlineFeedback tone="success" message={notice} onDismiss={() => setNotice('')} />}
+          </div>
+        </div>
+      )}
+
+      {/* Block 2: Editorial & Formatting Work Status (Synced to Author Portal) */}
+      <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#F1F5F9] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#1E293B] text-white">
+              <Briefcase className="size-3.5" />
+            </span>
+            <h3 className="text-sm font-semibold text-[#0F172A]">Work Status</h3>
+            <InfoTip text="Setting status to Working displays a live In-Progress status on the Author Portal so the author knows formatting has started." />
+          </div>
+          <StatusPill
+            tone={part.status === 'approved' ? 'green' : isWorking ? 'amber' : 'slate'}
+            label={part.status === 'approved' ? 'Completed' : isWorking ? 'Working' : 'Pending'}
+          />
         </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <span className="text-sm font-medium text-[#334155]">
+            {part.status === 'approved'
+              ? 'Formatted manuscript approved by author.'
+              : isWorking
+                ? 'Visible on Author Portal: Working'
+                : 'Not started'}
+          </span>
+          {active && part.status !== 'approved' && (
+            <div className="inline-flex rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-1">
+              <button
+                type="button"
+                disabled={workBusy}
+                onClick={() => void handleSetWorkStatus('not_started')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  !isWorking ? 'bg-white text-[#0F172A] shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                Pending
+              </button>
+              <button
+                type="button"
+                disabled={workBusy}
+                onClick={() => void handleSetWorkStatus('working')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  isWorking ? 'bg-[#D97706] text-white shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                Working
+              </button>
+            </div>
+          )}
+        </div>
+        {workError && <p role="alert" className="px-4 pb-3 text-xs text-[#B42318]">{workError}</p>}
+      </div>
 
-        {!hasAny ? (
-          <p className="book-stage-muted">The author has not submitted a cover idea yet.</p>
-        ) : (
-          <div className="space-y-4">
-            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-[#E5E9F0] bg-white p-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <dt className="text-xs font-semibold text-[#606B75]">1. Cover Idea / Description</dt>
-                <dd className="mt-1 whitespace-pre-wrap text-sm text-[#242A30]">
-                  {prefs.concept || '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-[#606B75]">2. Colour &amp; Mood Preference</dt>
-                <dd className="mt-1 text-sm text-[#242A30]">{prefs.colors || prefs.style || '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold text-[#606B75]">3. Special Note for Designer</dt>
-                <dd className="mt-1 text-sm text-[#242A30]">{prefs.suggestions || '—'}</dd>
-              </div>
-            </dl>
-
-            {prefs.referenceImages.length > 0 && (
-              <div className="rounded-xl border border-[#E5E9F0] bg-white p-4 space-y-2.5">
-                <h3 className="text-sm font-semibold text-[#242A30]">Uploaded Idea Images</h3>
-                <ul className="divide-y divide-[#EEF2F6]">
-                  {prefs.referenceImages.map((img) => (
-                    <li key={img.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                      <span className="text-sm text-[#242A30]">{img.fileName}</span>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={busyId === img.id}
-                        leadingIcon={<Download className="size-3.5" />}
-                        onClick={async () => {
-                          setError('');
-                          setBusyId(img.id);
-                          try {
-                            await downloadStaffOrPreviewFile(
-                              demo,
-                              publishingApi,
-                              project.id,
-                              img.fileId,
-                              img.previewUrl,
-                              img.fileName,
-                            );
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Unable to download image.');
-                          } finally {
-                            setBusyId('');
-                          }
-                        }}
-                      >
-                        Download Image
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+      {/* Block 3: Formatted Proof Approval (3-Round System) */}
+      <FormattedProofStageView
+        project={project}
+        draftParts={draftParts}
+        onChangeDraftParts={onChangeDraftParts ?? (() => undefined)}
+        onProductionUpdated={onProductionUpdated}
+        onPushNotification={onPushNotification}
+        active={active}
+        demo={demo}
+        publishingApi={publishingApi}
+      />
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Admin Step 3: Formatted Proof Approval (Single Full Proof · Max 3 Rounds)  */
-/* -------------------------------------------------------------------------- */
 
 export function FormattedProofStageView({
   project,
@@ -457,7 +472,7 @@ export function FormattedProofStageView({
     setError('');
     setNotice('');
     if (!proofFile) {
-      setError('Select the formatted manuscript file (PDF or DOCX / Word) first.');
+      setError('Select a PDF or Word file first.');
       return;
     }
     const ext = proofFile.name.split('.').pop()?.toLowerCase() ?? '';
@@ -511,7 +526,7 @@ export function FormattedProofStageView({
         });
       }
       setProofFile(null);
-      setNotice(`Round ${nextSendRound} formatted file uploaded and sent to the author.`);
+      setNotice(`Round ${nextSendRound} proof sent to author.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send formatted proof.');
     } finally {
@@ -520,187 +535,236 @@ export function FormattedProofStageView({
   }
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>3. Formatted Proof Approval (3-Round System)</h2>
-            <p className="book-stage-muted">
-              Send the ready manuscript to the author. Rounds 1 &amp; 2 allow author suggestions/correction files; Round 3 is the final approval file.
-            </p>
-          </div>
-          <span className="rounded-full bg-[#EEF3FB] px-3 py-1 text-xs font-semibold text-[#0A2A66]">
-            {part.status === 'approved'
-              ? 'Approved by Author'
-              : `Round ${roundInfo.currentRound} of 3 · ${roundInfo.attemptsUsed}/2 corrections used`}
+    <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white text-xs font-bold">
+            R{roundInfo.currentRound}
           </span>
+          <h3 className="text-sm font-semibold text-[#0F172A]">Formatted Proof Approval</h3>
+          <InfoTip text="3-round system: Rounds 1 & 2 let the author send corrections or a correction file. Round 3 is the final approval file." />
         </div>
+        <StatusPill
+          tone={
+            part.status === 'approved'
+              ? 'green'
+              : part.status === 'changes_requested'
+                ? 'amber'
+                : part.status === 'awaiting_approval'
+                  ? 'blue'
+                  : 'slate'
+          }
+          label={
+            part.status === 'approved'
+              ? 'Approved by Author'
+              : part.status === 'changes_requested'
+                ? `Corrections Received (${roundInfo.attemptsUsed}/2)`
+                : part.status === 'awaiting_approval'
+                  ? `Round ${roundInfo.currentRound} · Awaiting Author`
+                  : 'Not Sent'
+          }
+        />
+      </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[#1E6B42]">{notice}</p>}
+      <div className="p-4 space-y-4">
+        {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
+        {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
 
-        <div className="rounded-xl border border-[#E5E9F0] bg-white p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <strong className="block text-sm font-semibold text-[#242A30]">
-                {part.fileName
-                  ? `${part.fileName} (Round ${roundInfo.currentRound})`
-                  : 'No formatted proof sent yet'}
-              </strong>
-              <span className="text-xs text-[#606B75]">
-                Status:{' '}
-                {part.status === 'approved'
-                  ? `Approved${part.respondedAt ? ` on ${formatShortDate(part.respondedAt)}` : ''}`
-                  : part.status === 'changes_requested'
-                    ? 'Author sent corrections — upload revised file below'
-                    : part.status === 'awaiting_approval'
-                      ? 'Sent to author — awaiting response'
-                      : 'Not sent'}
-              </span>
+        {part.fileName && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+            <div className="text-sm">
+              <strong className="font-semibold text-[#0F172A]">{part.fileName}</strong>
+              <span className="ml-2 text-xs text-[#64748B]">Round {roundInfo.currentRound}</span>
             </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={dlBusy === 'proof'}
+              leadingIcon={<Download className="size-3.5" />}
+              onClick={async () => {
+                setDlBusy('proof');
+                try {
+                  await downloadStaffOrPreviewFile(
+                    demo,
+                    publishingApi,
+                    project.id,
+                    part.fileId,
+                    part.fileUrl,
+                    part.fileName,
+                  );
+                } finally {
+                  setDlBusy('');
+                }
+              }}
+            >
+              Download Sent Proof
+            </Button>
+          </div>
+        )}
 
-            {part.fileName && (
+        {part.feedback && (
+          <div className="rounded-xl border border-[#F3D0B8] bg-[#FFF4EC] p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#B2491F]">
+              <span>Author Corrections (Attempt {roundInfo.attemptsUsed} of 2)</span>
+              {part.respondedAt && <span>{formatShortDate(part.respondedAt)}</span>}
+            </div>
+            <p className="whitespace-pre-wrap text-sm text-[#0F172A]">{part.feedback}</p>
+            {part.correctionFileId && (
               <Button
                 size="sm"
                 variant="secondary"
-                loading={dlBusy === 'proof'}
+                loading={dlBusy === 'corr'}
                 leadingIcon={<Download className="size-3.5" />}
                 onClick={async () => {
-                  setDlBusy('proof');
+                  setDlBusy('corr');
                   try {
                     await downloadStaffOrPreviewFile(
                       demo,
                       publishingApi,
                       project.id,
-                      part.fileId,
-                      part.fileUrl,
-                      part.fileName,
+                      part.correctionFileId,
+                      null,
+                      part.correctionFileName || 'Author-Corrections.docx',
                     );
                   } finally {
                     setDlBusy('');
                   }
                 }}
               >
-                Download Sent File
+                Download Correction File ({part.correctionFileName || 'File'})
               </Button>
             )}
           </div>
-
-          {part.feedback && (
-            <div className="rounded-lg border border-[#F3D0B8] bg-[#FFF4EC] p-3.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#B2491F]">
-                <span>Author Suggestions (Attempt {roundInfo.attemptsUsed} of 2)</span>
-                {part.respondedAt && <span>{formatShortDate(part.respondedAt)}</span>}
-              </div>
-              <p className="whitespace-pre-wrap text-sm text-[#242A30]">{part.feedback}</p>
-              {part.correctionFileId && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  loading={dlBusy === 'corr'}
-                  leadingIcon={<Download className="size-3.5" />}
-                  onClick={async () => {
-                    setDlBusy('corr');
-                    try {
-                      await downloadStaffOrPreviewFile(
-                        demo,
-                        publishingApi,
-                        project.id,
-                        part.correctionFileId,
-                        null,
-                        part.correctionFileName || 'Author-Corrections.docx',
-                      );
-                    } finally {
-                      setDlBusy('');
-                    }
-                  }}
-                >
-                  Download Author Correction File ({part.correctionFileName || 'File'})
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+        )}
 
         {active && part.status !== 'approved' && (
-          <div className="rounded-xl border border-[#E5E9F0] bg-[#F8FAFC] p-4 space-y-3">
-            <strong className="block text-sm font-semibold text-[#242A30]">
-              {nextSendRound >= 3
-                ? 'Send Round 3 Final Manuscript (Approval / Call Only)'
-                : `Send Round ${nextSendRound} Formatted Manuscript to Author`}
-            </strong>
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="book-file-picker cursor-pointer">
-                <Upload className="mr-2 size-4" />
-                <span>{proofFile ? proofFile.name : 'Choose PDF or Word File'}</span>
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  className="sr-only"
-                  disabled={busy}
-                  onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
-              <Button
-                variant="primary"
-                size="sm"
-                loading={busy}
-                disabled={!proofFile}
-                leadingIcon={<Send className="size-3.5" />}
-                onClick={() => void handleUploadAndSendProof()}
-              >
-                {nextSendRound >= 3 ? 'Upload & Send Final File' : `Upload & Send Round ${nextSendRound}`}
-              </Button>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3.5">
+            <label className="book-file-picker cursor-pointer">
+              <Upload className="mr-2 size-4" />
+              <span>{proofFile ? proofFile.name : `Select Round ${nextSendRound} File (PDF / Word)`}</span>
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx"
+                className="sr-only"
+                disabled={busy}
+                onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              disabled={!proofFile}
+              leadingIcon={<Send className="size-3.5" />}
+              onClick={() => void handleUploadAndSendProof()}
+            >
+              {nextSendRound >= 3 ? 'Send Final Round 3' : `Send Round ${nextSendRound} Proof`}
+            </Button>
           </div>
         )}
-
-        {part.history.length > 0 && (
-          <details className="rounded-xl border border-[#E5E9F0] bg-white p-3.5 text-sm">
-            <summary className="cursor-pointer font-semibold text-[#242A30]">
-              Previous Rounds ({part.history.length})
-            </summary>
-            <ul className="mt-2 divide-y divide-[#EEF2F6]">
-              {[...part.history].reverse().map((h, idx) => (
-                <li key={`${h.version}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-                  <div>
-                    <strong>
-                      Round {h.round ?? h.version}: {h.fileName}
-                    </strong>
-                    {h.feedback && <p className="text-[#606B75]">Author note: {h.feedback}</p>}
-                  </div>
-                  {h.correctionFileId && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      leadingIcon={<Download className="size-3.5" />}
-                      onClick={() =>
-                        void downloadStaffOrPreviewFile(
-                          demo,
-                          publishingApi,
-                          project.id,
-                          h.correctionFileId,
-                          null,
-                          h.correctionFileName || `Round-${h.version}-Corrections`,
-                        )
-                      }
-                    >
-                      Correction File
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </section>
+      </div>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin Step 4: Cover Approval (Upload 3 Cover Files & Send to Author)       */
+/* Admin Section 2: Cover (Cover Idea Receipt + Working Status + 3 Covers)    */
 /* -------------------------------------------------------------------------- */
+
+export function CoverIdeaStageView({
+  project,
+  coverState,
+  demo,
+  publishingApi,
+}: {
+  project: Project;
+  coverState: BookCoverState;
+  demo: boolean;
+  publishingApi?: PublishingOperationsAdapter;
+}) {
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const prefs = coverState.preferences;
+  const hasIdea =
+    Boolean(prefs.concept || prefs.colors || prefs.suggestions || prefs.style) ||
+    prefs.referenceImages.length > 0;
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+            <Palette className="size-4" />
+          </span>
+          <h3 className="text-sm font-semibold text-[#0F172A]">Author Cover Idea</h3>
+          <InfoTip text="Cover brief and reference sketch submitted by the author from the Author Portal." />
+        </div>
+        <StatusPill
+          tone={hasIdea ? 'green' : 'slate'}
+          label={hasIdea ? 'Cover Idea Received' : 'Not Received'}
+        />
+      </div>
+
+      <div className="p-4 space-y-3">
+        {error && <p role="alert" className="text-xs text-[#B42318]">{error}</p>}
+        {!hasIdea ? (
+          <p className="text-sm text-[#64748B]">No cover idea submitted by the author yet.</p>
+        ) : (
+          <div className="space-y-3">
+            <dl className="grid grid-cols-1 gap-3 rounded-xl bg-[#F8FAFC] p-3.5 text-sm sm:grid-cols-3">
+              <div className="sm:col-span-3">
+                <dt className="text-xs font-semibold text-[#64748B]">Cover Idea</dt>
+                <dd className="mt-0.5 whitespace-pre-wrap text-[#0F172A]">{prefs.concept || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold text-[#64748B]">Colour &amp; Mood</dt>
+                <dd className="mt-0.5 text-[#0F172A]">{prefs.colors || prefs.style || '—'}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-semibold text-[#64748B]">Special Note</dt>
+                <dd className="mt-0.5 text-[#0F172A]">{prefs.suggestions || '—'}</dd>
+              </div>
+            </dl>
+
+            {prefs.referenceImages.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {prefs.referenceImages.map((img) => (
+                  <Button
+                    key={img.id}
+                    size="sm"
+                    variant="secondary"
+                    loading={busyId === img.id}
+                    leadingIcon={<Download className="size-3.5" />}
+                    onClick={async () => {
+                      setError('');
+                      setBusyId(img.id);
+                      try {
+                        await downloadStaffOrPreviewFile(
+                          demo,
+                          publishingApi,
+                          project.id,
+                          img.fileId,
+                          img.previewUrl,
+                          img.fileName,
+                        );
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Unable to download image.');
+                      } finally {
+                        setBusyId('');
+                      }
+                    }}
+                  >
+                    Download Idea Image ({img.fileName})
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function BookCoverStageView({
   project,
@@ -722,19 +786,40 @@ export function BookCoverStageView({
   demo: boolean;
   publishingApi?: PublishingOperationsAdapter;
 }) {
-  const [busySlot, setBusySlot] = useState<CoverSlotId | 'send' | null>(null);
+  const [busySlot, setBusySlot] = useState<CoverSlotId | 'send' | 'work' | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   const available = getAvailableCoverSamples(coverState);
   const coverApproved = coverState.approvalStatus === 'approved' || project.publishedDemo;
+  const isWorking = coverState.workStatus === 'working';
+
+  async function handleSetCoverWorkStatus(nextStatus: 'not_started' | 'working') {
+    setError('');
+    setBusySlot('work');
+    try {
+      if (!demo && publishingApi) {
+        const updated = await publishingApi.updateCover(project.id, {
+          action: 'set_work_status',
+          workStatus: nextStatus,
+        });
+        onProductionUpdated?.(updated);
+      } else {
+        onChangeCoverState({ ...coverState, workStatus: nextStatus });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update cover status.');
+    } finally {
+      setBusySlot(null);
+    }
+  }
 
   async function handleUploadSlot(slot: CoverSlotId, file: File) {
     setError('');
     setNotice('');
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
     if (!['jpg', 'jpeg', 'png', 'webp', 'pdf'].includes(ext)) {
-      setError('Upload JPG, PNG, WebP, or PDF for cover options.');
+      setError('Upload JPG, PNG, WebP, or PDF.');
       return;
     }
     setBusySlot(slot);
@@ -753,7 +838,7 @@ export function BookCoverStageView({
           uploadCoverSampleSlot(coverState, slot, { fileName: file.name, previewUrl }, new Date().toISOString()),
         );
       }
-      setNotice(`Uploaded ${file.name} to ${COVER_SLOT_LABELS[slot]}.`);
+      setNotice(`Uploaded ${COVER_SLOT_LABELS[slot]}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to upload cover file.');
     } finally {
@@ -784,7 +869,7 @@ export function BookCoverStageView({
           message: `Download and approve 1 of the cover options for "${project.title}".`,
         });
       }
-      setNotice('Cover files sent to the author for selection and approval.');
+      setNotice('Cover options sent to author.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send cover files.');
     } finally {
@@ -793,110 +878,193 @@ export function BookCoverStageView({
   }
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>4. Cover Approval (3 Cover Options)</h2>
-            <p className="book-stage-muted">
-              Upload 3 cover files and send them to the author. The author downloads all 3 and approves 1 final cover.
-            </p>
-          </div>
-          {coverApproved && coverState.approvedSlot && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-3 py-1 text-xs font-semibold text-[#116344]">
-              <CheckCircle2 className="size-3.5" />
-              <span>Approved: {COVER_SLOT_LABELS[coverState.approvedSlot]}</span>
+    <div className="space-y-5">
+      {/* Block 1: Cover Idea Receipt */}
+      <CoverIdeaStageView
+        project={project}
+        coverState={coverState}
+        demo={demo}
+        publishingApi={publishingApi}
+      />
+
+      {/* Block 2: Cover Work Status (Synced to Author Portal) */}
+      <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#F1F5F9] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#1E293B] text-white">
+              <Briefcase className="size-3.5" />
             </span>
+            <h3 className="text-sm font-semibold text-[#0F172A]">Cover Work Status</h3>
+            <InfoTip text="Setting Working lets the author see on the Author Portal that cover designing has started." />
+          </div>
+          <StatusPill
+            tone={coverApproved ? 'green' : isWorking ? 'amber' : 'slate'}
+            label={coverApproved ? 'Completed' : isWorking ? 'Working' : 'Pending'}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <span className="text-sm font-medium text-[#334155]">
+            {coverApproved
+              ? 'Final cover approved by author.'
+              : isWorking
+                ? 'Visible on Author Portal: Working'
+                : 'Not started'}
+          </span>
+          {active && !coverApproved && (
+            <div className="inline-flex rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-1">
+              <button
+                type="button"
+                disabled={busySlot === 'work'}
+                onClick={() => void handleSetCoverWorkStatus('not_started')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  !isWorking ? 'bg-white text-[#0F172A] shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                Pending
+              </button>
+              <button
+                type="button"
+                disabled={busySlot === 'work'}
+                onClick={() => void handleSetCoverWorkStatus('working')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  isWorking ? 'bg-[#D97706] text-white shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                Working
+              </button>
+            </div>
           )}
         </div>
+      </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[#1E6B42]">{notice}</p>}
-
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          {COVER_SLOT_IDS.map((slot) => {
-            const sample = coverState.samples[slot];
-            const isApproved = coverApproved && coverState.approvedSlot === slot;
-            return (
-              <div
-                key={slot}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-[#E5E9F0] bg-white p-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm font-semibold text-[#242A30]">{sample.label}</strong>
-                    {isApproved && (
-                      <span className="text-xs font-semibold text-[#1E6B42]">Approved</span>
-                    )}
-                  </div>
-                  <p className="truncate text-xs text-[#606B75]">
-                    {sample.fileName || 'No file uploaded yet'}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {active && (
-                    <label className="book-file-picker book-file-picker--sm cursor-pointer">
-                      <ImageIcon className="mr-1.5 size-3.5" />
-                      <span>
-                        {busySlot === slot ? 'Uploading…' : sample.fileName ? 'Replace' : 'Upload File'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf"
-                        className="sr-only"
-                        disabled={busySlot !== null}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) void handleUploadSlot(slot, f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  )}
-
-                  {sample.fileName && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon={<Download className="size-3.5" />}
-                      onClick={() =>
-                        void downloadStaffOrPreviewFile(
-                          demo,
-                          publishingApi,
-                          project.id,
-                          sample.fileId,
-                          sample.previewUrl,
-                          sample.fileName,
-                        )
-                      }
-                    >
-                      Download
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+      {/* Block 3: Upload 3 Cover Files & Send for Approval */}
+      <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <ImageIcon className="size-4" />
+            </span>
+            <h3 className="text-sm font-semibold text-[#0F172A]">Cover Approval (3 Options)</h3>
+            <InfoTip text="Upload up to 3 cover files (JPG, PNG, WebP, or PDF) and send together. Author downloads all 3 and approves 1." />
+          </div>
+          <StatusPill
+            tone={
+              coverApproved
+                ? 'green'
+                : coverState.approvalStatus === 'awaiting_selection'
+                  ? 'blue'
+                  : available.length > 0
+                    ? 'amber'
+                    : 'slate'
+            }
+            label={
+              coverApproved && coverState.approvedSlot
+                ? `Approved: ${COVER_SLOT_LABELS[coverState.approvedSlot]}`
+                : coverState.approvalStatus === 'awaiting_selection'
+                  ? 'Sent · Awaiting Author'
+                  : available.length > 0
+                    ? `${available.length} Uploaded · Ready to Send`
+                    : 'No Covers Uploaded'
+            }
+          />
         </div>
 
-        {active && available.length > 0 && !coverApproved && (
-          <Button
-            variant="primary"
-            loading={busySlot === 'send'}
-            leadingIcon={<Send className="size-4" />}
-            onClick={() => void handleSendAll()}
-          >
-            Send {available.length} Cover {available.length === 1 ? 'File' : 'Files'} to Author
-          </Button>
-        )}
-      </section>
+        <div className="p-4 space-y-4">
+          {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
+          {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+            {COVER_SLOT_IDS.map((slot) => {
+              const sample = coverState.samples[slot];
+              const isApproved = coverApproved && coverState.approvedSlot === slot;
+              return (
+                <div
+                  key={slot}
+                  className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 ${
+                    isApproved ? 'border-[#86EFAC] bg-[#F0FDF4]' : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm font-semibold text-[#0F172A]">{sample.label}</strong>
+                      {isApproved && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#166534]">
+                          <CheckCircle2 className="size-3.5" /> Approved
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-[#64748B]">
+                      {sample.fileName || 'Empty slot'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {active && !coverApproved && (
+                      <label className="book-file-picker book-file-picker--sm cursor-pointer bg-white">
+                        <Upload className="mr-1.5 size-3.5" />
+                        <span>
+                          {busySlot === slot ? 'Uploading…' : sample.fileName ? 'Replace' : 'Upload'}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf"
+                          className="sr-only"
+                          disabled={busySlot !== null}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleUploadSlot(slot, f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+
+                    {sample.fileName && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        leadingIcon={<Download className="size-3.5" />}
+                        onClick={() =>
+                          void downloadStaffOrPreviewFile(
+                            demo,
+                            publishingApi,
+                            project.id,
+                            sample.fileId,
+                            sample.previewUrl,
+                            sample.fileName,
+                          )
+                        }
+                      >
+                        Download
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {active && available.length > 0 && !coverApproved && (
+            <div className="flex justify-end">
+              <Button
+                variant="primary"
+                loading={busySlot === 'send'}
+                leadingIcon={<Send className="size-4" />}
+                onClick={() => void handleSendAll()}
+              >
+                Send {available.length} Cover {available.length === 1 ? 'Option' : 'Options'} to Author
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin Step 5: ISBN (Awaiting Apply -> Applied -> Allotted + Document)      */
+/* Admin Section 3: ISBN (Integrated Status Updater + Format Selector)        */
 /* -------------------------------------------------------------------------- */
 
 export function IsbnStageView({
@@ -906,6 +1074,7 @@ export function IsbnStageView({
   onChangeIsbnRecords,
   onProductionUpdated,
   onUpdateProjects,
+  onPersistedProject,
   active,
   demo,
   publishingApi,
@@ -918,71 +1087,101 @@ export function IsbnStageView({
   onProductionUpdated?: (next: BookProductionState) => void;
   onPushNotification?: PushNotifFn;
   onUpdateProjects: (next: ProjectState) => void;
+  onPersistedProject?: (project: Project) => void;
   active: boolean;
   demo: boolean;
   publishingApi?: PublishingOperationsAdapter;
 }) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const effectiveEditions = resolveEffectiveIsbnEditions(project, isbnRecords, true);
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, IsbnEditionStatus>>({});
   const [isbnDrafts, setIsbnDrafts] = useState<Record<string, string>>({});
   const [allotmentFiles, setAllotmentFiles] = useState<Record<string, File | null>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [newFormat, setNewFormat] = useState<Format>('paperback');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  async function markApplied(editionId: string) {
+  const pbRow = effectiveEditions.find((r) => r.edition.format === 'paperback');
+  const ebRow = effectiveEditions.find((r) => r.edition.format === 'ebook');
+  const pbActive = pbRow ? pbRow.record.status !== 'not_required' : false;
+  const ebActive = ebRow ? ebRow.record.status !== 'not_required' : false;
+
+  const currentFormatMode: 'both' | 'paperback_only' | 'ebook_only' | 'none' =
+    pbActive && ebActive
+      ? 'both'
+      : pbActive
+        ? 'paperback_only'
+        : ebActive
+          ? 'ebook_only'
+          : 'none';
+
+  async function handleFormatModeChange(mode: 'both' | 'paperback_only' | 'ebook_only' | 'none') {
     setError('');
     setNotice('');
     if (!demo && publishingApi) {
-      setBusyId(editionId);
+      setBusyId('format-mode');
       try {
         const updated = await publishingApi.updateIsbn(project.id, {
-          action: 'mark_applied',
-          editionId,
-          applicationDate: todayIso,
+          action: 'configure_formats',
+          mode,
         });
         onProductionUpdated?.(updated);
-        setNotice('ISBN status updated to Applied.');
+        if (onPersistedProject) {
+          const refreshed = await publishingApi.getProject(project.id).catch(() => null);
+          if (refreshed) onPersistedProject(refreshed);
+        }
+        setNotice('ISBN format availability updated.');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to mark applied.');
+        setError(err instanceof Error ? err.message : 'Unable to update formats.');
       } finally {
         setBusyId(null);
       }
       return;
     }
-    const ed = project.editions.find((e) => e.id === editionId);
-    if (!ed) return;
-    const cur = ensureEditionIsbnRecord(isbnRecords, ed, project.publishedDemo);
-    onChangeIsbnRecords({
-      ...isbnRecords,
-      [editionId]: {
-        ...cur,
-        status: 'awaiting_allotment',
-        applicationStatus: 'submitted',
-        applicationDate: todayIso,
-      },
-    });
-    setNotice('ISBN status updated to Applied.');
+
+    let nextProjects = projects;
+    const nowIso = new Date().toISOString();
+    const lang = project.editions[0]?.language || 'English';
+    if ((mode === 'both' || mode === 'paperback_only') && !project.editions.some((e) => e.format === 'paperback')) {
+      nextProjects = addEdition(nextProjects, project.id, { format: 'paperback', language: lang }, nowIso);
+    }
+    if ((mode === 'both' || mode === 'ebook_only') && !project.editions.some((e) => e.format === 'ebook')) {
+      nextProjects = addEdition(nextProjects, project.id, { format: 'ebook', language: lang }, nowIso);
+    }
+    if (nextProjects !== projects) onUpdateProjects(nextProjects);
+    const latestProj = nextProjects.find((p) => p.id === project.id) ?? project;
+    const nextMap: Record<string, EditionIsbnRecord> = { ...isbnRecords };
+    for (const { edition, record } of resolveEffectiveIsbnEditions(latestProj, nextMap, true)) {
+      const enable =
+        mode === 'both'
+          ? edition.format === 'paperback' || edition.format === 'ebook'
+          : mode === 'paperback_only'
+            ? edition.format === 'paperback'
+            : mode === 'ebook_only'
+              ? edition.format === 'ebook'
+              : false;
+      nextMap[edition.id] = {
+        ...record,
+        editionId: edition.id,
+        format: edition.format,
+        language: edition.language,
+        status: enable ? (record.status === 'not_required' ? 'not_applied' : record.status) : 'not_required',
+      };
+    }
+    onChangeIsbnRecords(nextMap);
+    setNotice('ISBN format availability updated.');
   }
 
-  async function saveAllotted(editionId: string) {
+  async function handleSaveEditionIsbn(editionId: string, format: string, language: string, currentRec: EditionIsbnRecord) {
     setError('');
     setNotice('');
-    const check = validateIsbn13(isbnDrafts[editionId] ?? '');
-    if (!check.valid) {
-      setError(check.error ?? 'Enter a valid 13-digit ISBN.');
-      return;
-    }
-    const file = allotmentFiles[editionId];
-    const existing = isbnRecords[editionId];
-    if (!file && !existing?.allotmentFileName) {
-      setError('Upload the ISBN allotment document first.');
-      return;
-    }
+    const nextStatus = statusDrafts[editionId] ?? currentRec.status;
+    const rawIsbn = (isbnDrafts[editionId] ?? currentRec.isbnNumber ?? '').trim();
+    const file = allotmentFiles[editionId] ?? null;
+
     if (file) {
       const fCheck = validateAllotmentFile(file.name, file.size, file.type);
       if (!fCheck.valid) {
-        setError(fCheck.error ?? 'Invalid allotment file.');
+        setError(fCheck.error ?? 'Invalid allotment document.');
         return;
       }
     }
@@ -990,7 +1189,7 @@ export function IsbnStageView({
     if (!demo && publishingApi) {
       setBusyId(editionId);
       try {
-        let allotmentFileId = existing?.allotmentFileId ?? null;
+        let allotmentFileId = currentRec.allotmentFileId ?? null;
         if (file) {
           const cleared = await publishingApi.uploadAndClearStaffFile(
             project.id,
@@ -1000,184 +1199,232 @@ export function IsbnStageView({
           allotmentFileId = cleared.id;
         }
         const updated = await publishingApi.updateIsbn(project.id, {
-          action: 'record_received',
+          action: 'admin_update_isbn',
           editionId,
-          isbnNumber: check.normalized,
+          format,
+          language,
+          status: nextStatus,
+          isbnNumber: rawIsbn,
           allotmentFileId,
         });
         onProductionUpdated?.(updated);
-        setNotice(`ISBN ${check.normalized} marked Allotted and document shared with author.`);
+        setAllotmentFiles((prev) => ({ ...prev, [editionId]: null }));
+        setNotice(`${format.toUpperCase()} ISBN status updated to ${ISBN_TRACKER_LABELS[nextStatus]}.`);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to save ISBN.');
+        setError(err instanceof Error ? err.message : 'Unable to save ISBN update.');
       } finally {
         setBusyId(null);
       }
       return;
     }
 
-    const ed = project.editions.find((e) => e.id === editionId);
-    if (!ed) return;
-    const cur = ensureEditionIsbnRecord(isbnRecords, ed, project.publishedDemo);
-    const previewUrl = file ? await readFileAsDataUrl(file) : cur.allotmentPreviewUrl;
+    const previewUrl = file ? await readFileAsDataUrl(file) : currentRec.allotmentPreviewUrl;
     onChangeIsbnRecords({
       ...isbnRecords,
       [editionId]: {
-        ...cur,
-        status: 'isbn_received',
-        applicationStatus: 'received',
-        isbnNumber: check.normalized,
-        allotmentFileName: file?.name ?? cur.allotmentFileName,
+        ...currentRec,
+        editionId,
+        format,
+        language,
+        status: nextStatus,
+        applicationStatus:
+          nextStatus === 'isbn_received'
+            ? 'received'
+            : nextStatus === 'awaiting_allotment'
+              ? 'submitted'
+              : 'not_started',
+        isbnNumber: nextStatus === 'not_required' ? '' : rawIsbn,
+        allotmentFileName: file?.name ?? currentRec.allotmentFileName,
         allotmentPreviewUrl: previewUrl,
+        updatedAt: new Date().toISOString(),
       },
     });
-    setNotice(`ISBN ${check.normalized} marked Allotted.`);
+    setAllotmentFiles((prev) => ({ ...prev, [editionId]: null }));
+    setNotice(`${format.toUpperCase()} ISBN status updated to ${ISBN_TRACKER_LABELS[nextStatus]}.`);
   }
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>5. ISBN Tracker</h2>
-            <p className="book-stage-muted">
-              Update status from Awaiting Apply → Applied → Allotted and attach the downloadable document.
-            </p>
+    <div className="space-y-4">
+      <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <Hash className="size-4" />
+            </span>
+            <h3 className="text-sm font-semibold text-[#0F172A]">ISBN Availability &amp; Status</h3>
+            <InfoTip text="Select which formats are included in this plan and update status (Awaiting Apply → Applied → Allotted). Updates reflect live on the Author Portal." />
           </div>
-          {demo && active && (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                onUpdateProjects(
-                  addEdition(projects, project.id, { format: newFormat, language: 'English' }, new Date().toISOString()),
-                );
-              }}
+
+          {active && (
+            <select
+              aria-label="Available ISBN formats"
+              value={currentFormatMode}
+              disabled={busyId === 'format-mode'}
+              onChange={(e) =>
+                void handleFormatModeChange(
+                  e.target.value as 'both' | 'paperback_only' | 'ebook_only' | 'none',
+                )
+              }
+              className="min-h-9 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A]"
             >
-              <Select
-                value={newFormat}
-                onValueChange={(v) => setNewFormat(v as Format)}
-                options={[
-                  { value: 'paperback', label: 'Paperback' },
-                  { value: 'hardcover', label: 'Hardcover' },
-                  { value: 'ebook', label: 'Ebook' },
-                ]}
-              />
-              <Button type="submit" size="sm" variant="secondary">
-                Add Edition
-              </Button>
-            </form>
+              <option value="both">Paperback &amp; eBook (Both)</option>
+              <option value="paperback_only">Paperback Only</option>
+              <option value="ebook_only">eBook Only</option>
+              <option value="none">Not Applicable (Hide All)</option>
+            </select>
           )}
         </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[#1E6B42]">{notice}</p>}
+        <div className="p-4 space-y-3.5">
+          {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
+          {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
 
-        {project.editions.map((edition) => {
-          const rec = ensureEditionIsbnRecord(isbnRecords, edition, project.publishedDemo);
-          return (
-            <div key={edition.id} className="rounded-xl border border-[#E5E9F0] bg-white p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Hash className="size-4 text-[#0A2A66]" />
-                  <strong className="text-sm font-semibold text-[#242A30]">
-                    {formats[edition.format]} · {edition.language}
+          {effectiveEditions.map(({ edition, record }) => {
+            const selectedStatus = statusDrafts[edition.id] ?? record.status;
+            const isHidden = record.status === 'not_required';
+            const formatLabel = formats[edition.format] ?? edition.format;
+
+            return (
+              <div
+                key={edition.id}
+                className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-4 py-2.5">
+                  <strong className="text-sm font-semibold capitalize text-[#0F172A]">
+                    {formatLabel} · {edition.language}
                   </strong>
-                </div>
-                <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 text-xs font-semibold text-[#0A2A66]">
-                  {ISBN_TRACKER_LABELS[rec.status]}
-                </span>
-              </div>
-
-              {active && rec.status === 'not_applied' && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  loading={busyId === edition.id}
-                  onClick={() => void markApplied(edition.id)}
-                >
-                  Mark as Applied
-                </Button>
-              )}
-
-              {active && rec.status === 'awaiting_allotment' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <Input
-                    label="Allotted ISBN-13"
-                    placeholder="978-93-12345-67-2"
-                    value={isbnDrafts[edition.id] ?? rec.isbnNumber}
-                    onChange={(e) =>
-                      setIsbnDrafts((prev) => ({ ...prev, [edition.id]: e.target.value }))
+                  <StatusPill
+                    tone={
+                      record.status === 'isbn_received'
+                        ? 'green'
+                        : record.status === 'awaiting_allotment'
+                          ? 'amber'
+                          : isHidden
+                            ? 'slate'
+                            : 'blue'
                     }
+                    label={isHidden ? 'Hidden on Author Portal' : ISBN_TRACKER_LABELS[record.status]}
                   />
-                  <div className="space-y-1">
-                    <span className="block text-xs font-medium text-[#242A30]">
-                      Allotment Document (PDF / Image)
-                    </span>
-                    <label className="book-file-picker w-full cursor-pointer">
-                      <Upload className="mr-2 size-4" />
-                      <span className="truncate">
-                        {allotmentFiles[edition.id]?.name || rec.allotmentFileName || 'Choose Document'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png,.webp"
-                        className="sr-only"
-                        onChange={(e) =>
-                          setAllotmentFiles((prev) => ({
-                            ...prev,
-                            [edition.id]: e.target.files?.[0] ?? null,
-                          }))
-                        }
-                      />
-                    </label>
-                  </div>
-                  <div className="flex items-end">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      loading={busyId === edition.id}
-                      onClick={() => void saveAllotted(edition.id)}
-                    >
-                      Mark Allotted &amp; Share Document
-                    </Button>
-                  </div>
                 </div>
-              )}
 
-              {rec.status === 'isbn_received' && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="font-mono font-semibold text-[#242A30]">{rec.isbnNumber}</span>
-                  {(rec.allotmentFileId || rec.allotmentFileName) && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon={<Download className="size-3.5" />}
-                      onClick={() =>
-                        void downloadStaffOrPreviewFile(
-                          demo,
-                          publishingApi,
-                          project.id,
-                          rec.allotmentFileId,
-                          rec.allotmentPreviewUrl,
-                          rec.allotmentFileName || 'ISBN-Allotment.pdf',
-                        )
+                <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-12 sm:items-end">
+                  <label className="space-y-1 text-xs font-semibold text-[#334155] sm:col-span-3">
+                    <span>Status</span>
+                    <select
+                      value={selectedStatus}
+                      disabled={!active || busyId === edition.id}
+                      onChange={(e) =>
+                        setStatusDrafts((prev) => ({
+                          ...prev,
+                          [edition.id]: e.target.value as IsbnEditionStatus,
+                        }))
                       }
+                      className="block min-h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm font-medium text-[#0F172A]"
                     >
-                      Download Document
-                    </Button>
+                      <option value="not_applied">Awaiting Apply</option>
+                      <option value="awaiting_allotment">Applied</option>
+                      <option value="isbn_received">Allotted</option>
+                      <option value="not_required">Not Applicable (Hide)</option>
+                    </select>
+                  </label>
+
+                  {selectedStatus === 'isbn_received' ? (
+                    <>
+                      <div className="sm:col-span-4">
+                        <Input
+                          label="ISBN Number"
+                          placeholder="978-93-XXXXX-XX-X"
+                          value={isbnDrafts[edition.id] ?? record.isbnNumber}
+                          onChange={(e) =>
+                            setIsbnDrafts((prev) => ({ ...prev, [edition.id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1 sm:col-span-3">
+                        <span className="block text-xs font-semibold text-[#334155]">
+                          Allotment Document
+                        </span>
+                        <label className="book-file-picker w-full cursor-pointer bg-white">
+                          <Upload className="mr-1.5 size-3.5 shrink-0" />
+                          <span className="truncate text-xs">
+                            {allotmentFiles[edition.id]?.name ||
+                              record.allotmentFileName ||
+                              'Upload PDF / Image'}
+                          </span>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp"
+                            className="sr-only"
+                            onChange={(e) =>
+                              setAllotmentFiles((prev) => ({
+                                ...prev,
+                                [edition.id]: e.target.files?.[0] ?? null,
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="sm:col-span-7 text-xs text-[#64748B] pb-2">
+                      {selectedStatus === 'not_required'
+                        ? 'Hidden from Author Portal'
+                        : selectedStatus === 'awaiting_allotment'
+                          ? 'Author Portal: Applied'
+                          : 'Author Portal: Awaiting Apply'}
+                    </div>
                   )}
+
+                  <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                    {(record.allotmentFileId || record.allotmentFileName) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        leadingIcon={<Download className="size-3.5" />}
+                        onClick={() =>
+                          void downloadStaffOrPreviewFile(
+                            demo,
+                            publishingApi,
+                            project.id,
+                            record.allotmentFileId,
+                            record.allotmentPreviewUrl,
+                            record.allotmentFileName || 'ISBN-Document.pdf',
+                          )
+                        }
+                      >
+                        Doc
+                      </Button>
+                    )}
+                    {active && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={busyId === edition.id}
+                        onClick={() =>
+                          void handleSaveEditionIsbn(
+                            edition.id,
+                            edition.format,
+                            edition.language,
+                            record,
+                          )
+                        }
+                      >
+                        Update
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })}
-      </section>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin Step 6: Author Copies (Not Applicable / Awaiting / Ready / Dispatched)*/
+/* Admin Section 4: Author Copies (Preparing -> Prepared -> Dispatched)       */
 /* -------------------------------------------------------------------------- */
 
 export function AuthorCopiesStageView({
@@ -1200,10 +1447,15 @@ export function AuthorCopiesStageView({
     courier: '',
     trackingId: '',
     dispatchedAt: null,
-    status: 'awaiting' as AuthorCopiesDispatchStatus,
+    status: 'preparing' as AuthorCopiesDispatchStatus,
   };
+  const normalizedInitial = normalizeAuthorCopiesStatus(initial);
   const [status, setStatus] = useState<AuthorCopiesDispatchStatus>(
-    normalizeAuthorCopiesStatus(initial),
+    normalizedInitial === 'ready'
+      ? 'prepared'
+      : normalizedInitial === 'awaiting'
+        ? 'preparing'
+        : normalizedInitial,
   );
   const [count, setCount] = useState(String(initial.count ?? 0));
   const [courier, setCourier] = useState(initial.courier ?? '');
@@ -1215,7 +1467,8 @@ export function AuthorCopiesStageView({
   async function handleSave() {
     setError('');
     setNotice('');
-    const parsedCount = status === 'not_applicable' ? 0 : Math.max(0, Number.parseInt(count || '0', 10) || 0);
+    const parsedCount =
+      status === 'not_applicable' ? 0 : Math.max(0, Number.parseInt(count || '0', 10) || 0);
     const payload = {
       status,
       count: parsedCount,
@@ -1231,7 +1484,7 @@ export function AuthorCopiesStageView({
           ...payload,
         });
         onProductionUpdated?.(updated);
-        setNotice('Author copies tracker updated.');
+        setNotice('Author copies status updated.');
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to update author copies.');
       } finally {
@@ -1247,91 +1500,108 @@ export function AuthorCopiesStageView({
         dispatchedAt: status === 'dispatched' ? new Date().toISOString() : null,
       },
     });
-    setNotice('Author copies tracker updated.');
+    setNotice('Author copies status updated.');
   }
 
-  const normalized = normalizeAuthorCopiesStatus({ count: Number(count) || 0, courier, trackingId, dispatchedAt: null, status });
+  const normalized = normalizeAuthorCopiesStatus({
+    count: Number(count) || 0,
+    courier,
+    trackingId,
+    dispatchedAt: null,
+    status,
+  });
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>6. Author Copies</h2>
-            <p className="book-stage-muted">
-              Set Not Applicable if copies are not included, or update Awaiting → Ready → Dispatched with Tracking ID.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF3FB] px-3 py-1 text-xs font-semibold text-[#0A2A66]">
-            <Truck className="size-3.5" />
-            <span>{AUTHOR_COPIES_TRACKER_LABELS[normalized]}</span>
+    <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+            <Truck className="size-4" />
           </span>
+          <h3 className="text-sm font-semibold text-[#0F172A]">Author Copies</h3>
+          <InfoTip text="Track complimentary copies (Preparing → Prepared → Dispatched) and share courier Tracking ID, or mark Not Applicable." />
         </div>
+        <StatusPill
+          tone={
+            normalized === 'dispatched'
+              ? 'green'
+              : normalized === 'ready'
+                ? 'blue'
+                : normalized === 'awaiting'
+                  ? 'amber'
+                  : 'slate'
+          }
+          label={AUTHOR_COPIES_TRACKER_LABELS[normalized]}
+        />
+      </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[#1E6B42]">{notice}</p>}
+      <div className="p-4 space-y-4">
+        {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
+        {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
 
-        <div className="grid grid-cols-1 gap-3.5 rounded-xl border border-[#E5E9F0] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="space-y-1 text-xs font-semibold text-[#242A30]">
-            <span>Tracker Status</span>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1 text-xs font-semibold text-[#334155]">
+            <span>Status</span>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as AuthorCopiesDispatchStatus)}
-              className="block min-h-10 w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-sm font-normal"
+              className="block min-h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A]"
             >
               <option value="not_applicable">Not Applicable</option>
-              <option value="awaiting">Awaiting</option>
-              <option value="ready">Ready</option>
+              <option value="preparing">Preparing</option>
+              <option value="prepared">Prepared</option>
               <option value="dispatched">Dispatched</option>
             </select>
           </label>
 
           {status !== 'not_applicable' && (
             <>
-              <label className="space-y-1 text-xs font-semibold text-[#242A30]">
+              <label className="space-y-1 text-xs font-semibold text-[#334155]">
                 <span>Copies Count</span>
                 <input
                   type="number"
                   min={0}
                   value={count}
                   onChange={(e) => setCount(e.target.value)}
-                  className="block min-h-10 w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-sm font-normal"
+                  className="block min-h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-[#242A30]">
-                <span>Courier Name (Optional)</span>
+              <label className="space-y-1 text-xs font-semibold text-[#334155]">
+                <span>Courier</span>
                 <input
                   type="text"
-                  placeholder="e.g. BlueDart / India Post"
+                  placeholder="BlueDart / Delhivery / Post"
                   value={courier}
                   onChange={(e) => setCourier(e.target.value)}
-                  className="block min-h-10 w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-sm font-normal"
+                  className="block min-h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-[#242A30]">
+              <label className="space-y-1 text-xs font-semibold text-[#334155]">
                 <span>Tracking ID</span>
                 <input
                   type="text"
-                  placeholder="Enter Tracking ID"
+                  placeholder="AWB / Tracking ID"
                   value={trackingId}
                   onChange={(e) => setTrackingId(e.target.value)}
-                  className="block min-h-10 w-full rounded-lg border border-[#D4DAE3] bg-white px-3 text-sm font-normal"
+                  className="block min-h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-normal"
                 />
               </label>
             </>
           )}
         </div>
 
-        <Button variant="primary" size="sm" loading={busy} onClick={() => void handleSave()}>
-          Save Author Copies Status
-        </Button>
-      </section>
+        <div className="flex justify-end">
+          <Button variant="primary" size="sm" loading={busy} onClick={() => void handleSave()}>
+            Save Status
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin Step 7: Published Links                                              */
+/* Admin Section 5: Published Links                                           */
 /* -------------------------------------------------------------------------- */
 
 export function PublishedLinksStageView({
@@ -1359,6 +1629,10 @@ export function PublishedLinksStageView({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
+  const liveCount = PLATFORM_DEFINITIONS.filter((d) =>
+    Boolean(publishingProgress.platformLinks[d.key]?.url),
+  ).length;
+
   async function saveLink(platform: PlatformLinkKey) {
     setError('');
     setNotice('');
@@ -1377,7 +1651,7 @@ export function PublishedLinksStageView({
           url: check.normalized,
         });
         onProductionUpdated?.(updated);
-        setNotice('Store link saved and updated in Author Portal.');
+        setNotice('Link saved.');
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to save link.');
       } finally {
@@ -1420,75 +1694,77 @@ export function PublishedLinksStageView({
         message: `"${project.title}" is now live on ${label}.`,
       });
     }
-    setNotice(`${label} link updated.`);
+    setNotice(`${label} link saved.`);
   }
 
   return (
-    <div className="book-stage-content">
-      <section className="book-stage-section space-y-4">
-        <div className="book-stage-section__head">
-          <div>
-            <h2>7. Published Links</h2>
-            <p className="book-stage-muted">
-              Add public store URLs. Saved links appear immediately in the Author Portal.
-            </p>
-          </div>
+    <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+            <Globe className="size-4" />
+          </span>
+          <h3 className="text-sm font-semibold text-[#0F172A]">Published Links</h3>
+          <InfoTip text="Paste public HTTPS product page URLs. Saved store links appear live on the Author Portal." />
         </div>
+        <StatusPill
+          tone={liveCount > 0 ? 'green' : 'slate'}
+          label={liveCount > 0 ? `${liveCount} Live` : 'No Links Added'}
+        />
+      </div>
 
-        {error && <p role="alert" className="text-sm text-[#B2491F]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-[#1E6B42]">{notice}</p>}
+      <div className="p-4 space-y-3">
+        {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
+        {notice && <p role="status" className="text-xs font-medium text-[#166534]">{notice}</p>}
 
-        <div className="space-y-3">
-          {PLATFORM_DEFINITIONS.map((def) => {
-            const rec = publishingProgress.platformLinks[def.key];
-            const val = urlDrafts[def.key] ?? rec?.url ?? '';
-            return (
-              <div
-                key={def.key}
-                className="flex flex-col gap-2.5 rounded-xl border border-[#E5E9F0] bg-white p-4 sm:flex-row sm:items-end"
-              >
-                <div className="flex-1">
-                  <Input
-                    label={def.label}
-                    type="url"
-                    placeholder={def.placeholder}
-                    value={val}
-                    onChange={(e) =>
-                      setUrlDrafts((prev) => ({ ...prev, [def.key]: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  {rec?.url && (
-                    <a
-                      href={rec.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#D4DAE3] px-3 text-xs font-semibold text-[#0A2A66]"
-                    >
-                      <Globe className="size-3.5" />
-                      <span>Open</span>
-                    </a>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={busyKey === def.key}
-                    onClick={() => void saveLink(def.key)}
-                  >
-                    Save Link
-                  </Button>
-                </div>
+        {PLATFORM_DEFINITIONS.map((def) => {
+          const rec = publishingProgress.platformLinks[def.key];
+          const val = urlDrafts[def.key] ?? rec?.url ?? '';
+          return (
+            <div
+              key={def.key}
+              className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 sm:flex-row sm:items-end"
+            >
+              <div className="flex-1">
+                <Input
+                  label={def.label}
+                  type="url"
+                  placeholder={def.placeholder}
+                  value={val}
+                  onChange={(e) =>
+                    setUrlDrafts((prev) => ({ ...prev, [def.key]: e.target.value }))
+                  }
+                />
               </div>
-            );
-          })}
-        </div>
-      </section>
+              <div className="flex items-center gap-2">
+                {rec?.url && (
+                  <a
+                    href={rec.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0A2A66]"
+                  >
+                    <ExternalLink className="size-3.5" />
+                    <span>Open</span>
+                  </a>
+                )}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={busyKey === def.key}
+                  onClick={() => void saveLink(def.key)}
+                >
+                  Save
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-// Backwards-compatible aliases
 export const BookDraftStageView = FormattedProofStageView;
 export const PublishingStageView = PublishedLinksStageView;
 export function FinalApprovalStageView(_props: {

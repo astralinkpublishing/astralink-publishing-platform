@@ -38,7 +38,7 @@ import type { AuthorPortalFinanceRecord } from '../../finance/financeModel';
 import { formatInrPaise } from '../../finance/financeModel';
 import {
   PLATFORM_DEFINITIONS,
-  ensureEditionIsbnRecord,
+  resolveEffectiveIsbnEditions,
   validatePlatformUrl,
 } from '../../projects/bookProductionModel';
 import type { BookProductionState } from '../../projects/bookProductionModel';
@@ -519,13 +519,15 @@ export function computeJourneyTrackerState(input: {
   const draftChanges = draftParts.some((p) => p.status === 'changes_requested');
 
   const editionRecords = project
-    ? project.editions.map((ed) =>
-        ensureEditionIsbnRecord(productionState?.isbnByEdition ?? {}, ed, project.publishedDemo),
+    ? resolveEffectiveIsbnEditions(project, productionState?.isbnByEdition ?? {}, false).map(
+        (row) => row.record,
       )
     : [];
   const requiredEditions = editionRecords.filter((r) => r.status !== 'not_required');
+  const isbnAllDisabled = editionRecords.length > 0 && requiredEditions.length === 0;
   const isbnDone =
     Boolean(project?.publishedDemo) ||
+    isbnAllDisabled ||
     (requiredEditions.length > 0 && requiredEditions.every((r) => r.status === 'isbn_received'));
   const isbnApplied = requiredEditions.some((r) => r.status === 'awaiting_allotment');
 
@@ -588,7 +590,10 @@ export function computeJourneyTrackerState(input: {
     dispatch?.status === 'delivered' ||
     printDone;
   const copiesReady =
-    dispatch?.status === 'ready' || dispatch?.status === 'packing' || (printStarted && !printDone);
+    dispatch?.status === 'prepared' ||
+    dispatch?.status === 'ready' ||
+    dispatch?.status === 'packing' ||
+    (printStarted && !printDone);
 
   const projectSubSteps: JourneySubStepSummary[] = [
     {
@@ -613,36 +618,42 @@ export function computeJourneyTrackerState(input: {
       id: '4.3',
       code: '4.3',
       title: 'Formatted Proof Approval',
-      status: pStatus(proofApproved, proofAwaiting, !proofAwaiting && !proofApproved, proofChanges),
+      status: pStatus(proofApproved, proofAwaiting || primaryProof?.workStatus === 'working', !proofAwaiting && !proofApproved, proofChanges),
       summary: proofApproved
         ? 'Approved'
         : proofAwaiting
           ? 'Download & approve proof'
           : proofChanges
             ? 'Corrections sent · Awaiting revised file'
-            : 'Awaiting formatted file from admin',
+            : primaryProof?.workStatus === 'working'
+              ? 'Working · Formatting in progress'
+              : 'Awaiting formatted file from admin',
     },
     {
       id: '4.4',
       code: '4.4',
       title: 'Cover Approval',
-      status: pStatus(coverApproved, hasCoverSamples && !coverApproved, !hasCoverSamples && !coverApproved, coverChanges),
+      status: pStatus(coverApproved, (hasCoverSamples || productionState?.cover.workStatus === 'working') && !coverApproved, !hasCoverSamples && !coverApproved, coverChanges),
       summary: coverApproved
         ? 'Final cover approved'
         : hasCoverSamples
           ? 'Download 3 options & approve 1'
-          : 'Awaiting 3 cover files',
+          : productionState?.cover.workStatus === 'working'
+            ? 'Working · Cover design in progress'
+            : 'Awaiting 3 cover files',
     },
     {
       id: '4.5',
       code: '4.5',
       title: 'ISBN',
       status: pStatus(isbnDone, false, isbnApplied || proofApproved),
-      summary: isbnDone
-        ? `Allotted · ${requiredEditions[0]?.isbnNumber || 'Download document'}`
-        : isbnApplied
-          ? 'Applied'
-          : 'Awaiting Apply',
+      summary: isbnAllDisabled
+        ? 'Not Applicable'
+        : isbnDone
+          ? `Allotted · ${requiredEditions[0]?.isbnNumber || 'Download document'}`
+          : isbnApplied
+            ? 'Applied'
+            : 'Awaiting Apply',
     },
     {
       id: '4.6',
@@ -653,9 +664,11 @@ export function computeJourneyTrackerState(input: {
         ? 'Not Applicable'
         : dispatch?.trackingId
           ? `Dispatched · Tracking: ${dispatch.trackingId}`
-          : copiesReady
-            ? 'Ready'
-            : 'Awaiting',
+          : copiesDispatched
+            ? 'Dispatched'
+            : copiesReady
+              ? 'Prepared'
+              : 'Preparing',
     },
     {
       id: '4.7',
@@ -2009,6 +2022,11 @@ export default function AuthorBookJourneyTracker({
                       projectId={project.id}
                       kinds={['manuscript']}
                       author
+                      manuscriptApproved={Boolean(
+                        project.finalManuscriptId ||
+                          project.publishedDemo ||
+                          (project.milestones as Record<string, { state?: string }> | undefined)?.manuscript_review?.state === 'approved',
+                      )}
                       onReviewed={onRefresh}
                     />
                   ) : (

@@ -83,8 +83,7 @@ export async function readExistingRoyalties(db,actor) {
       if (row.publishedToAuthor!==true || row.authorId!==scope || !row.projectId) continue;
       if (!books.has(row.projectId)) books.set(row.projectId,(await db.getDoc('projects/'+documentId(row.projectId))).data());
       const project=books.get(row.projectId);
-      if (project?.authorId===scope && !project.isInternalTestRecord && !project.excludeFromCommercialReporting &&
-        (!row.bookId || row.bookId===project.bookId)) {
+      if (project?.authorId===scope && (!row.bookId || row.bookId===project.bookId)) {
         const {id,title,period,channel,units,amount,status,paymentDate}=royaltyForAuthor(row);
         statements.push({id,title,period,channel,units,amount,status,paymentDate});
       }

@@ -202,6 +202,25 @@ export function createCrmService({
     return new Date(clock()).toISOString();
   }
 
+  const AUTHOR_SEQ_COUNTER_PATH = 'system_counters/author_id_sequence';
+  const AGREEMENT_SETTINGS_DOC_PATH = 'agreement_settings/default';
+
+  function formatSequentialAuthorId(seq) {
+    return `AST-AT-${String(Math.max(1, seq)).padStart(3, '0')}`;
+  }
+
+  function nextSequentialNumber(counterSnap, settingsSnap) {
+    const lastSeq =
+      counterSnap?.exists && Number.isSafeInteger(counterSnap.data()?.lastSeq)
+        ? counterSnap.data().lastSeq
+        : 0;
+    const configuredFloor =
+      settingsSnap?.exists && Number.isSafeInteger(settingsSnap.data()?.nextAuthorSequence)
+        ? settingsSnap.data().nextAuthorSequence
+        : 1;
+    return Math.max(lastSeq + 1, configuredFloor, 1);
+  }
+
   function todayDateString() {
     return nowIso().slice(0, 10);
   }
@@ -923,6 +942,8 @@ export function createCrmService({
             projectSnap,
             existingMappingSnap,
             accountSnap,
+            seqCounterSnap,
+            agSettingsSnap,
           ] = await Promise.all([
             existingAuthorPath ? tx.get(existingAuthorPath) : Promise.resolve(null),
             authorEmailKeyPath ? tx.get(authorEmailKeyPath) : Promise.resolve(null),
@@ -931,6 +952,8 @@ export function createCrmService({
             projectPath ? tx.get(projectPath) : Promise.resolve(null),
             existingMappingPath ? tx.get(existingMappingPath) : Promise.resolve(null),
             accountPath ? tx.get(accountPath) : Promise.resolve(null),
+            !existingAuthorId ? tx.get(AUTHOR_SEQ_COUNTER_PATH) : Promise.resolve(null),
+            !existingAuthorId ? tx.get(AGREEMENT_SETTINGS_DOC_PATH) : Promise.resolve(null),
           ]);
 
           // 3. Validate all read invariants
@@ -969,9 +992,12 @@ export function createCrmService({
             );
           }
 
+          const allocatedLeadSeq = existingAuthorId
+            ? null
+            : nextSequentialNumber(seqCounterSnap, agSettingsSnap);
           const targetAuthorId = existingAuthorId
             ? existingAuthorId
-            : `AUTH-${String(idGenerator()).replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase()}`;
+            : formatSequentialAuthorId(allocatedLeadSeq);
 
           if (projectIdInput) {
             if (!projectSnap?.exists) {
@@ -1112,6 +1138,9 @@ export function createCrmService({
             : null;
 
           // 5. Perform ALL writes atomically
+          if (allocatedLeadSeq !== null) {
+            tx.set(AUTHOR_SEQ_COUNTER_PATH, { lastSeq: allocatedLeadSeq, updatedAt: ts });
+          }
           if (existingAuthor) {
             tx.set(`${CRM_AUTHOR_COLLECTION}/${targetAuthorId}`, authorDoc);
           } else {
@@ -1200,10 +1229,15 @@ export function createCrmService({
     assertAuthorized(actor,'publishing_request:review');
     assertAuthorized(actor,'publishing_request:read_all');
     if(typeof requestId!=='string'||!DOC_ID_RE.test(requestId))throw new BackendHttpError(400,'VALIDATION_ERROR','Invalid request.');
-    const ts=nowIso(),newId='AUTH-'+randomUUID().replace(/-/g,'').toUpperCase();
+    const ts=nowIso();
     return db.runTransaction(async tx=>{
       const requestPath=PUBLISHING_REQUEST_COLLECTION+'/'+requestId;
-      const request=(await tx.get(requestPath)).data();
+      const [reqSnap,seqCounterSnap,agSettingsSnap]=await Promise.all([
+        tx.get(requestPath),
+        tx.get(AUTHOR_SEQ_COUNTER_PATH),
+        tx.get(AGREEMENT_SETTINGS_DOC_PATH),
+      ]);
+      const request=reqSnap.data();
       if(!request)throw new BackendHttpError(404,'NOT_FOUND','Request not found.');
       assertExpectedRevision(request.revision,input.expectedRevision,'Publishing request');
       if(request.agreementExecuted||request.approvedCanonicalSha256||!['request_received','under_review','consultation','revised_agreement'].includes(request.stage))
@@ -1214,7 +1248,8 @@ export function createCrmService({
       const [emailSnap,nameSnap]=await Promise.all([tx.get(emailKey),tx.get(nameKey)]);
       const keyedId=emailSnap.data()?.authorId??null;
       if(request.authorId&&keyedId&&request.authorId!==keyedId)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Request and email belong to different profiles.');
-      const authorId=request.authorId??keyedId??newId;
+      const allocatedSeq=(!request.authorId&&!keyedId)?nextSequentialNumber(seqCounterSnap,agSettingsSnap):null;
+      const authorId=request.authorId??keyedId??formatSequentialAuthorId(allocatedSeq);
       if(!DOC_ID_RE.test(authorId))throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Invalid author profile reference.');
       const authorPath=CRM_AUTHOR_COLLECTION+'/'+authorId,mappingPath=AUTHOR_IDENTITY_MAPPING_COLLECTION+'/'+authorId;
       const [authorSnap,mappingSnap]=await Promise.all([tx.get(authorPath),tx.get(mappingPath)]);
@@ -1254,6 +1289,7 @@ export function createCrmService({
         updatedAt:ts,
         updatedByUid:actor.uid,
       };
+      if(allocatedSeq!==null)tx.set(AUTHOR_SEQ_COUNTER_PATH,{lastSeq:allocatedSeq,updatedAt:ts});
       if(existing)tx.set(authorPath,author);else tx.create(authorPath,author);
       if(!emailSnap.exists)tx.create(emailKey,{authorId,updatedAt:ts});
       if(!nameSnap.exists)tx.create(nameKey,{authorId,updatedAt:ts});

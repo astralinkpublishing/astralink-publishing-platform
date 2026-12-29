@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, Download, FileSignature, Plus, Search } from 'lucide-react';
+import { Archive, Download, FileSignature, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { AgreementSetupView } from './AgreementPreferences';
 import {
   AUTHORITATIVE_PUBLISHING_PLANS,
   DEFAULT_AGREEMENT_SETTINGS,
@@ -55,6 +56,7 @@ const FOLDER_SLUGS = new Set([
   'requests',
   'in-progress',
   'completed',
+  'setup',
   // Backward-compatible legacy slugs
   'needs-attention',
   'executed',
@@ -251,6 +253,43 @@ export default function AgreementsDirectory({
     );
   }
 
+  if (selected === 'setup' && onSaveAgreementSettings) {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              { slug: '', label: '1. Requests' },
+              { slug: 'in-progress', label: '2. In Progress' },
+              { slug: 'completed', label: '3. Completed' },
+            ] as const).map((f) => (
+              <button
+                key={f.label}
+                type="button"
+                onClick={() => navigate(f.slug)}
+                className="inline-flex min-h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold text-[#334155] hover:bg-white cursor-pointer"
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#0A2A66] px-4 py-2 text-sm font-semibold text-white shadow-sm"
+          >
+            <SlidersHorizontal className="size-4" />
+            <span>Agreement Setup</span>
+          </button>
+        </div>
+        <AgreementSetupView
+          settings={agreementSettings}
+          preview={previewMode}
+          save={onSaveAgreementSettings}
+        />
+      </div>
+    );
+  }
+
   // Check if a specific agreement or project record is open -> dedicated full-width Agreement Studio
   const isFolderRoute = FOLDER_SLUGS.has(selected);
   const openAgreement = !isFolderRoute
@@ -363,22 +402,34 @@ export default function AgreementsDirectory({
       <Section
         title="Agreements"
         action={
-          <Button
-            size="sm"
-            variant="primary"
-            leadingIcon={<Plus className="size-4" />}
-            disabled={eligibleProjectsForCreate.length === 0}
-            onClick={() => {
-              setCreateProjectId(eligibleProjectsForCreate[0]?.id ?? '');
-              setCreatePlanId(
-                getAuthoritativePlan(eligibleProjectsForCreate[0]?.plan.name).id,
-              );
-              setCreateError('');
-              setCreateOpen(true);
-            }}
-          >
-            Create Agreement
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onSaveAgreementSettings && (
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<SlidersHorizontal className="size-4" />}
+                onClick={() => navigate('setup')}
+              >
+                Agreement Setup
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="primary"
+              leadingIcon={<Plus className="size-4" />}
+              disabled={eligibleProjectsForCreate.length === 0}
+              onClick={() => {
+                setCreateProjectId(eligibleProjectsForCreate[0]?.id ?? '');
+                setCreatePlanId(
+                  getAuthoritativePlan(eligibleProjectsForCreate[0]?.plan.name).id,
+                );
+                setCreateError('');
+                setCreateOpen(true);
+              }}
+            >
+              Create Agreement
+            </Button>
+          </div>
         }
       >
         <div className="space-y-4">

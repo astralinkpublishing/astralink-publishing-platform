@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ChevronRight,
   Globe,
+  Info,
   Plus,
   Search,
   UserPlus,
@@ -629,40 +630,48 @@ export default function AuthorsWorkspace({
       {activeSection === 'authors' ? (
         <section
           aria-label="All Authors directory"
-          className="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)]"
+          className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
         >
-          {/* Directory Toolbar */}
-          <div className="border-b border-[var(--ds-border-subtle)] px-5 py-4 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ds-text)]">
-                  All Authors
-                </h2>
-                <p className="text-[12px] tabular-nums text-[var(--ds-text-muted)]">
-                  {directoryRecords.length} of {sortedAuthors.length} author
-                  {sortedAuthors.length === 1 ? '' : 's'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {commercial && onCommercialChange && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setOfflineRegOpen(true)}
-                  >
-                    Offline registration
-                  </Button>
-                )}
+          {/* Filled Header Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                <Users className="size-4" />
+              </span>
+              <h2 className="text-sm font-semibold text-[#0F172A]">All Authors</h2>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0A2A66] ring-1 ring-[#CBD5E1]">
+                {directoryRecords.length} / {sortedAuthors.length}
+              </span>
+              <span
+                title="Click any author to verify bank details, grant Royalty Dashboard access, or publish live on the Main Website."
+                className="inline-flex size-5 items-center justify-center rounded-full text-[#475569] hover:bg-white/80 hover:text-[#0A2A66]"
+              >
+                <Info className="size-3.5" />
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {commercial && onCommercialChange && (
                 <Button
                   size="sm"
-                  variant="primary"
-                  leadingIcon={<UserPlus className="size-3.5" />}
-                  onClick={() => setProfileDialogOpen(true)}
+                  variant="secondary"
+                  onClick={() => setOfflineRegOpen(true)}
                 >
-                  Add author
+                  Offline registration
                 </Button>
-              </div>
+              )}
+              <Button
+                size="sm"
+                variant="primary"
+                leadingIcon={<UserPlus className="size-3.5" />}
+                onClick={() => setProfileDialogOpen(true)}
+              >
+                Add author
+              </Button>
             </div>
+          </div>
+
+          {/* Directory Toolbar */}
+          <div className="border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3.5 space-y-3">
 
             {crmBackend.isConnected && getBearerToken && (
               <><RoyaltyAccess authors={sortedAuthors} getBearerToken={getBearerToken} />

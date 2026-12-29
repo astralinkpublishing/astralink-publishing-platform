@@ -75,6 +75,36 @@ export function createAuthorIdentityApiHandler({
       const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
       const httpMethod = String(method ?? 'GET').toUpperCase();
 
+      const ifscMatch = pathname.match(/^\/api\/v1\/ifsc\/([A-Za-z0-9]{11})$/);
+      if (ifscMatch && httpMethod === 'GET') {
+        const code = ifscMatch[1].toUpperCase();
+        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) {
+          return { status: 400, body: { error: 'Invalid IFSC format.', code: 'INVALID_IFSC' } };
+        }
+        try {
+          const upstream = await fetch(`https://ifsc.razorpay.com/${code}`, {
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (!upstream.ok) {
+            return { status: 404, body: { error: 'IFSC code not found.', code: 'IFSC_NOT_FOUND' } };
+          }
+          const info = await upstream.json();
+          return {
+            status: 200,
+            body: {
+              ifsc: code,
+              bankName: String(info.BANK ?? '').trim(),
+              branchName: String(info.BRANCH ?? '').trim(),
+              city: String(info.CITY ?? '').trim(),
+              state: String(info.STATE ?? '').trim(),
+            },
+          };
+        } catch {
+          return { status: 503, body: { error: 'IFSC lookup unavailable.', code: 'IFSC_UNAVAILABLE' } };
+        }
+      }
+
       const clockVal = clock();
       const nowMs = (clockVal instanceof Date ? clockVal : new Date(clockVal)).getTime();
       const actor = await resolveVerifiedActorFromRequest({
@@ -171,6 +201,15 @@ export function createAuthorIdentityApiHandler({
       if (adminBankVerifyMatch && httpMethod === 'POST') {
         const authorId = decodeURIComponent(adminBankVerifyMatch[1]);
         const result = await service.setAdminBankVerification(actor, authorId, body ?? {});
+        return { status: 200, body: result };
+      }
+
+      const adminRoyaltyAccessMatch = pathname.match(
+        /^\/api\/v1\/authors\/([^/]+)\/royalty-access$/,
+      );
+      if (adminRoyaltyAccessMatch && httpMethod === 'POST') {
+        const authorId = decodeURIComponent(adminRoyaltyAccessMatch[1]);
+        const result = await service.setAdminRoyaltyPortalAccess(actor, authorId, body ?? {});
         return { status: 200, body: result };
       }
 

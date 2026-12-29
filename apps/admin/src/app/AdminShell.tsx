@@ -112,7 +112,8 @@ function deriveContextualSubnav(
   const isSubmenu =
     !selected ||
     isNonEmptySubmenuSlug(route, selected) ||
-    (route === 'dashboard' && selected === 'queue');
+    (route === 'dashboard' && selected === 'queue') ||
+    (route === 'agreements' && selected === 'setup');
 
   if (!isSubmenu) {
     if (route === 'projects' || route === 'books') return [];
@@ -146,14 +147,22 @@ function deriveContextualSubnav(
       ? ''
       : selected;
 
-  return (PUBLISHING_SUBMENUS[route] ?? []).filter(item =>
-    route === 'settings' ? ['', 'agreements', 'appearance'].includes(item.slug) :
+  const items = (PUBLISHING_SUBMENUS[route] ?? []).filter(item =>
+    route === 'settings' ? ['', 'appearance'].includes(item.slug) :
     route !== 'agreements' || item.slug !== 'publishing-plans'
   ).map((item) => ({
     label: item.label,
     href: buildSubmenuHref(route, item.slug),
     active: normalizedSlug === item.slug,
   }));
+  if (route === 'agreements') {
+    items.push({
+      label: 'Agreement Setup',
+      href: '#/agreements/setup',
+      active: normalizedSlug === 'setup',
+    });
+  }
+  return items;
 }
 
 function getProfileInitials(userEmail?: string | null): string {

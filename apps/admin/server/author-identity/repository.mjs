@@ -1,6 +1,6 @@
 import {authorEntitlement, projectScope} from '../submissions/access.mjs';
 import {agreementForAuthor, projectWithCoverProgress, requestForAuthor, royaltyForAuthor, ticketForAuthor} from './portal-projections.mjs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BackendHttpError,
   assertAuthenticatedHolder,
@@ -1967,6 +1967,8 @@ export function createCentralIdentityService({
       executedAgreementIds: Array.isArray(merged.executedAgreementIds) ? merged.executedAgreementIds : [],
       publishedBooksCount,
       badges,
+      royaltyPortalAccess: merged.royaltyPortalAccess === true,
+      royaltyPortalGrantedAt: merged.royaltyPortalGrantedAt ?? null,
       bankDetails: merged.bankDetails ?? null,
       bankVerification,
       completion,
@@ -2755,7 +2757,7 @@ export function createCentralIdentityService({
         updatedAt: nowIso,
       };
 
-      if (merged.showOnOurAuthors) {
+      if (merged.showOnOurAuthors && input.allowIncomplete !== true) {
         const readiness = evaluateServerPublicReadiness(merged);
         if (!readiness.ready) {
           throw new BackendHttpError(
@@ -2870,7 +2872,7 @@ export function createCentralIdentityService({
       };
 
       const readiness = evaluateServerPublicReadiness(current);
-      if (input.showOnOurAuthors && !readiness.ready) {
+      if (input.showOnOurAuthors && !readiness.ready && input.allowIncomplete !== true) {
         throw new BackendHttpError(
           400,
           'PUBLIC_PROFILE_INCOMPLETE',
@@ -3087,6 +3089,100 @@ export function createCentralIdentityService({
     return typeof val === 'string' && val.trim() ? val.trim().slice(0, 300) : null;
   }
 
+  async function setAdminRoyaltyPortalAccess(actor, authorId, input) {
+    assertAuthorized(actor, 'crm:manage');
+    const cleanAuthorId = assertValidDocId(authorId, 'authorId');
+    const enabled = input?.enabled !== false;
+    const nowIso = nowDate().toISOString();
+    const actorLabel = actor.email || actor.uid;
+
+    const updated = await db.runTransaction(async (tx) => {
+      const crmPath = `${CRM_AUTHOR_COLLECTION}/${cleanAuthorId}`;
+      const legacyPath = `${LEGACY_AUTHORS_COLLECTION}/${cleanAuthorId}`;
+      const mappingPath = `${AUTHOR_IDENTITY_MAPPING_COLLECTION}/${cleanAuthorId}`;
+      const grantPath = `royalty_access/${cleanAuthorId}`;
+      const [crmSnap, legacySnap, mappingSnap, grantSnap] = await Promise.all([
+        tx.get(crmPath),
+        tx.get(legacyPath),
+        tx.get(mappingPath),
+        tx.get(grantPath),
+      ]);
+      if (!crmSnap.exists && !legacySnap.exists) {
+        throw new BackendHttpError(404, 'NOT_FOUND', 'Author profile not found.');
+      }
+      const current = {
+        ...(legacySnap.exists ? legacySnap.data() : {}),
+        ...(crmSnap.exists ? crmSnap.data() : {}),
+        id: cleanAuthorId,
+      };
+      const mapping = mappingSnap.exists ? mappingSnap.data() : null;
+      const emailRaw = String(
+        current.portalEmail || current.email || mapping?.verifiedEmail || '',
+      )
+        .trim()
+        .toLowerCase();
+
+      const patch = {
+        royaltyPortalAccess: enabled,
+        royaltyPortalGrantedAt: enabled ? nowIso : null,
+        royaltyPortalGrantedBy: enabled ? actorLabel : null,
+        profileUpdatedAt: nowIso,
+        updatedAt: nowIso,
+      };
+      if (crmSnap.exists) tx.set(crmPath, patch, { merge: true });
+      if (legacySnap.exists) tx.set(legacyPath, patch, { merge: true });
+
+      if (emailRaw && /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(emailRaw)) {
+        const emailHashKey =
+          'royalty_emails/' + createHash('sha256').update(emailRaw).digest('hex');
+        const prevGrant = grantSnap.exists ? grantSnap.data() : null;
+        tx.set(
+          grantPath,
+          {
+            ...(prevGrant ?? {}),
+            authorId: cleanAuthorId,
+            email: emailRaw,
+            uid: mapping?.firebaseUidVerified ? mapping.firebaseUid : (prevGrant?.uid ?? null),
+            active: enabled,
+            updatedAt: nowIso,
+            updatedByUid: actor.uid,
+          },
+          { merge: true },
+        );
+        tx.set(emailHashKey, { authorId: cleanAuthorId, active: enabled });
+      }
+
+      appendAuditEventInTransaction(tx, {
+        collection: AUTHOR_IDENTITY_AUDIT_COLLECTION,
+        entityType: 'author_profile',
+        entityId: cleanAuthorId,
+        action: enabled
+          ? 'author_profile.royalty_portal_granted'
+          : 'author_profile.royalty_portal_revoked',
+        actor,
+        occurredAt: nowIso,
+        metadata: { authorId: cleanAuthorId, enabled },
+      });
+
+      return { ...current, ...patch };
+    });
+
+    const [agreementExecuted, publishedBooksCount] = await Promise.all([
+      hasVerifiedExecutedAgreement(cleanAuthorId, updated),
+      countPublishedBooksForAuthor(cleanAuthorId),
+    ]);
+    return {
+      author: buildCanonicalProfilePayload(
+        cleanAuthorId,
+        updated,
+        updated,
+        null,
+        agreementExecuted,
+        publishedBooksCount,
+      ),
+    };
+  }
+
   async function activateProfileFromVerifiedAgreement(actor, authorId, input) {
     assertAuthorized(actor, 'crm:manage');
     const cleanAuthorId = assertValidDocId(authorId, 'authorId');
@@ -3290,6 +3386,7 @@ export function createCentralIdentityService({
     setAdminAuthorPublicVisibility,
     updateAdminAuthorBio,
     setAdminBankVerification,
+    setAdminRoyaltyPortalAccess,
     activateProfileFromVerifiedAgreement,
     getAuthorPortalWorkspace,
     getAuthorPortalProject,

@@ -1381,6 +1381,7 @@ export class ConnectedAuthorIdentityAdapter implements AuthorIdentityRepositoryA
     authorId: string,
     input: {
       showOnOurAuthors: boolean;
+      allowIncomplete?: boolean;
       category?: string;
       role?: string;
       displayOrder?: number;
@@ -1389,6 +1390,16 @@ export class ConnectedAuthorIdentityAdapter implements AuthorIdentityRepositoryA
     return this.request(`/api/v1/authors/${encodeURIComponent(authorId)}/public-visibility`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+    });
+  }
+
+  setAdminRoyaltyPortalAccess(
+    authorId: string,
+    enabled: boolean,
+  ): Promise<{ author: Record<string, unknown> }> {
+    return this.request(`/api/v1/authors/${encodeURIComponent(authorId)}/royalty-access`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
     });
   }
 

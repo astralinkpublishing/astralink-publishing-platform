@@ -67,6 +67,10 @@ export function createDefaultAdminSignatureSvg(
 }
 
 export type PublisherAgreementSettings = {
+  publisherLogoDataUrl?: string;
+  registrationNumber?: string;
+  annexureRawText?: string;
+  nextAuthorSequence?: number;
   registeredAddress?: string;
   gstin?: string;
   publisherEmail?: string;
@@ -107,6 +111,14 @@ export const DEFAULT_AGREEMENT_SETTINGS: PublisherAgreementSettings = {
 /**
  * Flatten structured Annexure B clauses into a single clean text block for editing.
  */
+export function resolveMasterAnnexureText(settings?: Partial<PublisherAgreementSettings>): string {
+  if (settings?.annexureRawText && settings.annexureRawText.trim()) {
+    return settings.annexureRawText.trim();
+  }
+  const sections = settings?.defaultTermsSections ?? DEFAULT_AGREEMENT_CLAUSES;
+  return clausesToAnnexureBText(sections);
+}
+
 export function clausesToAnnexureBText(clauses: readonly AgreementClauseSection[]): string {
   return clauses
     .map((c) => {

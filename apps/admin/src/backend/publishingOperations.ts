@@ -133,6 +133,15 @@ export type AgreementReviewSummary = {
   agreementId: string; bookTitle: string; planName: string; approvedRevision: number; signingWindowExpiresAt: string; executed?:boolean;
 };
 export type AgreementReview = {
+  authorId?: string | null;
+  authorEmail?: string;
+  authorPhone?: string;
+  penName?: string;
+  billingAddress?: string;
+  language?: string;
+  genre?: string;
+  authorGovtId?: string;
+  manuscriptSummary?: string;
   clauseProposals?:import('./contracts').AgreementClauseProposal[];
   planCustomizationThread?:import('./contracts').AgreementCustomizationCommentV1[];
   agreementCustomizationThread?:import('./contracts').AgreementCustomizationCommentV1[];

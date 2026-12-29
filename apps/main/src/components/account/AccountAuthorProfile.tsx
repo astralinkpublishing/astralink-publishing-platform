@@ -41,6 +41,7 @@ import {
   composeStructuredAddress,
   getDistrictsForState,
 } from '../../lib/indiaLocations';
+import { VALID_IFSC_RE, lookupIfscDetails } from '../../lib/ifscLookup';
 import { AstralinkLoader, AstralinkBusyIcon } from '../common/AstralinkLoader';
 
 const panel = 'group rounded-xl border border-[#E5E9F0] bg-white p-4 sm:p-5';
@@ -135,6 +136,42 @@ export function AccountAuthorProfile({
   const [draft, setDraft] = useState<AuthorDraft | null>(null);
   const [customDistrictMode, setCustomDistrictMode] = useState(false);
   const [showAccountNumber, setShowAccountNumber] = useState(false);
+  const [ifscHint, setIfscHint] = useState('');
+  const currentIfsc = draft?.bankDetails.ifscCode ?? '';
+
+  useEffect(() => {
+    const code = currentIfsc.trim().toUpperCase();
+    if (!VALID_IFSC_RE.test(code)) {
+      setIfscHint('');
+      return;
+    }
+    let cancelled = false;
+    setIfscHint('Detecting bank & branch…');
+    void lookupIfscDetails(code, apiOrigin).then((res) => {
+      if (cancelled || !res) {
+        if (!cancelled) setIfscHint('');
+        return;
+      }
+      setDraft((old) =>
+        old
+          ? {
+              ...old,
+              bankDetails: {
+                ...old.bankDetails,
+                bankName: res.bankName || old.bankDetails.bankName,
+                branchName: res.branchName || old.bankDetails.branchName,
+              },
+            }
+          : old,
+      );
+      setIfscHint(
+        res.branchName ? `Auto-filled: ${res.bankName} · ${res.branchName}` : `Auto-filled: ${res.bankName}`,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentIfsc, apiOrigin]);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -828,13 +865,24 @@ export function AccountAuthorProfile({
                     </div>
                   </div>
                   <label className="block space-y-1.5 text-xs font-medium text-[#53647C]">
-                    <span>IFSC code</span>
+                    <span>IFSC code (Auto-fills Bank &amp; Branch)</span>
                     <input
                       className={input}
-                      maxLength={20}
+                      maxLength={11}
+                      placeholder="e.g. SBIN0001234"
                       value={draft.bankDetails.ifscCode}
-                      onChange={(e) => bankField('ifscCode', e.target.value)}
+                      onChange={(e) =>
+                        bankField(
+                          'ifscCode',
+                          e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11),
+                        )
+                      }
                     />
+                    {ifscHint && (
+                      <span className="block text-[11px] font-medium text-[#166534]">
+                        {ifscHint}
+                      </span>
+                    )}
                   </label>
                   <label className="block space-y-1.5 text-xs font-medium text-[#53647C]">
                     <span>Account type</span>

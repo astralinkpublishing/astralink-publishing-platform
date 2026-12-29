@@ -58,8 +58,8 @@ export default function RoyaltyAccess({authors,getBearerToken}:Props) {
   const submit=(action:string)=>(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();void send(action,event.currentTarget);
   };
-  return <details className="rounded-xl border border-[var(--ds-border)] p-4">
-    <summary className="cursor-pointer font-semibold">Existing author · Royalty only</summary>
+  return <details className="rounded-xl border border-[#DCE4EF] bg-white px-4 py-2.5">
+    <summary className="cursor-pointer text-xs font-semibold text-[#0A2A66]">Quick Email Lookup · Legacy Royalty Access</summary>
     <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4 text-sm">
       <form onSubmit={submit('lookup')} className="flex flex-wrap items-end gap-3">
         <Input label="Author sign-in email" type="email" required maxLength={160} value={email}
@@ -71,7 +71,7 @@ export default function RoyaltyAccess({authors,getBearerToken}:Props) {
           options={[{label:'Create a private author profile',value:'__new__'},
             ...authors.map(a=>({label:a.name+' · '+(a.portalEmail||a.id),value:a.id}))]}/>
         {selected==='__new__'&&<Input name="name" label="Author name" required maxLength={100}/>}
-        <p>Verify the email and profile. This shares all published royalty statements for this author.</p>
+
         <Button type="submit" disabled={!selected}>Enable royalty access</Button>
       </form>}
       {access?.active&&<>

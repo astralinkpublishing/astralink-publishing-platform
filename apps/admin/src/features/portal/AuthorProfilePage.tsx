@@ -38,6 +38,8 @@ import type {
   AuthorPortalProfilePatch,
   AuthorProfileBadge,
 } from '../authors/authorProfileModel';
+import { VALID_IFSC_RE, lookupIfscDetails } from '../authors/ifscLookup';
+import { publishingApiUrl } from '../../backend/publishingOperations';
 import {
   INDIA_STATES,
   composeStructuredAddress,
@@ -253,6 +255,32 @@ export default function AuthorProfilePage({
   const [accountNumber, setAccountNumber] = useState(author.bankDetails?.accountNumber ?? '');
   const [showAccountNumber, setShowAccountNumber] = useState(false);
   const [ifscCode, setIfscCode] = useState(author.bankDetails?.ifscCode ?? '');
+  const [ifscLookupStatus, setIfscLookupStatus] = useState('');
+
+  useEffect(() => {
+    const code = ifscCode.trim().toUpperCase();
+    if (!VALID_IFSC_RE.test(code)) {
+      setIfscLookupStatus('');
+      return;
+    }
+    let cancelled = false;
+    setIfscLookupStatus('Detecting bank & branch…');
+    void lookupIfscDetails(code, publishingApiUrl()).then((res) => {
+      if (cancelled) return;
+      if (res) {
+        setBankName(res.bankName);
+        if (res.branchName) setBranchName(res.branchName);
+        setIfscLookupStatus(
+          res.branchName ? `Auto-filled: ${res.bankName} (${res.branchName})` : `Auto-filled: ${res.bankName}`,
+        );
+      } else {
+        setIfscLookupStatus('Valid IFSC format');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ifscCode]);
   const [branchName, setBranchName] = useState(author.bankDetails?.branchName ?? '');
   const [accountType, setAccountType] = useState<'Savings' | 'Current'>(
     author.bankDetails?.accountType === 'Current' ? 'Current' : 'Savings',
@@ -1108,7 +1136,7 @@ export default function AuthorProfilePage({
                 }
                 placeholder="e.g. SBIN0001234"
                 error={ifscError}
-                hint={!ifscError && ifscCode.length === 11 ? 'Valid IFSC format' : undefined}
+                hint={!ifscError ? ifscLookupStatus || (ifscCode.length === 11 ? 'Valid IFSC format' : undefined) : undefined}
               />
 
               <label className="block space-y-1.5">

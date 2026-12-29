@@ -210,6 +210,7 @@ export interface BookDraftPart {
   correctionAttemptsUsed?: number;
   correctionFileId?: string | null;
   correctionFileName?: string;
+  workStatus?: 'not_started' | 'working';
   status: DraftPartStatus;
   feedback: string;
   sentAt: string | null;
@@ -262,6 +263,7 @@ export function createDefaultDraftParts(project: Project): BookDraftPart[] {
       correctionAttemptsUsed: part1Status === 'changes_requested' ? 1 : 0,
       correctionFileId: null,
       correctionFileName: '',
+      workStatus: 'not_started',
       status: part1Status,
       feedback: '',
       sentAt: part1Status === 'awaiting_approval' ? latestInterior?.at ?? null : null,
@@ -539,6 +541,7 @@ export interface CoverHistoryEntry {
 }
 
 export interface BookCoverState {
+  workStatus?: 'not_started' | 'working';
   preferences: AuthorCoverPreferences;
   samples: Record<CoverSlotId, CoverSampleSlot>;
   samplesSentAt: string | null;
@@ -647,6 +650,7 @@ export function createInitialBookCoverState(
             : 'samples_uploaded';
 
   return {
+    workStatus: 'not_started',
     preferences: {
       concept: brief?.conceptDescription ?? '',
       style: brief?.preferredStyle ?? '',
@@ -872,6 +876,8 @@ export const ISBN_STATUS_LABELS: Record<IsbnEditionStatus, string> = {
 
 export interface EditionIsbnRecord {
   editionId: string;
+  format?: Edition['format'] | string;
+  language?: string;
   bookInfoPrepared: boolean;
   /** Phase 2 canonical government tracking status */
   status: IsbnEditionStatus;
@@ -903,6 +909,8 @@ export function createInitialIsbnRecords(project: Project): Record<string, Editi
     const status: IsbnEditionStatus = alreadyRecorded ? 'isbn_received' : 'not_applied';
     map[edition.id] = {
       editionId: edition.id,
+      format: edition.format,
+      language: edition.language,
       bookInfoPrepared: alreadyRecorded,
       status,
       applicationStatus: legacyAppStatus(status),
@@ -927,11 +935,19 @@ export function ensureEditionIsbnRecord(
   edition: Edition,
   publishedDemo: boolean,
 ): EditionIsbnRecord {
-  if (map[edition.id]) return map[edition.id];
+  if (map[edition.id]) {
+    return {
+      ...map[edition.id],
+      format: map[edition.id].format ?? edition.format,
+      language: map[edition.id].language ?? edition.language,
+    };
+  }
   const alreadyRecorded = edition.isbnStatus === 'reviewed_demo' || publishedDemo;
   const status: IsbnEditionStatus = alreadyRecorded ? 'isbn_received' : 'not_applied';
   return {
     editionId: edition.id,
+    format: edition.format,
+    language: edition.language,
     bookInfoPrepared: alreadyRecorded,
     status,
     applicationStatus: legacyAppStatus(status),
@@ -999,6 +1015,8 @@ export type PlatformLinkKey = 'flipkart' | 'amazon' | 'google_play_books' | 'kin
 
 export type AuthorCopiesDispatchStatus =
   | 'not_applicable'
+  | 'preparing'
+  | 'prepared'
   | 'awaiting'
   | 'ready'
   | 'pending'
@@ -2426,7 +2444,7 @@ export const SIMPLE_BOOK_STEPS: readonly {
     id: 'author-copies',
     order: 6,
     label: 'Author Copies',
-    description: 'Track complimentary author copies (Awaiting → Ready → Dispatched) and courier tracking ID.',
+    description: 'Track complimentary author copies (Preparing → Prepared → Dispatched) and courier tracking ID.',
   },
   {
     id: 'published-links',
@@ -2447,8 +2465,8 @@ export type NormalizedAuthorCopiesStatus = 'not_applicable' | 'awaiting' | 'read
 
 export const AUTHOR_COPIES_TRACKER_LABELS: Record<NormalizedAuthorCopiesStatus, string> = {
   not_applicable: 'Not Applicable',
-  awaiting: 'Awaiting',
-  ready: 'Ready',
+  awaiting: 'Preparing',
+  ready: 'Prepared',
   dispatched: 'Dispatched',
 };
 
@@ -2493,11 +2511,100 @@ export function normalizeAuthorCopiesStatus(
   if (dispatch?.status === 'not_applicable') return 'not_applicable';
   if (
     includedCopiesCount === 0 &&
-    (!dispatch || (dispatch.status === 'pending' && !dispatch.count && !dispatch.trackingId))
+    (!dispatch ||
+      (['pending', 'awaiting', 'preparing'].includes(dispatch.status) &&
+        !dispatch.count &&
+        !dispatch.trackingId))
   ) {
     return 'not_applicable';
   }
   if (dispatch?.status === 'dispatched' || dispatch?.status === 'delivered') return 'dispatched';
-  if (dispatch?.status === 'ready' || dispatch?.status === 'packing') return 'ready';
+  if (
+    dispatch?.status === 'prepared' ||
+    dispatch?.status === 'ready' ||
+    dispatch?.status === 'packing'
+  ) {
+    return 'ready';
+  }
   return 'awaiting';
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* Admin 5-Section Consolidated Workspace & Effective ISBN Edition Resolver   */
+/* -------------------------------------------------------------------------- */
+
+export type AdminBookSectionId =
+  | 'manuscript'
+  | 'cover'
+  | 'isbn'
+  | 'author-copies'
+  | 'published-links';
+
+export const ADMIN_BOOK_SECTIONS: readonly {
+  id: AdminBookSectionId;
+  order: number;
+  label: string;
+}[] = [
+  { id: 'manuscript', order: 1, label: 'Manuscript' },
+  { id: 'cover', order: 2, label: 'Cover' },
+  { id: 'isbn', order: 3, label: 'ISBN' },
+  { id: 'author-copies', order: 4, label: 'Author Copies' },
+  { id: 'published-links', order: 5, label: 'Published Links' },
+] as const;
+
+export function resolveEffectiveIsbnEditions(
+  project: Pick<Project, 'id' | 'editions' | 'publishedDemo'> | null | undefined,
+  isbnRecords: Record<string, EditionIsbnRecord> | undefined,
+  defaultStandardFormatsWhenEmpty = false,
+): Array<{ edition: Edition; record: EditionIsbnRecord }> {
+  if (!project) return [];
+  const map = isbnRecords ?? {};
+  const seenIds = new Set<string>();
+  const result: Array<{ edition: Edition; record: EditionIsbnRecord }> = [];
+
+  for (const ed of project.editions ?? []) {
+    seenIds.add(ed.id);
+    result.push({
+      edition: ed,
+      record: ensureEditionIsbnRecord(map, ed, Boolean(project.publishedDemo)),
+    });
+  }
+
+  for (const [key, rec] of Object.entries(map)) {
+    const id = rec?.editionId || key;
+    if (!rec || seenIds.has(id)) continue;
+    const rawFmt = String(rec.format || (id.includes('ebook') ? 'ebook' : 'paperback')).toLowerCase();
+    const fmt = (['paperback', 'ebook', 'hardcover'].includes(rawFmt) ? rawFmt : 'paperback') as Edition['format'];
+    const syntheticEd: Edition = {
+      id,
+      format: fmt,
+      language: rec.language || project.editions?.[0]?.language || 'English',
+      isbnStatus: rec.status === 'isbn_received' ? 'reviewed_demo' : 'not_recorded',
+    };
+    seenIds.add(id);
+    result.push({
+      edition: syntheticEd,
+      record: { ...rec, editionId: id, format: fmt, language: syntheticEd.language },
+    });
+  }
+
+  if (result.length === 0 && defaultStandardFormatsWhenEmpty) {
+    const stdFormats: Array<Edition['format']> = ['paperback', 'ebook'];
+    for (const fmt of stdFormats) {
+      const id = `${project.id}-ed-${fmt}`;
+      const ed: Edition = {
+        id,
+        format: fmt,
+        language: 'English',
+        isbnStatus: project.publishedDemo ? 'reviewed_demo' : 'not_recorded',
+      };
+      result.push({
+        edition: ed,
+        record: ensureEditionIsbnRecord(map, ed, Boolean(project.publishedDemo)),
+      });
+    }
+  }
+
+  return result;
 }

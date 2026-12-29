@@ -129,6 +129,8 @@ function defaultState(project) {
   for (const edition of project.editions ?? []) {
     isbnByEdition[edition.id] = {
       editionId: edition.id,
+      format: String(edition.format || 'paperback').toLowerCase(),
+      language: edition.language || 'English',
       bookInfoPrepared: false,
       status: 'not_applied',
       applicationStatus: 'not_started',
@@ -163,6 +165,7 @@ function defaultState(project) {
         correctionAttemptsUsed: 0,
         correctionFileId: null,
         correctionFileName: '',
+        workStatus: 'not_started',
         status: 'not_started',
         feedback: '',
         sentAt: null,
@@ -187,6 +190,7 @@ function defaultState(project) {
         option_2: {slot: 'option_2', label: COVER_SLOT_LABELS.option_2, fileId: null, fileName: '', previewUrl: null, version: 0, uploadedAt: null},
         option_3: {slot: 'option_3', label: COVER_SLOT_LABELS.option_3, fileId: null, fileName: '', previewUrl: null, version: 0, uploadedAt: null},
       },
+      workStatus: 'not_started',
       samplesSentAt: null,
       selectedSlot: null,
       authorFeedback: '',
@@ -456,7 +460,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
     staffOnly(actor);
     const pid = documentId(projectId);
     const action = input?.action;
-    if (!['add_part', 'update_meta', 'remove_part', 'attach_file', 'send_for_approval'].includes(action)) {
+    if (!['add_part', 'update_meta', 'remove_part', 'attach_file', 'send_for_approval', 'set_work_status'].includes(action)) {
       throw invalid('INVALID_ACTION', 'Choose a valid book draft action.');
     }
     const at = now();
@@ -474,7 +478,32 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
           const state = await readOrDefaultState(tx.get, project);
           let parts = [...(state.draftParts ?? [])];
 
-          if (action === 'add_part') {
+          if (action === 'set_work_status') {
+            const ws = input?.workStatus === 'working' ? 'working' : 'not_started';
+            if (parts.length === 0) {
+              parts = defaultState(project).draftParts;
+            }
+            const targetId = input?.partId ? documentId(input.partId) : parts[0].id;
+            parts = parts.map((p, idx) =>
+              p.id === targetId || idx === 0
+                ? {...p, workStatus: ws, updatedAt: at}
+                : p,
+            );
+            if (ws === 'working') {
+              await writeDedupedNotification(tx, {
+                dedupeKey: `manuscript_working:${pid}:v${parts[0]?.version ?? 0}`,
+                eventType: 'draft_sent_for_approval',
+                recipientRole: 'author',
+                projectId: pid,
+                authorId: project.authorId,
+                bookTitle: project.title,
+                targetStage: 'manuscript',
+                title: 'Work started on your manuscript',
+                message: `Our editorial team has started working on "${project.title}".`,
+                at,
+              });
+            }
+          } else if (action === 'add_part') {
             const label = boundedText(input.label, 80, true);
             const pageRange = boundedText(input.pageRange ?? 'Custom pages', 80, true);
             let idx = parts.length + 1;
@@ -759,10 +788,10 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
   async function updateCover(actor, projectId, input, idempotencyKey) {
     const pid = documentId(projectId);
     const action = input?.action;
-    if (!['save_preferences', 'upload_sample', 'send_samples', 'author_response'].includes(action)) {
+    if (!['save_preferences', 'upload_sample', 'send_samples', 'author_response', 'set_work_status'].includes(action)) {
       throw invalid('INVALID_ACTION', 'Choose a valid book cover action.');
     }
-    if (['upload_sample', 'send_samples'].includes(action)) {
+    if (['upload_sample', 'send_samples', 'set_work_status'].includes(action)) {
       staffOnly(actor);
     } else if (actor.role !== 'author') {
       denyAccess();
@@ -783,7 +812,27 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
           const state = await readOrDefaultState(tx.get, project);
           let cover = {...state.cover};
 
-          if (action === 'save_preferences') {
+          if (action === 'set_work_status') {
+            const ws = input?.workStatus === 'working' ? 'working' : 'not_started';
+            cover = {
+              ...cover,
+              workStatus: ws,
+            };
+            if (ws === 'working') {
+              await writeDedupedNotification(tx, {
+                dedupeKey: `cover_working:${pid}`,
+                eventType: 'cover_samples_ready',
+                recipientRole: 'author',
+                projectId: pid,
+                authorId: project.authorId,
+                bookTitle: project.title,
+                targetStage: 'cover',
+                title: 'Cover design work has started',
+                message: `Our design team is now working on the cover for "${project.title}".`,
+                at,
+              });
+            }
+          } else if (action === 'save_preferences') {
             const refIds = Array.isArray(input.referenceFileIds) ? input.referenceFileIds.slice(0, 6) : [];
             const referenceImages = [];
             for (const fid of refIds) {
@@ -1022,11 +1071,310 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
     staffOnly(actor);
     const pid = documentId(projectId);
     const action = input?.action;
-    if (!['mark_applied', 'record_received', 'mark_not_required'].includes(action)) {
+    if (
+      ![
+        'mark_applied',
+        'record_received',
+        'mark_not_required',
+        'set_availability',
+        'configure_formats',
+        'admin_update_isbn',
+      ].includes(action)
+    ) {
       throw invalid('INVALID_ACTION', 'Choose a valid ISBN tracking action.');
     }
-    const editionId = documentId(input?.editionId);
     const at = now();
+
+    if (action === 'admin_update_isbn') {
+      if (mounted && !['admin', 'owner_super_admin', 'publishing_ops'].includes(actor.role)) denyAccess();
+      const targetStatus = input?.status;
+      if (!['not_applied', 'awaiting_allotment', 'isbn_received', 'not_required'].includes(targetStatus)) {
+        throw invalid('INVALID_ISBN_STATUS', 'Choose Awaiting Apply, Applied, Allotted, or Not Applicable.');
+      }
+      return runProductionTransaction(db, async (tx) => {
+        const project = await resolveActorProject(tx.get, actor, pid);
+        assertActiveProject(project);
+        const {result} = await executeIdempotentInTransaction({
+          tx,
+          scope: `book_production:isbn_admin:${pid}`,
+          actorUid: actor.uid,
+          idempotencyKey,
+          nowIso: at,
+          payloadHash: hashPayloadCanonical(input),
+          execute: async () => {
+            let editions = [...(project.editions ?? [])];
+            const rawFmt = String(input?.format || 'paperback').toLowerCase();
+            const fmt = ['paperback', 'ebook', 'hardcover'].includes(rawFmt) ? rawFmt : 'paperback';
+            const lang = boundedText(input?.language || editions[0]?.language || 'English', 60) || 'English';
+            let edId = input?.editionId ? documentId(input.editionId) : `${pid}-ed-${fmt}`;
+            let matched = editions.find((e) => e.id === edId) || editions.find((e) => String(e.format).toLowerCase() === fmt);
+            let projectChanged = false;
+            if (matched) {
+              edId = matched.id;
+            } else {
+              matched = {id: edId, format: fmt, language: lang, isbnStatus: 'not_recorded'};
+              editions.push(matched);
+              projectChanged = true;
+            }
+            if (projectChanged) {
+              tx.set(`projects/${pid}`, {...project, editions, updatedAt: at});
+            }
+            const updatedProject = projectChanged ? {...project, editions} : project;
+            const state = await readOrDefaultState(tx.get, updatedProject);
+            const prevRec = state.isbnByEdition[edId] ?? defaultState(updatedProject).isbnByEdition[edId] ?? {
+              editionId: edId,
+              format: fmt,
+              language: lang,
+              bookInfoPrepared: false,
+              status: 'not_applied',
+              applicationStatus: 'not_started',
+              applicationDate: null,
+              applicationRef: '',
+              isbnNumber: '',
+              allotmentFileId: null,
+              allotmentFileName: '',
+              allotmentMime: '',
+              allotmentPreviewUrl: null,
+              allotmentUploadedAt: null,
+              authorNotified: false,
+              authorNotifiedAt: null,
+              updatedAt: null,
+            };
+
+            let allotmentFileId = prevRec.allotmentFileId ?? null;
+            let allotmentFileName = prevRec.allotmentFileName ?? '';
+            let allotmentMime = prevRec.allotmentMime ?? '';
+            let allotmentUploadedAt = prevRec.allotmentUploadedAt ?? null;
+
+            if (input?.allotmentFileId) {
+              const fileRef = await verifyClearedProjectFile(tx, project, input.allotmentFileId, ['isbn_allotment']);
+              await shareFileWithAuthor(tx, fileRef, at);
+              allotmentFileId = fileRef.file.id;
+              allotmentFileName = fileRef.file.name;
+              allotmentMime = fileRef.file.mime;
+              allotmentUploadedAt = at;
+            }
+
+            let isbnNumber = prevRec.isbnNumber ?? '';
+            if (typeof input?.isbnNumber === 'string') {
+              const rawDigits = input.isbnNumber.replace(/[^0-9]/g, '');
+              if (rawDigits.length === 13) {
+                isbnNumber = `${rawDigits.slice(0, 3)}-${rawDigits.slice(3, 5)}-${rawDigits.slice(5, 10)}-${rawDigits.slice(10, 12)}-${rawDigits.slice(12)}`;
+              } else {
+                isbnNumber = boundedText(input.isbnNumber.trim(), 40);
+              }
+            }
+
+            const appStatus =
+              targetStatus === 'isbn_received'
+                ? 'received'
+                : targetStatus === 'awaiting_allotment'
+                  ? 'submitted'
+                  : 'not_started';
+
+            const updatedRecord = {
+              ...prevRec,
+              editionId: edId,
+              format: String(matched.format || fmt).toLowerCase(),
+              language: matched.language || lang,
+              bookInfoPrepared: targetStatus === 'awaiting_allotment' || targetStatus === 'isbn_received',
+              status: targetStatus,
+              applicationStatus: appStatus,
+              applicationDate:
+                targetStatus === 'awaiting_allotment'
+                  ? boundedText(input?.applicationDate || prevRec.applicationDate || at.slice(0, 10), 20)
+                  : prevRec.applicationDate,
+              applicationRef:
+                typeof input?.applicationRef === 'string'
+                  ? boundedText(input.applicationRef, 120)
+                  : prevRec.applicationRef ?? '',
+              isbnNumber: targetStatus === 'not_required' ? '' : isbnNumber,
+              allotmentFileId: targetStatus === 'not_required' ? null : allotmentFileId,
+              allotmentFileName: targetStatus === 'not_required' ? '' : allotmentFileName,
+              allotmentMime: targetStatus === 'not_required' ? '' : allotmentMime,
+              allotmentUploadedAt: targetStatus === 'not_required' ? null : allotmentUploadedAt,
+              authorNotified: targetStatus === 'isbn_received' ? true : prevRec.authorNotified,
+              authorNotifiedAt:
+                targetStatus === 'isbn_received' ? prevRec.authorNotifiedAt ?? at : prevRec.authorNotifiedAt,
+              updatedAt: at,
+            };
+
+            if (targetStatus === 'isbn_received' && prevRec.status !== 'isbn_received') {
+              await writeDedupedNotification(tx, {
+                dedupeKey: `isbn_received:${pid}:${edId}:${isbnNumber || at.slice(0, 10)}`,
+                eventType: 'isbn_received',
+                recipientRole: 'author',
+                projectId: pid,
+                authorId: project.authorId,
+                bookTitle: project.title,
+                targetStage: 'isbn',
+                targetItemId: edId,
+                title: 'Your book’s ISBN has been allotted',
+                message: "Your book's ISBN has been allotted. You can view it in your publishing workspace.",
+                at,
+              });
+            }
+
+            const next = {
+              ...state,
+              isbnByEdition: {...state.isbnByEdition, [edId]: updatedRecord},
+              revision: (state.revision ?? 1) + 1,
+              updatedAt: at,
+            };
+            tx.set(`${STATE_COLLECTION}/${pid}`, next);
+            appendAuditEventInTransaction(tx, {
+              collection: AUDIT_COLLECTION,
+              entityType: 'book_production',
+              entityId: pid,
+              action: 'isbn.admin_update_isbn',
+              actor,
+              occurredAt: at,
+              metadata: {projectId: pid, editionId: edId, status: targetStatus},
+            });
+            return next;
+          },
+        });
+        return result;
+      });
+    }
+
+    if (action === 'set_availability' || action === 'configure_formats') {
+      if (mounted && !['admin', 'owner_super_admin', 'publishing_ops'].includes(actor.role)) denyAccess();
+      return runProductionTransaction(db, async (tx) => {
+        const project = await resolveActorProject(tx.get, actor, pid);
+        assertActiveProject(project);
+        const {result} = await executeIdempotentInTransaction({
+          tx,
+          scope: `book_production:isbn_availability:${pid}`,
+          actorUid: actor.uid,
+          idempotencyKey,
+          nowIso: at,
+          payloadHash: hashPayloadCanonical(input),
+          execute: async () => {
+            let editions = [...(project.editions ?? [])];
+            const defaultLang = editions[0]?.language || 'English';
+            let projectChanged = false;
+
+            if (action === 'configure_formats') {
+              const mode = input?.mode;
+              if (!['both', 'paperback_only', 'ebook_only', 'none'].includes(mode)) {
+                throw invalid('INVALID_ISBN_MODE', 'Choose Paperback, eBook, Both, or Not Applicable.');
+              }
+              const wantPaperback = mode === 'both' || mode === 'paperback_only';
+              const wantEbook = mode === 'both' || mode === 'ebook_only';
+              if (wantPaperback && !editions.some((e) => String(e.format).toLowerCase() === 'paperback')) {
+                editions.push({
+                  id: `${pid}-ed-paperback`,
+                  format: 'paperback',
+                  language: defaultLang,
+                  isbnStatus: 'not_recorded',
+                });
+                projectChanged = true;
+              }
+              if (wantEbook && !editions.some((e) => String(e.format).toLowerCase() === 'ebook')) {
+                editions.push({
+                  id: `${pid}-ed-ebook`,
+                  format: 'ebook',
+                  language: defaultLang,
+                  isbnStatus: 'not_recorded',
+                });
+                projectChanged = true;
+              }
+              if (projectChanged) {
+                tx.set(`projects/${pid}`, {...project, editions, updatedAt: at});
+              }
+            }
+
+            const updatedProject = projectChanged ? {...project, editions} : project;
+            const state = await readOrDefaultState(tx.get, updatedProject);
+            const nextIsbnByEdition = {...state.isbnByEdition};
+
+            if (action === 'set_availability') {
+              const edId = documentId(input?.editionId);
+              const ed = editions.find((e) => e.id === edId);
+              if (!ed) throw invalid('EDITION_NOT_FOUND', 'Edition not found for this book.');
+              const available = Boolean(input?.available);
+              const cur = nextIsbnByEdition[edId] ?? defaultState(updatedProject).isbnByEdition[edId];
+              if (!available && cur.status === 'isbn_received') {
+                throw conflict('An ISBN is already allotted for this format.');
+              }
+              nextIsbnByEdition[edId] = {
+                ...cur,
+                editionId: edId,
+                format: String(ed.format || 'paperback').toLowerCase(),
+                language: ed.language || 'English',
+                status: available
+                  ? cur.status === 'not_required'
+                    ? 'not_applied'
+                    : cur.status
+                  : 'not_required',
+                applicationStatus: available
+                  ? cur.status === 'not_required'
+                    ? 'not_started'
+                    : cur.applicationStatus
+                  : 'not_started',
+                updatedAt: at,
+              };
+            } else {
+              const mode = input.mode;
+              for (const ed of editions) {
+                const fmt = String(ed.format).toLowerCase();
+                const cur = nextIsbnByEdition[ed.id] ?? defaultState(updatedProject).isbnByEdition[ed.id];
+                const shouldEnable =
+                  mode === 'both'
+                    ? fmt === 'paperback' || fmt === 'ebook' || cur.status !== 'not_required'
+                    : mode === 'paperback_only'
+                      ? fmt === 'paperback'
+                      : mode === 'ebook_only'
+                        ? fmt === 'ebook'
+                        : false;
+                if (!shouldEnable && cur.status === 'isbn_received') {
+                  continue;
+                }
+                nextIsbnByEdition[ed.id] = {
+                  ...cur,
+                  editionId: ed.id,
+                  format: fmt,
+                  language: ed.language || defaultLang,
+                  status: shouldEnable
+                    ? cur.status === 'not_required'
+                      ? 'not_applied'
+                      : cur.status
+                    : 'not_required',
+                  applicationStatus: shouldEnable
+                    ? cur.status === 'not_required'
+                      ? 'not_started'
+                      : cur.applicationStatus
+                    : 'not_started',
+                  updatedAt: at,
+                };
+              }
+            }
+
+            const next = {
+              ...state,
+              isbnByEdition: nextIsbnByEdition,
+              revision: (state.revision ?? 1) + 1,
+              updatedAt: at,
+            };
+            tx.set(`${STATE_COLLECTION}/${pid}`, next);
+            appendAuditEventInTransaction(tx, {
+              collection: AUDIT_COLLECTION,
+              entityType: 'book_production',
+              entityId: pid,
+              action: `isbn.${action}`,
+              actor,
+              occurredAt: at,
+              metadata: {projectId: pid},
+            });
+            return next;
+          },
+        });
+        return result;
+      });
+    }
+
+    const editionId = documentId(input?.editionId);
     return runProductionTransaction(db, async (tx) => {
       const project = await resolveActorProject(tx.get, actor, pid);
       assertActiveProject(project);
@@ -1300,6 +1648,8 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
           } else if (action === 'save_author_copies') {
             const allowedStatuses = [
               'not_applicable',
+              'preparing',
+              'prepared',
               'awaiting',
               'pending',
               'ready',
@@ -1307,7 +1657,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
               'dispatched',
               'delivered',
             ];
-            const status = allowedStatuses.includes(input.status) ? input.status : 'awaiting';
+            const status = allowedStatuses.includes(input.status) ? input.status : 'preparing';
             const rawCount = input.count === undefined || input.count === null || input.count === '' ? 0 : Number(input.count);
             if (!Number.isInteger(rawCount) || rawCount < 0 || rawCount > 100000) {
               throw invalid('INVALID_COPY_COUNT', 'Author copy count must be a non-negative integer.');

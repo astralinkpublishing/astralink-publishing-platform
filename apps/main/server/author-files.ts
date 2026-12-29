@@ -49,11 +49,27 @@ export function authorFiles(native:Firestore, auth:Auth, projectId:string,
       if(isbnRoute){
         const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers});
         const body=await readJson(req);
-        if(!['admin','owner_super_admin'].includes(actor.role)||!['mark_applied','record_received','mark_not_required'].includes(body?.action))
+        if(!['admin','owner_super_admin','publishing_ops'].includes(actor.role)||!['mark_applied','record_received','mark_not_required','set_availability','configure_formats','admin_update_isbn'].includes(body?.action))
           return res.status(403).json({code:'FORBIDDEN'});
         const fields=body.action==='mark_applied'
           ? {applicationDate:body.applicationDate,applicationRef:body.applicationRef}
-          : body.action==='record_received'?{isbnNumber:body.isbnNumber,allotmentFileId:body.allotmentFileId}:{};
+          : body.action==='record_received'
+            ? {isbnNumber:body.isbnNumber,allotmentFileId:body.allotmentFileId}
+            : body.action==='set_availability'
+              ? {available:Boolean(body.available)}
+              : body.action==='configure_formats'
+                ? {mode:body.mode}
+                : body.action==='admin_update_isbn'
+                  ? {
+                      format:body.format,
+                      language:body.language,
+                      status:body.status,
+                      isbnNumber:body.isbnNumber,
+                      allotmentFileId:body.allotmentFileId,
+                      applicationDate:body.applicationDate,
+                      applicationRef:body.applicationRef,
+                    }
+                  : {};
         const result=await books.updateIsbn(actor,isbnRoute[1],{action:body.action,editionId:body.editionId,...fields},
           req.headers['idempotency-key'],true);
         return res.json(result);
@@ -65,7 +81,7 @@ export function authorFiles(native:Firestore, auth:Auth, projectId:string,
         const body=await readJson(req);
         const key=req.headers['idempotency-key'];
         if(actor.role!=='author'){
-          if(staffWorkspace && cover && ['upload_sample','send_samples'].includes(body.action)){
+          if(staffWorkspace && cover && ['upload_sample','send_samples','set_work_status'].includes(body.action)){
             return res.json(await books.updateCover(actor,cover[1],body,key));
           }
           if(staffWorkspace && proof && (body.milestone==='author_proof' ? body.decision==='awaiting_author' :

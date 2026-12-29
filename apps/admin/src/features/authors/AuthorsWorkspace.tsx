@@ -79,6 +79,7 @@ type Props = {
   commercial?: CommercialState;
   onCommercialChange?: (next: CommercialState) => void;
   onChange: (state: CrmState) => void | Promise<void>;
+  onPersistedAuthor?: (author: Author) => void;
   onBindAuthorPortalEmail?: (authorId: string, email: string) => void | Promise<void>;
   onOpenRoyalties?: (authorId: string) => void;
   getBearerToken?: () => Promise<string | null>;
@@ -303,6 +304,7 @@ export default function AuthorsWorkspace({
   commercial,
   onCommercialChange,
   onChange,
+  onPersistedAuthor,
   onBindAuthorPortalEmail,
   onOpenRoyalties,
   getBearerToken,
@@ -324,6 +326,23 @@ export default function AuthorsWorkspace({
   const [completionFilter, setCompletionFilter] = useState<DirectoryFilter>('all');
   const [leadFilter, setLeadFilter] = useState('all');
   const [serverDirectory, setServerDirectory] = useState<Array<Record<string, unknown>>>([]);
+
+  const handlePersistedAuthor = (
+    updatedAuthor: Author,
+    rawServerRecord?: Record<string, unknown>,
+  ) => {
+    if (rawServerRecord && typeof rawServerRecord.id === 'string') {
+      setServerDirectory((prev) => {
+        const exists = prev.some((item) => item.id === rawServerRecord.id);
+        return exists
+          ? prev.map((item) =>
+              item.id === rawServerRecord.id ? { ...item, ...rawServerRecord } : item,
+            )
+          : [...prev, rawServerRecord];
+      });
+    }
+    onPersistedAuthor?.(updatedAuthor);
+  };
 
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [offlineRegOpen, setOfflineRegOpen] = useState(false);
@@ -535,6 +554,7 @@ export default function AuthorsWorkspace({
         commercial={commercial}
         onCommercialChange={onCommercialChange}
         onChange={onChange}
+        onPersistedAuthor={handlePersistedAuthor}
         onBindAuthorPortalEmail={onBindAuthorPortalEmail}
         onOpenRoyalties={onOpenRoyalties}
         getBearerToken={getBearerToken}
@@ -601,6 +621,7 @@ export default function AuthorsWorkspace({
         commercial={commercial}
         onCommercialChange={onCommercialChange}
         onChange={onChange}
+        onPersistedAuthor={handlePersistedAuthor}
         onBindAuthorPortalEmail={onBindAuthorPortalEmail}
         onOpenRoyalties={onOpenRoyalties}
         getBearerToken={getBearerToken}

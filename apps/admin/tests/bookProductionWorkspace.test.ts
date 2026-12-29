@@ -76,40 +76,40 @@ test('computes actual progress from completed stages without invented percentage
   assert.equal(p03.allSafeguardsSatisfied, false);
 });
 
-test('supports customizable book draft parts and invalidates prior approval on revision upload', () => {
+test('supports single full-manuscript formatted proof and invalidates prior approval on revision upload', () => {
   const project = createDemoProjects()[0];
   let parts = createDefaultDraftParts(project);
-  assert.equal(parts.length, 3);
-  assert.equal(summarizeDraftParts(parts).summaryText, '0 of 3 parts approved');
+  assert.equal(parts.length, 1);
+  assert.equal(summarizeDraftParts(parts).summaryText, '0 of 1 parts approved');
 
   // Add custom part and rename
-  parts = addDraftPart(parts, project.id, 'Part 4', 'Pages 91–120');
-  assert.equal(parts.length, 4);
-  parts = updateDraftPartMeta(parts, parts[3].id, 'Part 4 (Appendix)', 'Pages 91–115');
-  assert.equal(parts[3].label, 'Part 4 (Appendix)');
-  assert.equal(parts[3].pageRange, 'Pages 91–115');
+  parts = addDraftPart(parts, project.id, 'Part 2', 'Pages 91–120');
+  assert.equal(parts.length, 2);
+  parts = updateDraftPartMeta(parts, parts[1].id, 'Part 2 (Appendix)', 'Pages 91–115');
+  assert.equal(parts[1].label, 'Part 2 (Appendix)');
+  assert.equal(parts[1].pageRange, 'Pages 91–115');
 
   // Remove empty part
-  parts = removeDraftPart(parts, parts[3].id);
-  assert.equal(parts.length, 3);
+  parts = removeDraftPart(parts, parts[1].id);
+  assert.equal(parts.length, 1);
 
-  // Upload -> Send -> Approve Part 1
+  // Upload -> Send -> Approve Formatted Proof
   const now = '2026-12-08T10:00:00.000Z';
-  parts = uploadDraftPartFile(parts, parts[0].id, 'part-1-v1.pdf', now);
+  parts = uploadDraftPartFile(parts, parts[0].id, 'formatted-proof-v1.pdf', now);
   assert.equal(parts[0].status, 'ready_to_send');
   parts = sendDraftPartForApproval(parts, parts[0].id, now);
   assert.equal(parts[0].status, 'awaiting_approval');
   parts = recordDraftPartDecision(parts, parts[0].id, 'approved', '', now);
   assert.equal(parts[0].status, 'approved');
-  assert.equal(summarizeDraftParts(parts).summaryText, '1 of 3 parts approved');
+  assert.equal(summarizeDraftParts(parts).summaryText, '1 of 1 parts approved');
 
-  // Upload revised draft on approved Part 1 -> MUST invalidate approval and archive v1 in history
-  parts = uploadDraftPartFile(parts, parts[0].id, 'part-1-v2.pdf', '2026-12-08T11:00:00.000Z');
+  // Upload revised proof -> MUST invalidate approval and archive v1 in history
+  parts = uploadDraftPartFile(parts, parts[0].id, 'formatted-proof-v2.pdf', '2026-12-08T11:00:00.000Z');
   assert.equal(parts[0].status, 'approval_needed_again');
   assert.equal(parts[0].version, 2);
   assert.equal(parts[0].history.length, 1);
-  assert.equal(parts[0].history[0].fileName, 'part-1-v1.pdf');
-  assert.equal(summarizeDraftParts(parts).summaryText, '0 of 3 parts approved');
+  assert.equal(parts[0].history[0].fileName, 'formatted-proof-v1.pdf');
+  assert.equal(summarizeDraftParts(parts).summaryText, '0 of 1 parts approved');
 });
 
 test('validates ISBN-13 inputs cleanly with mod-10 checksum and initializes per-edition ISBN records', () => {

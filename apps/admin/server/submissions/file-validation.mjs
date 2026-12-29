@@ -3,11 +3,12 @@ import {inflateRawSync} from 'node:zlib';
 import {BackendHttpError} from '../foundation/auth.mjs';
 
 export const MAX_UPLOAD_BYTES = 20_000_000;
-export const MAX_COVER_REFERENCE_BYTES = 200_000;
+export const MAX_COVER_REFERENCE_BYTES = 5_000_000;
 
 const types = Object.freeze({
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
   txt: 'text/plain',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -16,14 +17,14 @@ const types = Object.freeze({
   avif: 'image/avif',
 });
 const formats = Object.freeze({
-  manuscript: ['docx','pdf','txt'],
+  manuscript: ['docx','doc','pdf','txt'],
   profile_photo: ['jpg','jpeg','png','webp','avif'],
   cover_reference: ['jpg','jpeg','png','webp','avif','pdf'],
   cover_reference_image: ['jpg','jpeg','png','webp','avif'],
-  supporting_document: ['docx','pdf','txt','jpg','jpeg','png','webp','avif'],
+  supporting_document: ['docx','doc','pdf','txt','jpg','jpeg','png','webp','avif'],
   design: ['pdf','jpg','jpeg','png','webp','avif'],
   cover_sample: ['jpg','jpeg','png','webp','avif','pdf'],
-  book_draft: ['pdf'],
+  book_draft: ['pdf','docx','doc'],
   isbn_allotment: ['pdf','jpg','jpeg','png','webp','avif'],
   proof: ['pdf','jpg','jpeg','png','webp','avif'],
   production: ['pdf'],
@@ -49,8 +50,8 @@ export function fileDeclaration({name, size, category}) {
       413,
       'INVALID_FILE_SIZE',
       isAuthorCoverRefImage
-        ? 'Reference images must be 200 KB (200,000 bytes) or smaller.'
-        : 'The file must be between 1 and 20,000,000 bytes.',
+        ? 'Reference images must be 5 MB (5,000,000 bytes) or smaller.'
+        : 'The file must be between 1 and 20,000,000 bytes (20 MB).',
     );
   }
   return {name, size, category, format, mime: types[format]};
@@ -120,6 +121,7 @@ export function validateFileBytes(file, bytes) {
   const validators = {
     pdf: () => /^%PDF-[12]\.\d/.test(ascii(0, 8)) && /%%EOF\s*$/.test(ascii(-1030)),
     docx: () => validDocx(bytes),
+    doc: () => bytes.length >= 512 && bytes.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex')),
     txt: () => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(new TextDecoder('utf-8', {fatal:true}).decode(bytes)),
     jpg: () => bytes.length > 10 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff &&
       bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9,

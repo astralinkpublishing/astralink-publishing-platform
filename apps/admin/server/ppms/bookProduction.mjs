@@ -153,46 +153,16 @@ function defaultState(project) {
         id: `${project.id}-part-1`,
         projectId: project.id,
         authorId: project.authorId,
-        label: 'Part 1',
-        pageRange: 'Pages 1–30',
+        label: 'Formatted Proof',
+        pageRange: 'Full manuscript',
         fileId: null,
         fileName: '',
         fileUrl: null,
         version: 0,
-        status: 'not_started',
-        feedback: '',
-        sentAt: null,
-        respondedAt: null,
-        updatedAt: null,
-        history: [],
-      },
-      {
-        id: `${project.id}-part-2`,
-        projectId: project.id,
-        authorId: project.authorId,
-        label: 'Part 2',
-        pageRange: 'Pages 31–60',
-        fileId: null,
-        fileName: '',
-        fileUrl: null,
-        version: 0,
-        status: 'not_started',
-        feedback: '',
-        sentAt: null,
-        respondedAt: null,
-        updatedAt: null,
-        history: [],
-      },
-      {
-        id: `${project.id}-part-3`,
-        projectId: project.id,
-        authorId: project.authorId,
-        label: 'Part 3',
-        pageRange: 'Pages 61–90',
-        fileId: null,
-        fileName: '',
-        fileUrl: null,
-        version: 0,
+        round: 0,
+        correctionAttemptsUsed: 0,
+        correctionFileId: null,
+        correctionFileName: '',
         status: 'not_started',
         feedback: '',
         sentAt: null,
@@ -296,8 +266,15 @@ function sanitizeForAuthor(state) {
       // Prior uploads may never have been sent. Return review details only.
       history: (part.history ?? [])
         .filter(entry => ['awaiting_approval', 'approved', 'changes_requested'].includes(entry.status))
-        .map(({version, status, feedback, at, respondedAt}) => ({
-          version, status, feedback: feedback ?? '', at: at ?? null, respondedAt: respondedAt ?? null,
+        .map(({version, round, status, feedback, correctionFileId, correctionFileName, at, respondedAt}) => ({
+          version,
+          round: round ?? version,
+          status,
+          feedback: feedback ?? '',
+          correctionFileId: correctionFileId ?? null,
+          correctionFileName: correctionFileName ?? '',
+          at: at ?? null,
+          respondedAt: respondedAt ?? null,
         })),
     };
   });
@@ -416,6 +393,21 @@ async function shareFileWithAuthor(tx, fileRef, at) {
   });
 }
 
+async function approveAuthorUploadedFileInTx(tx, fileRef, at) {
+  if (fileRef.file.status === 'approved' && fileRef.file.sharedWithAuthor === true) return;
+  if (!fileRef.file.sha256 || !fileRef.file.generation) {
+    throw conflict('Upload the file completely before submitting.');
+  }
+  tx.set(fileRef.path, {
+    ...fileRef.file,
+    status: 'approved',
+    sharedWithAuthor: true,
+    reviewedAt: fileRef.file.reviewedAt ?? at,
+    updatedAt: at,
+    revision: (fileRef.file.revision ?? 1) + 1,
+  });
+}
+
 async function writeDedupedNotification(tx, payload) {
   const docId = `ntf_${digest(payload.dedupeKey)}`;
   const path = `${NOTIFICATIONS_COLLECTION}/${docId}`;
@@ -518,8 +510,10 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
             );
           } else if (action === 'remove_part') {
             const partId = documentId(input.partId);
-            if (parts.length <= 1) throw conflict('At least one book draft part is required.');
-            parts = parts.filter((p) => p.id !== partId);
+            if (parts.some((p) => p.id === partId)) {
+              if (parts.length <= 1) throw conflict('At least one book draft part is required.');
+              parts = parts.filter((p) => p.id !== partId);
+            }
           } else if (action === 'attach_file') {
             const partId = documentId(input.partId);
             const target = parts.find((p) => p.id === partId);
@@ -530,16 +524,21 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
               Boolean(target.fileName) &&
               ['approved', 'changes_requested', 'awaiting_approval', 'approval_needed_again'].includes(target.status);
             const nextVersion = (target.version ?? 0) + 1;
+            const attemptsUsed = target.correctionAttemptsUsed ?? 0;
+            const nextRound = Math.min(3, attemptsUsed + 1);
             const history = target.fileName
               ? [
                   ...(target.history ?? []),
                   {
                     version: target.version || 1,
+                    round: target.round || Math.min(3, attemptsUsed + 1),
                     fileId: target.fileId,
                     fileName: target.fileName,
                     at: target.updatedAt ?? at,
                     status: target.status,
                     feedback: target.feedback || '',
+                    correctionFileId: target.correctionFileId ?? null,
+                    correctionFileName: target.correctionFileName ?? '',
                     respondedAt: target.respondedAt ?? null,
                   },
                 ]
@@ -559,6 +558,10 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
                     fileId: fileRef.file.id,
                     fileName: fileRef.file.name,
                     version: nextVersion,
+                    round: nextRound,
+                    correctionAttemptsUsed: attemptsUsed,
+                    correctionFileId: null,
+                    correctionFileName: '',
                     status: nextStatus,
                     feedback: '',
                     sentAt: sendImmediately ? at : null,
@@ -638,10 +641,15 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
     if (!['approved', 'changes_requested'].includes(decision)) {
       throw invalid('INVALID_DECISION', 'Choose Approve or Not approved.');
     }
-    const feedback = boundedText(input?.feedback ?? '', 2000, decision === 'changes_requested');
-    if (decision === 'changes_requested' && feedback.trim().length < 5) {
-      throw invalid('FEEDBACK_REQUIRED', 'Please describe what needs to be changed before submitting.');
+    const hasCorrectionFile = Boolean(input?.correctionFileId);
+    const rawFeedback = boundedText(input?.feedback ?? '', 2000, false);
+    if (decision === 'changes_requested' && rawFeedback.trim().length < 5 && !hasCorrectionFile) {
+      throw invalid('FEEDBACK_REQUIRED', 'Enter your suggestions (at least 5 characters) or upload a correction file.');
     }
+    const feedback =
+      decision === 'changes_requested'
+        ? rawFeedback.trim() || 'Correction file uploaded by author.'
+        : '';
     const at = now();
     return runProductionTransaction(db, async (tx) => {
       const project = await resolveActorProject(tx.get, actor, pid);
@@ -652,27 +660,58 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
         actorUid: actor.uid,
         idempotencyKey,
         nowIso: at,
-        payloadHash: hashPayloadCanonical({partId, decision, feedback, version: input?.version, fileId: input?.fileId}),
+        payloadHash: hashPayloadCanonical({
+          partId,
+          decision,
+          feedback,
+          version: input?.version,
+          fileId: input?.fileId,
+          correctionFileId: input?.correctionFileId ?? null,
+        }),
         execute: async () => {
           const state = await readOrDefaultState(tx.get, project);
           const target = (state.draftParts ?? []).find((p) => p.id === partId);
           if (!target) throw invalid('PART_NOT_FOUND', 'Draft part not found.');
           if (target.status !== 'awaiting_approval') {
-            throw conflict('This draft part is not currently awaiting approval.');
+            throw conflict('This proof is not currently awaiting approval.');
           }
           if (!Number.isSafeInteger(input?.version) || input.version !== target.version) {
-            throw conflict('A newer draft version was uploaded. Please refresh before responding.');
+            throw conflict('A newer proof version was uploaded. Please refresh before responding.');
           }
           if (!input?.fileId || input.fileId !== target.fileId) {
-            throw conflict('The draft file changed. Please review the latest file before responding.');
+            throw conflict('The proof file changed. Please download the latest file before responding.');
           }
-          await verifyClearedProjectFile(tx, project, target.fileId, ['book_draft','proof']);
+          const attemptsUsed = target.correctionAttemptsUsed ?? 0;
+          if (decision === 'changes_requested' && attemptsUsed >= 2) {
+            throw conflict(
+              'Both correction attempts have been used. Please approve the final proof or call your publishing coordinator to confirm.',
+            );
+          }
+          await verifyClearedProjectFile(tx, project, target.fileId, ['book_draft', 'proof']);
+          let correctionFileId = null;
+          let correctionFileName = '';
+          if (decision === 'changes_requested' && input?.correctionFileId) {
+            const corrRef = await verifyClearedProjectFile(
+              tx,
+              project,
+              input.correctionFileId,
+              ['supporting_document', 'manuscript'],
+              {requireUploaderUid: actor.uid, allowQuarantined: true},
+            );
+            await approveAuthorUploadedFileInTx(tx, corrRef, at);
+            correctionFileId = corrRef.file.id;
+            correctionFileName = corrRef.file.name;
+          }
           const parts = state.draftParts.map((p) =>
             p.id === partId
               ? {
                   ...p,
                   status: decision,
-                  feedback: decision === 'changes_requested' ? feedback : '',
+                  feedback,
+                  correctionAttemptsUsed:
+                    decision === 'changes_requested' ? attemptsUsed + 1 : attemptsUsed,
+                  correctionFileId,
+                  correctionFileName,
                   respondedAt: at,
                   updatedAt: at,
                 }
@@ -755,6 +794,7 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
                 ['cover_reference_image', 'cover_reference'],
                 {maxBytes: MAX_COVER_REFERENCE_BYTES, requireUploaderUid: actor.uid, allowQuarantined: true},
               );
+              await approveAuthorUploadedFileInTx(tx, ref, at);
               referenceImages.push({
                 id: ref.file.id,
                 fileId: ref.file.id,
@@ -1258,8 +1298,16 @@ export function createBookProductionService({db, internalTestPlan = {}, clock = 
               });
             }
           } else if (action === 'save_author_copies') {
-            const allowedStatuses = ['pending', 'packing', 'dispatched', 'delivered'];
-            const status = allowedStatuses.includes(input.status) ? input.status : 'pending';
+            const allowedStatuses = [
+              'not_applicable',
+              'awaiting',
+              'pending',
+              'ready',
+              'packing',
+              'dispatched',
+              'delivered',
+            ];
+            const status = allowedStatuses.includes(input.status) ? input.status : 'awaiting';
             const rawCount = input.count === undefined || input.count === null || input.count === '' ? 0 : Number(input.count);
             if (!Number.isInteger(rawCount) || rawCount < 0 || rawCount > 100000) {
               throw invalid('INVALID_COPY_COUNT', 'Author copy count must be a non-negative integer.');

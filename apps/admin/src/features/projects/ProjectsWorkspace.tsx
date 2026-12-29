@@ -25,23 +25,22 @@ import type { RoyaltyState } from '../royalties/royaltyModel';
 import type { AuthorSubmissionsState } from '../submissions/types';
 import type { SupportState } from '../support/supportModel';
 import {
-  BOOK_STAGES,
+  SIMPLE_BOOK_STEPS,
   computeBookProductionSummary,
   computeProjectHeaderIndicators,
   createDefaultDraftParts,
   createInitialBookCoverState,
   createInitialIsbnRecords,
   createInitialPublishingProgress,
-  resolveBookStage,
 } from './bookProductionModel';
 import type {
   BookCoverState,
   BookDraftPart,
   BookProductionNotification,
   BookProductionState,
-  BookStageId,
   EditionIsbnRecord,
   PublishingProgressState,
+  SimpleBookStepId,
 } from './bookProductionModel';
 import {
   getPreviewBookProduction,
@@ -56,13 +55,14 @@ import {
   updatePreviewPublishingProgress,
 } from './bookProductionPreviewStore';
 import {
+  AuthorCopiesStageView,
   BookCoverArt,
   BookCoverStageView,
-  BookDraftStageView,
-  FinalApprovalStageView,
+  CoverIdeaStageView,
+  FormattedProofStageView,
   IsbnStageView,
   ManuscriptStageView,
-  PublishingStageView,
+  PublishedLinksStageView,
 } from './BookStageViews';
 import NotificationBell from './NotificationBell';
 import { addProject } from './projectModel';
@@ -530,14 +530,29 @@ export default function ProjectsWorkspace({
       commercial,
     });
 
-    const activeStage: BookStageId = initialTab
-      ? resolveBookStage(initialTab)
-      : summary.currentStage;
+    const stepMap: Record<string, SimpleBookStepId> = {
+      manuscript: 'manuscript',
+      'cover-idea': 'cover-idea',
+      'proof-approval': 'proof-approval',
+      draft: 'proof-approval',
+      'final-approval': 'proof-approval',
+      'cover-approval': 'cover-approval',
+      cover: 'cover-approval',
+      isbn: 'isbn',
+      'author-copies': 'author-copies',
+      'published-links': 'published-links',
+      publishing: 'published-links',
+    };
+    const activeSimpleStep: SimpleBookStepId =
+      (initialTab && stepMap[initialTab]) ||
+      stepMap[summary.currentStage] ||
+      'manuscript';
+    const activeStage = activeSimpleStep;
     const active = selectedProject.state === 'active' && !selectedProject.publishedDemo;
 
-    const handleStageSelect = (stage: BookStageId) => {
+    const handleStageSelect = (stage: string) => {
       setApprovalsDrawerOpen(false);
-      navigate(selectedProject.id, stage);
+      navigate(selectedProject.id, stepMap[stage] ?? stage);
     };
 
     const handleProductionUpdated = (nextProd: BookProductionState) => {
@@ -707,28 +722,41 @@ export default function ProjectsWorkspace({
           />
         </section>
 
-        {/* 5. Six-stage primary navigation (flat, single layer, no submenus) */}
-        <nav className="book-stage-nav" role="tablist" aria-label="Book production stages">
-          {BOOK_STAGES.map((stage) => {
-            const stageSummary = summary.stages[stage.id];
-            const isSelected = activeStage === stage.id;
-            const isDone = stageSummary.status === 'done';
+        {/* 5. Seven-step clean linear workflow navigation */}
+        <nav className="book-stage-nav" role="tablist" aria-label="Book project workflow">
+          {SIMPLE_BOOK_STEPS.map((step) => {
+            const isSelected = activeSimpleStep === step.id;
+            const stepDone =
+              (step.id === 'manuscript' && summary.stages.manuscript.status === 'done') ||
+              (step.id === 'cover-idea' &&
+                (Boolean(prod.cover.preferences.concept || prod.cover.preferences.colors || prod.cover.preferences.suggestions) ||
+                  prod.cover.preferences.referenceImages.length > 0 ||
+                  summary.stages.cover.status === 'done')) ||
+              (step.id === 'proof-approval' && summary.stages.draft.status === 'done') ||
+              (step.id === 'cover-approval' && summary.stages.cover.status === 'done') ||
+              (step.id === 'isbn' && summary.stages.isbn.status === 'done') ||
+              (step.id === 'author-copies' &&
+                ['not_applicable', 'dispatched', 'delivered'].includes(
+                  prod.publishing.authorCopiesDispatch?.status ?? '',
+                )) ||
+              (step.id === 'published-links' && summary.stages.publishing.status === 'done');
+
             return (
               <button
-                key={stage.id}
+                key={step.id}
                 type="button"
                 role="tab"
-                id={`book-stage-tab-${stage.id}`}
+                id={`book-stage-tab-${step.id}`}
                 aria-selected={isSelected}
-                aria-controls={`book-stage-panel-${stage.id}`}
+                aria-controls={`book-stage-panel-${step.id}`}
                 className="book-stage-nav__item"
-                data-status={stageSummary.status}
-                onClick={() => handleStageSelect(stage.id)}
+                data-status={stepDone ? 'done' : isSelected ? 'active' : 'upcoming'}
+                onClick={() => handleStageSelect(step.id)}
               >
                 <span className="book-stage-nav__index" aria-hidden="true">
-                  {isDone ? <Check className="size-3.5" /> : stage.order}
+                  {stepDone ? <Check className="size-3.5" /> : step.order}
                 </span>
-                <span>{stage.label}</span>
+                <span>{step.label}</span>
               </button>
             );
           })}
@@ -737,11 +765,11 @@ export default function ProjectsWorkspace({
         {/* 6. Current stage full-width workspace */}
         <div
           role="tabpanel"
-          id={`book-stage-panel-${activeStage}`}
-          aria-labelledby={`book-stage-tab-${activeStage}`}
+          id={`book-stage-panel-${activeSimpleStep}`}
+          aria-labelledby={`book-stage-tab-${activeSimpleStep}`}
           className="book-workspace__stage-panel"
         >
-          {activeStage === 'manuscript' && (
+          {activeSimpleStep === 'manuscript' && (
             <ManuscriptStageView
               project={selectedProject}
               author={author}
@@ -757,7 +785,29 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeStage === 'cover' && (
+          {activeSimpleStep === 'cover-idea' && (
+            <CoverIdeaStageView
+              project={selectedProject}
+              coverState={prod.cover}
+              demo={demo}
+              publishingApi={publishingApi}
+            />
+          )}
+
+          {activeSimpleStep === 'proof-approval' && (
+            <FormattedProofStageView
+              project={selectedProject}
+              draftParts={prod.draftParts}
+              onChangeDraftParts={handlePreviewDraftPartsChange}
+              onProductionUpdated={handleProductionUpdated}
+              onPushNotification={demo ? pushPreviewNotification : undefined}
+              active={active}
+              demo={demo}
+              publishingApi={publishingApi}
+            />
+          )}
+
+          {activeSimpleStep === 'cover-approval' && (
             <BookCoverStageView
               project={selectedProject}
               author={author}
@@ -771,20 +821,7 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeStage === 'draft' && (
-            <BookDraftStageView
-              project={selectedProject}
-              draftParts={prod.draftParts}
-              onChangeDraftParts={handlePreviewDraftPartsChange}
-              onProductionUpdated={handleProductionUpdated}
-              onPushNotification={demo ? pushPreviewNotification : undefined}
-              active={active}
-              demo={demo}
-              publishingApi={publishingApi}
-            />
-          )}
-
-          {activeStage === 'isbn' && (
+          {activeSimpleStep === 'isbn' && (
             <IsbnStageView
               project={selectedProject}
               author={author}
@@ -800,26 +837,19 @@ export default function ProjectsWorkspace({
             />
           )}
 
-          {activeStage === 'final-approval' && (
-            <FinalApprovalStageView
+          {activeSimpleStep === 'author-copies' && (
+            <AuthorCopiesStageView
               project={selectedProject}
-              author={author}
-              projects={state}
-              summary={summary}
-              draftParts={prod.draftParts}
-              coverState={prod.cover}
-              onPushNotification={demo ? pushPreviewNotification : undefined}
-              active={active}
+              publishingProgress={prod.publishing}
+              onChangePublishingProgress={handlePreviewPublishingChange}
+              onProductionUpdated={handleProductionUpdated}
               demo={demo}
               publishingApi={publishingApi}
-              onUpdateProjects={onChange}
-              onJumpToStage={handleStageSelect}
-              onPersistedProject={onPersistedProject}
             />
           )}
 
-          {activeStage === 'publishing' && (
-            <PublishingStageView
+          {activeSimpleStep === 'published-links' && (
+            <PublishedLinksStageView
               project={selectedProject}
               ops={ops}
               summary={summary}
@@ -843,7 +873,7 @@ export default function ProjectsWorkspace({
             <h2 className="book-next-action__title">{summary.nextAction.title}</h2>
             <p className="book-next-action__detail">{summary.nextAction.detail}</p>
           </div>
-          {summary.nextAction.stage !== activeStage ? (
+          {(stepMap[summary.nextAction.stage] ?? summary.nextAction.stage) !== activeStage ? (
             <Button
               type="button"
               variant="primary"

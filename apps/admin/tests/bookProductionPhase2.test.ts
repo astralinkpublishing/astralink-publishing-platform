@@ -136,13 +136,13 @@ function makeBackendFixtures() {
   return { db, files, production, workflow, uploadAndClear };
 }
 
-test('enforces strict 200 KB (200,000 bytes) author cover reference limit on frontend and backend without limiting publisher covers', () => {
-  assert.equal(MAX_AUTHOR_COVER_REF_BYTES, 200_000);
-  assert.equal(MAX_COVER_REFERENCE_BYTES, 200_000);
+test('enforces 5 MB (5,000,000 bytes) author cover reference limit on frontend and backend without limiting publisher covers', () => {
+  assert.equal(MAX_AUTHOR_COVER_REF_BYTES, 5_000_000);
+  assert.equal(MAX_COVER_REFERENCE_BYTES, 5_000_000);
 
   // Frontend validation
-  assert.equal(validateAuthorCoverReferenceImage('idea.jpg', 200_000, 'image/jpeg').valid, true);
-  assert.equal(validateAuthorCoverReferenceImage('idea.png', 200_001, 'image/png').valid, false);
+  assert.equal(validateAuthorCoverReferenceImage('idea.jpg', 5_000_000, 'image/jpeg').valid, true);
+  assert.equal(validateAuthorCoverReferenceImage('idea.png', 5_000_001, 'image/png').valid, false);
   assert.equal(
     validateAuthorCoverReferenceImage('idea.pdf', 10_000, 'application/pdf').valid,
     false,
@@ -152,16 +152,16 @@ test('enforces strict 200 KB (200,000 bytes) author cover reference limit on fro
   assert.equal(
     fileDeclaration({
       name: 'ref.webp',
-      size: 200_000,
+      size: 5_000_000,
       category: 'cover_reference_image',
     }).size,
-    200_000,
+    5_000_000,
   );
   assert.throws(
     () =>
       fileDeclaration({
         name: 'ref.jpg',
-        size: 200_001,
+        size: 5_000_001,
         category: 'cover_reference_image',
       }),
     { code: 'INVALID_FILE_SIZE' },

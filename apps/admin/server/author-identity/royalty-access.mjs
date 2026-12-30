@@ -98,3 +98,112 @@ export async function readExistingRoyalties(db,actor) {
   }
   throw new BackendHttpError(503,'HISTORY_LIMIT','Could not load full royalty history.');
 }
+
+const ROYALTY_BOOK_CONFIGS = 'royalty_book_configs';
+
+export async function listStaffRoyaltyBookConfigs(db, actor) {
+  assertAuthenticatedHolder(actor);
+  const items = [];
+  let after = null;
+  for (let page = 0; page < 20; page += 1) {
+    const batch = await db.query(ROYALTY_BOOK_CONFIGS, {
+      filters: {},
+      sort: '__name__',
+      direction: 'asc',
+      limit: 51,
+      after,
+    });
+    items.push(...batch.slice(0, 50));
+    if (batch.length <= 50) break;
+    after = [documentId(batch[49].id)];
+  }
+  return { items };
+}
+
+export async function saveStaffRoyaltyBookConfig(db, actor, projectIdRaw, input) {
+  assertAuthorized(actor, 'finance:manage');
+  const projectId = documentId(projectIdRaw);
+  const authorId = documentId(input?.authorId);
+  const pct = Number(input?.royaltyPct);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+    throw new BackendHttpError(400, 'INVALID_PCT', 'Royalty percentage must be between 0 and 100.');
+  }
+  const cleanPct = Math.round(pct * 100) / 100;
+  const planType = typeof input?.planType === 'string' ? input.planType.trim().slice(0, 40) : undefined;
+  const customPlanName =
+    typeof input?.customPlanName === 'string' ? input.customPlanName.trim().slice(0, 60) : undefined;
+  const customPlanDetails =
+    typeof input?.customPlanDetails === 'string'
+      ? input.customPlanDetails.trim().slice(0, 240)
+      : undefined;
+  const at = new Date().toISOString();
+
+  return db.runTransaction(async (tx) => {
+    const projPath = `projects/${projectId}`;
+    const projSnap = await tx.get(projPath);
+    const config = {
+      id: projectId,
+      projectId,
+      authorId,
+      royaltyPct: cleanPct,
+      ...(planType ? { planType } : {}),
+      ...(customPlanName ? { customPlanName } : {}),
+      ...(customPlanDetails ? { customPlanDetails } : {}),
+      updatedAt: at,
+      updatedByUid: actor.uid,
+    };
+    tx.set(`${ROYALTY_BOOK_CONFIGS}/${projectId}`, config);
+    if (projSnap.exists && customPlanName) {
+      const projData = projSnap.data();
+      tx.set(projPath, {
+        ...projData,
+        plan: { ...(projData.plan ?? {}), name: customPlanName },
+        updatedAt: at,
+      });
+    }
+    return { config };
+  });
+}
+
+export async function listAuthorRoyaltyBookConfigs(db, actor) {
+  assertAuthenticatedHolder(actor);
+  const uid = documentId(actor.uid);
+  const cleanEmail = clean(actor.email);
+  const [accSnap, linkSnap, emailSnap, grantSnap] = await Promise.all([
+    db.getDoc(`author_accounts/${uid}`),
+    db.getDoc(`author_uid_links/${uid}`),
+    cleanEmail ? db.getDoc(buildAuthorEmailKeyPath(cleanEmail)) : Promise.resolve(null),
+    cleanEmail ? db.getDoc(key(cleanEmail)) : Promise.resolve(null),
+  ]);
+  const authorIds = Array.from(
+    new Set(
+      [
+        accSnap?.exists ? accSnap.data()?.authorId : null,
+        linkSnap?.exists ? linkSnap.data()?.authorId : null,
+        emailSnap?.exists ? emailSnap.data()?.authorId : null,
+        grantSnap?.exists && grantSnap.data()?.active ? grantSnap.data()?.authorId : null,
+        actor.authorId,
+      ].filter(Boolean),
+    ),
+  );
+  if (authorIds.length === 0) return { items: [] };
+  const results = [];
+  for (const aid of authorIds) {
+    const batch = await db.query(ROYALTY_BOOK_CONFIGS, {
+      filters: { authorId: aid },
+      sort: '__name__',
+      direction: 'asc',
+      limit: 50,
+    });
+    for (const row of batch) {
+      results.push({
+        projectId: row.projectId,
+        authorId: row.authorId,
+        royaltyPct: row.royaltyPct,
+        planType: row.planType,
+        customPlanName: row.customPlanName,
+      });
+    }
+  }
+  return { items: results };
+}

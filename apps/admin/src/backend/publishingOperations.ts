@@ -672,4 +672,25 @@ export class PublishingOperationsAdapter {
       statements?: import('../features/portal/authorPortalModel').AuthorEarningsRow[];
     }>('/account/existing-royalties', 'POST', {});
   }
+
+  listAdminRoyaltyBookConfigs() {
+    return this.request<{
+      items: import('../features/royalties/royaltySplitAndExport').BookRoyaltyConfig[];
+    }>('/royalty-book-configs');
+  }
+
+  saveAdminRoyaltyBookConfig(
+    projectId: string,
+    payload: import('../features/royalties/royaltySplitAndExport').BookRoyaltyConfig,
+  ) {
+    return this.request<{
+      config: import('../features/royalties/royaltySplitAndExport').BookRoyaltyConfig;
+    }>(`/royalty-book-configs/${encodeURIComponent(projectId)}`, 'PUT', payload);
+  }
+
+  listMyRoyaltyBookConfigs() {
+    return this.request<{
+      items: import('../features/royalties/royaltySplitAndExport').BookRoyaltyConfig[];
+    }>('/author-portal/royalty-book-configs');
+  }
 }

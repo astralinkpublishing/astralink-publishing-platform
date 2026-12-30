@@ -1,6 +1,11 @@
 import {listingDraft} from './listing-drafts.mjs';
 import {saveRoyalty} from './royalty-writes.mjs';
 import {
+  listAuthorRoyaltyBookConfigs,
+  listStaffRoyaltyBookConfigs,
+  saveStaffRoyaltyBookConfig,
+} from './royalty-access.mjs';
+import {
   BackendHttpError,
   resolveVerifiedActorFromRequest,
 } from '../foundation/auth.mjs';
@@ -125,6 +130,19 @@ export function createAuthorIdentityApiHandler({
         const id=documentId(decodeURIComponent(emailMatch[1]));
         const result=httpMethod==='GET'?await emailDelivery.status(actor,id):await emailDelivery.send(actor,id,body);
         return {status:200,body:result};
+      }
+
+      // 0a. Book-Wise Royalty % Configuration Endpoints
+      if (pathname === '/api/v1/royalty-book-configs' && httpMethod === 'GET') {
+        return { status: 200, body: await listStaffRoyaltyBookConfigs(db, actor) };
+      }
+      const bookCfgMatch = pathname.match(/^\/api\/v1\/royalty-book-configs\/([^/]+)$/);
+      if (bookCfgMatch && httpMethod === 'PUT') {
+        const pid = decodeURIComponent(bookCfgMatch[1]);
+        return { status: 200, body: await saveStaffRoyaltyBookConfig(db, actor, pid, body ?? {}) };
+      }
+      if (pathname === '/api/v1/author-portal/royalty-book-configs' && httpMethod === 'GET') {
+        return { status: 200, body: await listAuthorRoyaltyBookConfigs(db, actor) };
       }
 
       // 0. Support Endpoints — Author Portal & Staff

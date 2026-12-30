@@ -38,6 +38,7 @@ import {
   FileSignature,
   FolderKanban,
   Headphones,
+  IndianRupee,
   LogIn,
   LogOut,
   Palette,
@@ -145,6 +146,19 @@ const ReceivablesPanel = lazy(
   () => import('../features/commercial/components/ReceivablesPanel'),
 );
 const FinanceWorkspace = lazy(() => import('../features/finance/FinanceWorkspace'));
+const FinanceRoyaltyIncomePanel = lazy(
+  () => import('../features/finance/FinanceRoyaltyIncomePanel'),
+);
+import {
+  deriveStatementFinancialSplit,
+  readPreviewBookRoyaltyConfigs,
+  writePreviewBookRoyaltyConfigs,
+} from '../features/royalties/royaltySplitAndExport';
+import type {
+  BookRoyaltyConfig,
+  BookRoyaltyConfigMap,
+} from '../features/royalties/royaltySplitAndExport';
+import { money } from '../domain/workspace';
 const ModuleSubmenuViews = lazy(() => import('../features/workspace/ModuleSubmenuViews'));
 import {
   buildFinanceRecordHash,
@@ -708,6 +722,7 @@ export default function App() {
 
   const [portalMode, setPortalMode] = useState(() => isPortalHash(location.hash));
   const [bookstoreMode, setBookstoreMode] = useState(() => isBookstoreHash(location.hash));
+  const [rawHash, setRawHash] = useState(() => location.hash);
   const [financeRoute, setFinanceRoute] = useState(() => parseFinanceHash(location.hash));
   const [galleryMode, setGalleryMode] = useState(() => isDesignSystemHash(location.hash));
   const [route, setRoute] = useState(() => parseRoute(location.hash));
@@ -732,6 +747,9 @@ export default function App() {
   );
   const [ops, setOps] = useState<OpsState>(createEmptyOpsState);
   const [royalties, setRoyalties] = useState<RoyaltyState>(() => ({ statements: [], events: [] }));
+  const [royaltyBookConfigs, setRoyaltyBookConfigs] = useState<BookRoyaltyConfigMap>(() =>
+    readPreviewBookRoyaltyConfigs(),
+  );
   const [support, setSupport] = useState<SupportState>([]);
   const [submissions, setSubmissions] = useState<AuthorSubmissionsState>(
     createEmptySubmissionsState,
@@ -1105,6 +1123,45 @@ export default function App() {
     if (!patch) throw Error('Missing royalty confirmation.');
     setRoyalties(current => applyLedgerPatch(current,patch));
   };
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) setRoyaltyBookConfigs(readPreviewBookRoyaltyConfigs());
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listAdminRoyaltyBookConfigs()
+      .then((res) => {
+        if (alive && Array.isArray(res?.items)) {
+          const nextMap: BookRoyaltyConfigMap = {};
+          for (const item of res.items) {
+            if (item?.projectId) nextMap[item.projectId] = item;
+          }
+          setRoyaltyBookConfigs(nextMap);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSaveBookRoyaltyConfig = async (cfg: BookRoyaltyConfig) => {
+    if (isPreviewMode) {
+      setRoyaltyBookConfigs((prev) => {
+        const next = { ...prev, [cfg.projectId]: cfg };
+        writePreviewBookRoyaltyConfigs(next);
+        return next;
+      });
+      return;
+    }
+    const saved = await publishingApi.saveAdminRoyaltyBookConfig(cfg.projectId, cfg);
+    setRoyaltyBookConfigs((prev) => ({
+      ...prev,
+      [cfg.projectId]: saved?.config ?? cfg,
+    }));
+  };
+
   const handleSupportChange = async (next: SupportState) => {
     if (!isPreviewMode) {
       await saveAdmin((uid) => syncSupport(support, next, knownIdsRef.current, uid, authorEmailMap));
@@ -1116,6 +1173,7 @@ export default function App() {
     const onHash = () => {
       setPortalMode(isPortalHash(location.hash));
       setBookstoreMode(isBookstoreHash(location.hash));
+      setRawHash(location.hash);
       setFinanceRoute(parseFinanceHash(location.hash));
       setGalleryMode(isDesignSystemHash(location.hash));
       setRoute(parseRoute(location.hash));
@@ -1134,7 +1192,15 @@ export default function App() {
   }, [financeRoute.redirectToAgreements]);
 
   const searchItems = useMemo<WorkspaceSearchItem[]>(() => {
-    const items: WorkspaceSearchItem[] = [];
+    const items: WorkspaceSearchItem[] = [
+      {
+        id: 'sub:finance:royalty-income',
+        label: 'Finance — Royalty Income',
+        context: 'Astralink publisher share from book royalties',
+        href: '#/finance/royalty-income',
+        group: 'Subviews',
+      },
+    ];
     for (const a of crm.authors) {
       items.push({
         id: `author:${a.id}`,
@@ -1562,7 +1628,19 @@ export default function App() {
     );
   }
 
-  const isFinanceMode = financeRoute.isFinance;
+  const isFinanceRoyaltyIncome = /^#\/?(?:finance|commercial)\/royalty-income(?:\/|$)/i.test(rawHash);
+  const isFinanceMode = financeRoute.isFinance || isFinanceRoyaltyIncome;
+  const financeRoyaltyIncomeTotalPaise = useMemo(
+    () =>
+      royalties.statements
+        .filter((s) => s.publishedToAuthor === true)
+        .reduce(
+          (sum, s) =>
+            sum + deriveStatementFinancialSplit(s, royaltyBookConfigs).publisherIncomePaise,
+          0,
+        ),
+    [royalties.statements, royaltyBookConfigs],
+  );
   const effectiveRoute = financeRoute.redirectToAgreements ? 'agreements' : route;
   const meta = modules.find((m) => m.id === effectiveRoute)!;
   const dashboardView:
@@ -1695,15 +1773,23 @@ export default function App() {
       key={sessionKey}
       route={isFinanceMode ? 'finance' : effectiveRoute}
       selected={
-        isFinanceMode
-          ? financeRoute.recordProjectId
-            ? 'record'
-            : financeRoute.tab === 'receivables'
-              ? ''
-              : financeRoute.tab
+        isFinanceRoyaltyIncome
+          ? 'royalty-income'
+          : isFinanceMode
+            ? financeRoute.recordProjectId
+              ? 'record'
+              : financeRoute.tab === 'receivables'
+                ? ''
+                : financeRoute.tab
             : selected
       }
-      selectedTab={isFinanceMode ? financeRoute.recordProjectId : selectedTab}
+      selectedTab={
+        isFinanceRoyaltyIncome
+          ? ''
+          : isFinanceMode
+            ? financeRoute.recordProjectId
+            : selectedTab
+      }
       appearanceTheme={appearance.theme}
       appearanceMotion={appearance.motion}
       externalTools={externalTools}
@@ -1722,9 +1808,16 @@ export default function App() {
       onSignOut={() => void signOutUser()}
       onNavigate={navigate}
       pageHeading={
-        (effectiveRoute === 'dashboard' && dashboardView === 'queue' && !isFinanceMode) ||
-        isFinanceMode ||
-        isSingleRecordOpen
+        isFinanceRoyaltyIncome ? (
+          <AdminModuleHeader
+            key="finance:royalty-income"
+            title="Finance"
+            subtitle="Publishing receivables, payment transactions, GST invoices, and royalty income."
+            icon={<IndianRupee size={20} />}
+          />
+        ) : (effectiveRoute === 'dashboard' && dashboardView === 'queue' && !isFinanceMode) ||
+          isFinanceMode ||
+          isSingleRecordOpen
           ? undefined
           : moduleHeaderMeta
             ? (
@@ -1773,21 +1866,91 @@ export default function App() {
       )}
       {isFinanceMode ? (
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading Finance…" />}>
-          <FinanceWorkspace
-            tab={financeRoute.tab}
-            recordProjectId={financeRoute.recordProjectId}
-            commercial={commercial}
-            onCommercialChange={handleCommercialChange}
-            projects={projects}
-            crm={crm}
-            agreements={agreements}
-            externalTools={externalTools}
-            isConnectedAdmin={isConnectedAdmin}
-            previewMode={isPreviewMode}
-            commercialApi={isConnectedAdmin ? commercialApi : undefined}
-            publishingApi={isConnectedAdmin ? publishingApi : undefined}
-            defaultActor={user?.displayName || user?.email || 'Coordinator'}
-          />
+          {isFinanceRoyaltyIncome ? (
+            <div className="space-y-5">
+              <AdminModuleStrip
+                ariaLabel="Finance sections"
+                tabs={[
+                  {
+                    id: 'receivables',
+                    label: '1. Receivables',
+                    active: false,
+                    onSelect: () => {
+                      location.hash = '/finance';
+                    },
+                  },
+                  {
+                    id: 'transactions',
+                    label: '2. Transactions',
+                    active: false,
+                    onSelect: () => {
+                      location.hash = '/finance/transactions';
+                    },
+                  },
+                  {
+                    id: 'invoices',
+                    label: '3. Invoices',
+                    active: false,
+                    onSelect: () => {
+                      location.hash = '/finance/invoices';
+                    },
+                  },
+                  {
+                    id: 'royalty-income',
+                    label: '4. Royalty Income',
+                    active: true,
+                    onSelect: () => {
+                      location.hash = '/finance/royalty-income';
+                    },
+                  },
+                ]}
+              />
+              <FinanceRoyaltyIncomePanel
+                royalties={royalties}
+                authors={crm.authors}
+                bookConfigs={royaltyBookConfigs}
+              />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {!financeRoute.recordProjectId && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE4EF] bg-[#EEF3FB] px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                    <span className="font-semibold text-[#0F172A]">
+                      Astralink Royalty Income:
+                    </span>
+                    <strong className="font-bold tabular-nums text-[#166534]">
+                      {money(financeRoyaltyIncomeTotalPaise)}
+                    </strong>
+                    <span className="text-xs text-[#64748B]">
+                      (Publisher share from published book royalties)
+                    </span>
+                  </div>
+                  <a
+                    href="#/finance/royalty-income"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0A2A66] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#14377A]"
+                  >
+                    <span>4. Royalty Income</span>
+                  </a>
+                </div>
+              )}
+              <FinanceWorkspace
+                tab={financeRoute.tab}
+                recordProjectId={financeRoute.recordProjectId}
+                commercial={commercial}
+                onCommercialChange={handleCommercialChange}
+                projects={projects}
+                crm={crm}
+                agreements={agreements}
+                externalTools={externalTools}
+                isConnectedAdmin={isConnectedAdmin}
+                previewMode={isPreviewMode}
+                commercialApi={isConnectedAdmin ? commercialApi : undefined}
+                publishingApi={isConnectedAdmin ? publishingApi : undefined}
+                defaultActor={user?.displayName || user?.email || 'Coordinator'}
+              />
+            </div>
+          )}
         </Suspense>
       ) : route === 'dashboard' ? (
         dashboardView === 'queue' ? (
@@ -2093,6 +2256,8 @@ export default function App() {
               previewMode={isPreviewMode}
               getBearerToken={user ? () => user.getIdToken() : undefined}
               defaultActor={user?.displayName || user?.email || 'Coordinator'}
+              bookConfigs={royaltyBookConfigs}
+              onSaveBookConfig={handleSaveBookRoyaltyConfig}
               onChange={handleRoyaltiesChange}
               selected={selected}
               focusedAuthorId={selectedTab || undefined}

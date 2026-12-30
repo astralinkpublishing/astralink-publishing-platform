@@ -14,6 +14,8 @@ import type {
 } from '../../backend/publishingOperations';
 import AuthorProfilePage from './AuthorProfilePage';
 import AuthorMyRoyaltiesView from '../royalties/AuthorMyRoyaltiesView';
+import { readPreviewBookRoyaltyConfigs } from '../royalties/royaltySplitAndExport';
+import type { BookRoyaltyConfigMap } from '../royalties/royaltySplitAndExport';
 import { evaluateAuthorProfileCompletion } from '../authors/authorProfileModel';
 import type { AuthorPortalProfilePatch } from '../authors/authorProfileModel';
 import NotificationBell from '../projects/NotificationBell';
@@ -311,6 +313,9 @@ export default function AuthorPortal({
   const [liveSupportTickets, setLiveSupportTickets] = useState<Ticket[] | null>(null);
   const [supportSubmitting, setSupportSubmitting] = useState(false);
   const [extraRoyaltyRows, setExtraRoyaltyRows] = useState<AuthorEarningsRow[]>([]);
+  const [authorBookConfigs, setAuthorBookConfigs] = useState<BookRoyaltyConfigMap>(() =>
+    readPreviewBookRoyaltyConfigs(),
+  );
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -413,6 +418,29 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   const effectiveSupport = liveSupportTickets ?? support;
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      setAuthorBookConfigs(readPreviewBookRoyaltyConfigs());
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyRoyaltyBookConfigs()
+      .then((res) => {
+        if (alive && Array.isArray(res?.items)) {
+          const nextMap: BookRoyaltyConfigMap = {};
+          for (const item of res.items) {
+            if (item?.projectId) nextMap[item.projectId] = item;
+          }
+          setAuthorBookConfigs(nextMap);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   useEffect(() => {
     if (!connected || isAdminPreview || !publishingApi?.configured) {
@@ -1714,9 +1742,22 @@ export default function AuthorPortal({
                       key={openBookProject.id}
                       authorName={effectiveAuthor.name}
                       authorId={effectiveAuthor.id}
+                      authorEmail={effectiveAuthor.portalEmail}
+                      authorPhone={effectiveAuthor.mobileNumber || effectiveAuthor.whatsappNumber}
+                      authorLocation={
+                        [effectiveAuthor.city, effectiveAuthor.state].filter(Boolean).join(', ') ||
+                        effectiveAuthor.location
+                      }
                       readOnlyPreview={isAdminPreview}
                       statements={mergedPortalRoyaltyStatements.filter((row) => row.projectId === openBookProject.id)}
-                      books={[{ id: openBookProject.id, title: openBookProject.title }]}
+                      books={[
+                        {
+                          id: openBookProject.id,
+                          title: openBookProject.title,
+                          planName: openBookProject.plan?.name,
+                        },
+                      ]}
+                      bookConfigs={authorBookConfigs}
                     />
                   </section>
                 );
@@ -2148,9 +2189,20 @@ export default function AuthorPortal({
                 <AuthorMyRoyaltiesView
                   authorName={effectiveAuthor.name}
                   authorId={effectiveAuthor.id}
+                  authorEmail={effectiveAuthor.portalEmail}
+                  authorPhone={effectiveAuthor.mobileNumber || effectiveAuthor.whatsappNumber}
+                  authorLocation={
+                    [effectiveAuthor.city, effectiveAuthor.state].filter(Boolean).join(', ') ||
+                    effectiveAuthor.location
+                  }
                   readOnlyPreview={isAdminPreview}
                   statements={mergedPortalRoyaltyStatements}
-                  books={scoped.books.map((b) => ({ id: b.id, title: b.title }))}
+                  books={scoped.books.map((b) => ({
+                    id: b.id,
+                    title: b.title,
+                    planName: b.plan?.name,
+                  }))}
+                  bookConfigs={authorBookConfigs}
                 />
               </div>
             )}

@@ -1,20 +1,31 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Download, FileText } from 'lucide-react';
-import { downloadPublishedRoyaltyStatement } from '../../../../main/src/lib/accountDocumentPdf';
+import { BookOpen, Calendar, Download, FileText } from 'lucide-react';
 import { money } from '../../domain/workspace';
-import { CHANNEL_DISPLAY_NAMES, formatPeriodLabel } from './royaltyModel';
-import type { Channel } from './royaltyModel';
+import { formatPeriodLabel } from './royaltyModel';
 import type { AuthorEarningsRow } from '../portal/authorPortalModel';
 import { buildAuthorEarningsCsv } from '../portal/authorPortalModel';
-import { downloadRoyaltyVoucherPdf } from './royaltyVoucherPdf';
+import {
+  downloadPremiumRoyaltyStatementPdf,
+  downloadPremiumRoyaltyVoucherPdf,
+} from './royaltyBrandedPdf';
+import {
+  resolveBookDisplayPlan,
+  resolveBookRoyaltyPct,
+} from './royaltySplitAndExport';
+import type { BookRoyaltyConfigMap } from './royaltySplitAndExport';
 import { ChannelLabel } from './ChannelBrandMark';
 import { Button, Select, Status } from '@/design-system';
+import { cn } from '@/lib/utils';
 
 export interface AuthorMyRoyaltiesViewProps {
   authorName: string;
   authorId?: string;
+  authorEmail?: string;
+  authorPhone?: string;
+  authorLocation?: string;
   statements: AuthorEarningsRow[];
-  books: Array<{ id: string; title: string }>;
+  books: Array<{ id: string; title: string; planName?: string }>;
+  bookConfigs?: BookRoyaltyConfigMap;
   accountStartPeriod?: string;
   readOnlyPreview?: boolean;
 }
@@ -42,138 +53,22 @@ function buildNilCsv(
   authorName: string,
   periodLabel: string,
   bookLabel: string,
-  asOfDate: string,
-  provisional: boolean,
+  royaltyPctLabel: string,
 ): string {
-  const headers = ['Author', 'Book', 'Period', 'Status', 'Net Copies', 'Royalty (INR)', 'Note'];
-  const note = `Nil Statement - No sales recorded based on records published as of ${asOfDate}${provisional ? ' (Provisional)' : ''}. Internal non-GST royalty record.`;
-  const row = [
-    authorName,
-    bookLabel,
-    periodLabel,
-    provisional ? 'Nil (Provisional)' : 'Nil',
-    0,
-    '0.00',
-    note,
-  ];
+  const headers = ['Author', 'Book', 'Period', 'Royalty Share', 'Status', 'Net Copies', 'Royalty (INR)'];
+  const row = [authorName, bookLabel, periodLabel, royaltyPctLabel, 'Nil', 0, '0.00'];
   return [headers.map(csvSafeCell).join(','), row.map(csvSafeCell).join(',')].join('\n');
-}
-
-async function downloadNilStatementPdf(params: {
-  authorName: string;
-  authorId?: string;
-  bookLabel: string;
-  periodKey: string;
-  periodLabel: string;
-  asOfDate: string;
-  provisional: boolean;
-}) {
-  const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-  const margin = 18;
-  const width = 210 - margin * 2;
-
-  doc.setDrawColor(10, 42, 102);
-  doc.setLineWidth(1);
-  doc.line(margin, 14, 210 - margin, 14);
-  doc.setDrawColor(206, 108, 47);
-  doc.setLineWidth(0.5);
-  doc.line(margin, 15.5, margin + 45, 15.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.setTextColor(10, 42, 102);
-  doc.text('Astralink Publishing', margin, 25);
-
-  doc.setFontSize(10.5);
-  doc.setTextColor(206, 108, 47);
-  doc.text(
-    params.provisional ? 'NIL ROYALTY STATEMENT (PROVISIONAL)' : 'NIL ROYALTY STATEMENT',
-    210 - margin,
-    25,
-    { align: 'right' },
-  );
-
-  doc.setDrawColor(220, 228, 239);
-  doc.setLineWidth(0.3);
-  doc.line(margin, 31, 210 - margin, 31);
-
-  doc.setFontSize(10);
-  doc.setTextColor(51, 65, 85);
-  const metaRows: Array<[string, string]> = [
-    ['Author Name', params.authorName],
-    ...(params.authorId ? [['Author ID', params.authorId] as [string, string]] : []),
-    ['Title Scope', params.bookLabel],
-    ['Reporting Period', `${params.periodLabel}${params.provisional ? ' (Provisional)' : ''}`],
-    ['Records Published As Of', params.asOfDate],
-  ];
-
-  let y = 41;
-  for (const [label, value] of metaRows) {
-    doc.setFont('helvetica', 'bold');
-    doc.text(`${label}:`, margin, y);
-    doc.setFont('helvetica', 'normal');
-    doc.text(String(value), margin + 48, y);
-    y += 6.8;
-  }
-
-  y += 5;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(220, 228, 239);
-  doc.rect(margin, y, width, 34, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(10, 42, 102);
-  doc.text('Period Summary — No Sales Recorded', margin + 6, y + 10);
-
-  doc.setFontSize(10);
-  doc.setTextColor(30, 41, 59);
-  doc.text('Net Copies Sold: 0', margin + 6, y + 20);
-  doc.text('Total Royalty Earned: INR 0.00', margin + 68, y + 20);
-  doc.text('Royalty Paid: INR 0.00', margin + 6, y + 28);
-  doc.text('Pending Payout: INR 0.00', margin + 68, y + 28);
-
-  y += 45;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(71, 85, 105);
-  const noteLines = doc.splitTextToSize(
-    `Nil Statement: No sales were recorded for "${params.bookLabel}" during ${params.periodLabel} based on records published as of ${params.asOfDate}.` +
-      (params.provisional
-        ? ' Because this reporting period is still ongoing, this statement is provisional and updates automatically if sales reports are published.'
-        : ' If a distribution partner reports sales for this period later, an updated statement replaces this nil record automatically.'),
-    width,
-  );
-  doc.text(noteLines, margin, y);
-
-  doc.setDrawColor(220, 228, 239);
-  doc.line(margin, 273, 210 - margin, 273);
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    'Internal royalty statement record only — not a GST tax invoice. No payout or UTR reference applies to a nil statement.',
-    margin,
-    279,
-  );
-
-  const safePeriod = params.periodKey.replace(/[^0-9A-Za-z-]/g, '');
-  doc.save(`astralink-nil-royalty-${safePeriod}.pdf`);
-}
-
-async function downloadStatement(author: string, period: string, rows: AuthorEarningsRow[]) {
-  return downloadPublishedRoyaltyStatement(author, period, rows, {
-    money,
-    period: formatPeriodLabel,
-    channel: (value) => CHANNEL_DISPLAY_NAMES[value as Channel] ?? value,
-  });
 }
 
 export default function AuthorMyRoyaltiesView({
   authorName,
   authorId,
+  authorEmail,
+  authorPhone,
+  authorLocation,
   statements,
   books,
+  bookConfigs,
   accountStartPeriod,
   readOnlyPreview = false,
 }: AuthorMyRoyaltiesViewProps) {
@@ -187,25 +82,62 @@ export default function AuthorMyRoyaltiesView({
   const [error, setError] = useState('');
   const [bookFilter, setBookFilter] = useState('');
 
-  const bookOptions = useMemo(() => {
-    const titles = new Map(books.map((book) => [book.id, book.title]));
-    for (const row of statements) {
-      if (row.projectId && !titles.has(row.projectId)) {
-        titles.set(row.projectId, row.bookTitle);
-      }
+  const bookCatalog = useMemo(() => {
+    const map = new Map<
+      string,
+      { id: string; title: string; planName: string; royaltyPct: number }
+    >();
+    for (const b of books) {
+      const pct = resolveBookRoyaltyPct({
+        projectId: b.id,
+        planName: b.planName,
+        bookConfigs,
+      });
+      const planName = resolveBookDisplayPlan({
+        projectId: b.id,
+        fallbackPlan: b.planName,
+        bookConfigs,
+      });
+      map.set(b.id, { id: b.id, title: b.title, planName, royaltyPct: pct });
     }
-    const counts = new Map<string, number>();
-    return Array.from(titles, ([value, title]) => {
-      const index = (counts.get(title) ?? 0) + 1;
-      counts.set(title, index);
-      return { value, label: index === 1 ? title : `${title} (${index})` };
-    });
-  }, [books, statements]);
+    for (const row of statements) {
+      if (!row.projectId) continue;
+      const existing = map.get(row.projectId);
+      const pct = resolveBookRoyaltyPct({
+        projectId: row.projectId,
+        planName: row.plan ?? existing?.planName,
+        contractualTerms: row.contractualRoyaltyTerms,
+        royaltyRateLabel: row.royaltyRateLabel,
+        bookConfigs,
+      });
+      const planName = resolveBookDisplayPlan({
+        projectId: row.projectId,
+        fallbackPlan: row.plan ?? existing?.planName,
+        bookConfigs,
+      });
+      map.set(row.projectId, {
+        id: row.projectId,
+        title: existing?.title || row.bookTitle,
+        planName,
+        royaltyPct: pct,
+      });
+    }
+    return Array.from(map.values());
+  }, [books, statements, bookConfigs]);
 
-  const selectedBook = bookOptions.some((option) => option.value === bookFilter) ? bookFilter : '';
-  const selectedBookLabel = selectedBook
-    ? (bookOptions.find((o) => o.value === selectedBook)?.label ?? 'Selected book')
-    : 'All titles';
+  const selectedBook = bookCatalog.some((b) => b.id === bookFilter) ? bookFilter : '';
+  const activeBookMeta = selectedBook
+    ? (bookCatalog.find((b) => b.id === selectedBook) ?? null)
+    : bookCatalog.length === 1
+      ? bookCatalog[0]
+      : null;
+
+  const selectedBookLabel = activeBookMeta ? activeBookMeta.title : 'All Titles';
+  const activeRoyaltyPctLabel = activeBookMeta
+    ? `${activeBookMeta.royaltyPct}%`
+    : bookCatalog.length > 0
+      ? Array.from(new Set(bookCatalog.map((b) => `${b.royaltyPct}%`))).join(' / ')
+      : 'As per plan';
 
   const rows = useMemo(
     () =>
@@ -309,11 +241,28 @@ export default function AuthorMyRoyaltiesView({
     setBusy(row.id);
     setError('');
     try {
-      await downloadRoyaltyVoucherPdf({
-        ...row,
+      await downloadPremiumRoyaltyVoucherPdf({
+        id: row.id,
+        projectId: row.projectId,
         authorName,
         authorId,
+        authorEmail,
+        bookTitle: row.bookTitle,
+        period: row.period,
+        channel: row.channel,
+        units: row.units,
+        amount: row.amount,
+        status: row.status,
+        paperbackQty: row.paperbackQty,
+        paperbackRate: row.paperbackRate,
+        ebookQty: row.ebookQty,
+        ebookRate: row.ebookRate,
+        plan: row.plan,
+        royaltyRateLabel: row.royaltyRateLabel,
+        contractualRoyaltyTerms: row.contractualRoyaltyTerms,
+        paymentDate: row.status === 'Paid' ? row.paymentDate : undefined,
         utrReference: row.status === 'Paid' ? row.utrReference : undefined,
+        bookConfigs,
       });
     } catch {
       setError('Unable to download voucher. Try again.');
@@ -326,19 +275,22 @@ export default function AuthorMyRoyaltiesView({
     setBusy('pdf');
     setError('');
     try {
-      if (isNilExport) {
-        await downloadNilStatementPdf({
-          authorName,
-          authorId,
-          bookLabel: selectedBookLabel,
-          periodKey: selectedPeriodKey,
-          periodLabel: selectedPeriodLabel,
-          asOfDate: istNow.dateLabel,
-          provisional: isProvisional,
-        });
-      } else {
-        await downloadStatement(authorName, selectedPeriodKey, selectedRows);
-      }
+      await downloadPremiumRoyaltyStatementPdf({
+        authorName,
+        authorId,
+        authorEmail,
+        authorPhone,
+        authorLocation,
+        bookLabel: selectedBookLabel,
+        planLabel: activeBookMeta?.planName,
+        royaltyPctLabel: activeRoyaltyPctLabel,
+        periodKey: selectedPeriodKey,
+        periodLabel: selectedPeriodLabel,
+        asOfDate: istNow.dateLabel,
+        provisional: isProvisional,
+        rows: selectedRows,
+        bookConfigs,
+      });
     } catch {
       setError('Unable to download statement PDF. Try again.');
     } finally {
@@ -349,13 +301,7 @@ export default function AuthorMyRoyaltiesView({
   function exportCsv() {
     setError('');
     const csvContent = isNilExport
-      ? buildNilCsv(
-          authorName,
-          selectedPeriodLabel,
-          selectedBookLabel,
-          istNow.dateLabel,
-          isProvisional,
-        )
+      ? buildNilCsv(authorName, selectedPeriodLabel, selectedBookLabel, activeRoyaltyPctLabel)
       : buildAuthorEarningsCsv(authorName, selectedRows);
     const prefix = isNilExport ? 'astralink-nil-royalty-' : 'astralink-royalty-';
     const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
@@ -371,17 +317,83 @@ export default function AuthorMyRoyaltiesView({
 
   return (
     <div className="space-y-4">
-      {bookOptions.length > 1 && (
-        <div className="max-w-xs">
-          <Select
-            className="min-h-11"
-            aria-label="Filter royalty statements by title"
-            value={selectedBook}
-            onValueChange={(value) => {
-              setBookFilter(value);
+      {/* Multi-Book Switcher: 2-4 Books -> Interactive Filled-Pill Bar | 5+ Books -> Rich Dropdown */}
+      {bookCatalog.length >= 2 && bookCatalog.length <= 4 && (
+        <div
+          role="tablist"
+          aria-label="Filter royalties by book"
+          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!selectedBook}
+            onClick={() => {
+              setBookFilter('');
               setError('');
             }}
-            options={[{ value: '', label: 'All titles' }, ...bookOptions]}
+            className={cn(
+              'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer',
+              !selectedBook
+                ? 'bg-[#0A2A66] text-white shadow-xs'
+                : 'text-[#334155] hover:bg-white',
+            )}
+          >
+            <BookOpen className="size-3.5" aria-hidden="true" />
+            <span>All Books ({bookCatalog.length})</span>
+          </button>
+          {bookCatalog.map((book) => {
+            const active = selectedBook === book.id;
+            return (
+              <button
+                key={book.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setBookFilter(book.id);
+                  setError('');
+                }}
+                className={cn(
+                  'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer',
+                  active
+                    ? 'bg-[#0A2A66] text-white shadow-xs'
+                    : 'text-[#334155] hover:bg-white',
+                )}
+              >
+                <span className="max-w-[200px] truncate">{book.title}</span>
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] tabular-nums',
+                    active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#0A2A66]',
+                  )}
+                >
+                  {book.royaltyPct}%
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {bookCatalog.length >= 5 && (
+        <div className="max-w-md">
+          <Select
+            className="min-h-11"
+            label="Book"
+            aria-label="Filter royalty statements by title"
+            value={selectedBook || '__all__'}
+            onValueChange={(value) => {
+              setBookFilter(value === '__all__' ? '' : value);
+              setError('');
+            }}
+            options={[
+              { value: '__all__', label: `All Books (${bookCatalog.length})` },
+              ...bookCatalog.map((b) => ({
+                value: b.id,
+                label: `${b.title} · ${b.royaltyPct}% Royalty`,
+              })),
+            ]}
           />
         </div>
       )}
@@ -391,14 +403,30 @@ export default function AuthorMyRoyaltiesView({
         <section aria-label="Royalty earnings" className="min-w-0 space-y-4 tabular-nums">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-[#53647C]">Total royalty earnings</span>
-            <Status
-              tone={rows.length === 0 ? 'warning' : total.pending > 0 ? 'warning' : 'success'}
-              label={rows.length === 0 ? 'Pending' : total.pending > 0 ? 'Active' : 'All Paid'}
-            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeBookMeta && (
+                <span className="inline-flex items-center rounded-full border border-[#C7D7F5] bg-[#EEF3FB] px-2.5 py-0.5 text-xs font-semibold text-[#0A2A66]">
+                  Royalty Share: {activeBookMeta.royaltyPct}%
+                </span>
+              )}
+              <Status
+                tone={rows.length === 0 ? 'warning' : total.pending > 0 ? 'warning' : 'success'}
+                label={rows.length === 0 ? 'Pending' : total.pending > 0 ? 'Active' : 'All Paid'}
+              />
+            </div>
           </div>
+
           <div className="break-words text-4xl font-semibold tracking-tight text-[#0A2A66]">
             {money(total.earned)}
           </div>
+
+          {activeBookMeta && bookCatalog.length === 1 && (
+            <div className="text-xs font-medium text-[#64748B]">
+              {activeBookMeta.title}
+              {activeBookMeta.planName ? ` · ${activeBookMeta.planName}` : ''}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-4 border-t border-[#EEF2F6] pt-3.5">
             <div>
               <div className="text-xs text-[#64748B]">Paid</div>
@@ -411,6 +439,7 @@ export default function AuthorMyRoyaltiesView({
               </div>
             </div>
           </div>
+
           {total.earned > 0 && (
             <div
               role="img"
@@ -461,25 +490,20 @@ export default function AuthorMyRoyaltiesView({
               </div>
             );
           })}
-          {rows.length === 0 && (
-            <p className="text-xs text-[#64748B]">
-              Royalty Dashboard is active. You can download a monthly or yearly Nil statement below anytime.
-            </p>
-          )}
         </section>
       </div>
 
-      {/* 2. Always-On Monthly / Yearly Statement Download (Active at Rs. 0 too) */}
+      {/* 2. Clean Always-On Monthly / Yearly Statement Download */}
       {!readOnlyPreview && (
         <section aria-label="Download royalty statement" className={cardClass}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
               <Calendar className="size-4 text-[#0A2A66]" aria-hidden="true" />
-              <span>Download Statement (PDF / CSV)</span>
+              <span>Royalty Statement</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {isProvisional && <Status tone="info" label="Provisional" />}
-              {isNilExport && <Status tone="neutral" label="Nil Statement · ₹0" />}
+              {isNilExport && <Status tone="neutral" label="Nil · ₹0" />}
             </div>
           </div>
 
@@ -546,7 +570,7 @@ export default function AuthorMyRoyaltiesView({
                 leadingIcon={<Download className="size-4" />}
                 onClick={() => void exportPdf()}
               >
-                {busy === 'pdf' ? 'Preparing…' : isNilExport ? 'Download Nil PDF' : 'Download PDF'}
+                {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}
               </Button>
               <Button
                 className="min-h-10"
@@ -558,13 +582,6 @@ export default function AuthorMyRoyaltiesView({
               </Button>
             </div>
           </div>
-
-          <p className="border-t border-[#EEF2F6] bg-[#FAFBFD] px-5 py-2.5 text-[11.5px] text-[#64748B]">
-            {isNilExport
-              ? `Nil Statement: No sales recorded for ${selectedBookLabel} in ${selectedPeriodLabel} based on records published as of ${istNow.dateLabel}.`
-              : `${selectedRows.length} published ${selectedRows.length === 1 ? 'record' : 'records'} included for ${selectedPeriodLabel} (as of ${istNow.dateLabel}).`}{' '}
-            Internal non-GST royalty record.
-          </p>
         </section>
       )}
 
@@ -578,74 +595,90 @@ export default function AuthorMyRoyaltiesView({
         </div>
 
         {rows.length === 0 ? (
-          <div className="p-6 text-center text-sm text-[#64748B]">
-            {selectedBook
-              ? 'No published statements for this title yet.'
-              : 'Published sales statements and UTR payout records appear here when sales are reported.'}
-          </div>
+          <div className="p-6 text-center text-sm text-[#64748B]">No statements recorded yet.</div>
         ) : (
           <ul className="divide-y divide-[#EEF2F6]">
-            {rows.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-              >
-                <div className="min-w-0 flex-1 basis-56 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-[#0A2A66]">
-                      {formatPeriodLabel(row.period)}
-                    </span>
-                    <ChannelLabel channel={row.channel} compact />
-                    <Status
-                      tone={
-                        row.status === 'Paid'
-                          ? 'success'
-                          : row.status === 'Processing'
-                            ? 'info'
-                            : 'warning'
-                      }
-                      label={row.status}
-                    />
+            {rows.map((row) => {
+              const rowPct = resolveBookRoyaltyPct({
+                projectId: row.projectId,
+                planName: row.plan,
+                contractualTerms: row.contractualRoyaltyTerms,
+                royaltyRateLabel: row.royaltyRateLabel,
+                bookConfigs,
+              });
+              return (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                >
+                  <div className="min-w-0 flex-1 basis-56 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#0A2A66]">
+                        {formatPeriodLabel(row.period)}
+                      </span>
+                      <ChannelLabel channel={row.channel} compact />
+                      <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#334155] tabular-nums">
+                        {rowPct}% Share
+                      </span>
+                      <Status
+                        tone={
+                          row.status === 'Paid'
+                            ? 'success'
+                            : row.status === 'Processing'
+                              ? 'info'
+                              : 'warning'
+                        }
+                        label={row.status}
+                      />
+                    </div>
+                    <div className="break-words text-sm font-semibold text-[#0F172A]">
+                      {row.bookTitle}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
+                      <span>
+                        {row.paperbackQty === undefined && row.ebookQty === undefined
+                          ? `${row.units} copies`
+                          : [
+                              (row.paperbackQty ?? 0) > 0 ? `Paperback: ${row.paperbackQty}` : '',
+                              (row.ebookQty ?? 0) > 0 ? `eBook: ${row.ebookQty}` : '',
+                              (row.paperbackQty ?? 0) === 0 && (row.ebookQty ?? 0) === 0
+                                ? '0 copies'
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                      </span>
+                      {row.status === 'Paid' && (
+                        <>
+                          {row.paymentDate && <span>· Paid {row.paymentDate.slice(0, 10)}</span>}
+                          {row.utrReference && (
+                            <span className="font-mono">· UTR ••••{row.utrReference.slice(-4)}</span>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="break-words text-sm font-semibold text-[#0F172A]">
-                    {row.bookTitle}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
-                    <span>
-                      {row.paperbackQty === undefined && row.ebookQty === undefined
-                        ? `${row.units} net copies`
-                        : `Paperback: ${row.paperbackQty ?? 0} · eBook: ${row.ebookQty ?? 0}`}
-                    </span>
-                    {row.status === 'Paid' && (
-                      <>
-                        {row.paymentDate && <span>· Paid {row.paymentDate.slice(0, 10)}</span>}
-                        {row.utrReference && (
-                          <span className="font-mono">· UTR ••••{row.utrReference.slice(-4)}</span>
-                        )}
-                      </>
+
+                  <div className="flex items-center gap-3 text-right">
+                    <strong className="text-base font-bold tabular-nums text-[#0F172A]">
+                      {money(row.amount)}
+                    </strong>
+                    {!readOnlyPreview && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={Boolean(busy)}
+                        loading={busy === row.id}
+                        leadingIcon={<FileText className="size-3.5" />}
+                        onClick={() => void voucher(row)}
+                      >
+                        {row.status === 'Paid' ? 'Voucher' : 'Statement'}
+                      </Button>
                     )}
                   </div>
-                </div>
-
-                <div className="flex items-center gap-3 text-right">
-                  <strong className="text-base font-bold tabular-nums text-[#0F172A]">
-                    {money(row.amount)}
-                  </strong>
-                  {!readOnlyPreview && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={Boolean(busy)}
-                      loading={busy === row.id}
-                      leadingIcon={<FileText className="size-3.5" />}
-                      onClick={() => void voucher(row)}
-                    >
-                      {row.status === 'Paid' ? 'Voucher' : 'Statement'}
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

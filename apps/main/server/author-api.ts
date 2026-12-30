@@ -45,6 +45,7 @@ export function websitePlans() {
 function staffRoute(method:string, path:string, signing:boolean) {
   if(path==='admin/promo-codes'&&(method==='GET'||method==='POST'))return 'agreement';
   if(method==='GET'){
+    if(path==='royalty-book-configs')return 'identity';
     if(path==='support-tickets')return 'identity';
     if(path==='publishing-operations/dashboard')return 'operations';
     if(path==='commercial/dashboard')return 'commercial';
@@ -52,6 +53,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^(authors(\/[\w-]+\/profile)?|author-accounts\/[\w-]+(\/audit)?)$/.test(path))return 'identity';
     if(/^(agreement-plans|publishing-requests(\/[\w-]+(\/audit|\/production-scope)?)?)$/.test(path))return 'agreement';
   }
+  if(method==='PUT' && /^royalty-book-configs\/[\w-]+$/.test(path))return 'identity';
   if(method==='PATCH'){
     if(/^support-tickets\/[\w-]+$/.test(path))return 'identity';
     if(/^crm\/leads\/[\w-]+$/.test(path))return 'crm';
@@ -95,7 +97,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     }
     const submit=req.method==='POST';
     const patch=req.method==='PATCH';
-    const profile=(read&&/^author-portal\/(profile|workspace|support-tickets|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile')||(submit&&/^author-portal\/support-tickets(\/[\w-]+\/replies)?$/.test(path));
+    const profile=(read&&/^author-portal\/(profile|workspace|support-tickets|royalty-book-configs|projects\/[\w-]+)$/.test(path))||(patch&&path==='author-portal/profile')||(submit&&/^author-portal\/support-tickets(\/[\w-]+\/replies)?$/.test(path));
     const activate=submit&&firstPartySigningEnabled&&(staffWorkspace||ENABLE_PUBLIC_ZERO_TEST_PLAN)&&/^publishing-requests\/[\w-]+\/zero-due-test-settlement$/.test(path);
     const payments=activate||read&&(/^publishing-projects\/[\w-]+\/commercial\/schedule$/.test(path)||
       /^publishing-requests\/[\w-]+\/(payment-summary|financial-records(?:\/[\w-]+)?)$/.test(path));

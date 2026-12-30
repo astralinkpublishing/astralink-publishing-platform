@@ -16,9 +16,9 @@ import {
   InlineFeedback,
   Select,
   Status,
-  Tabs,
 } from '@/design-system';
 import type { StatusTone } from '@/design-system';
+import { AdminModuleHeader, AdminModuleStrip } from '../../components/AdminModuleHeader';
 import type {
   CommercialDashboard,
   CommercialOperationsAdapter,
@@ -444,13 +444,12 @@ export default function FinanceWorkspace({
 
   return (
     <div className="space-y-6" data-testid="finance-workspace">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[var(--ds-text)]">
-          Finance
-        </h1>
-
-        <div className="flex items-center gap-2">
-          {isConnectedAdmin && commercialApi?.configured && (
+      <AdminModuleHeader
+        title="Finance"
+        subtitle="Publishing receivables, payment transactions, and GST invoices."
+        icon={<IndianRupee size={20} />}
+        actions={
+          isConnectedAdmin && commercialApi?.configured ? (
             <Button
               size="sm"
               variant="ghost"
@@ -466,10 +465,9 @@ export default function FinanceWorkspace({
             >
               Refresh
             </Button>
-          )}
-
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {isConnectedAdmin && !commercialApi?.configured && (
         <InlineFeedback
@@ -531,17 +529,44 @@ export default function FinanceWorkspace({
         </div>
       </section>
 
-      {/* Three Internal Underline Tabs: Receivables · Transactions · Invoices */}
-      <Tabs
-        variant="underline"
-        value={tab}
-        onValueChange={(next) => navigateToTab(next as FinanceTab)}
-        items={[
+      <AdminModuleStrip
+        ariaLabel="Finance sections"
+        tabs={[
           {
-            value: FINANCE_TABS[0].id,
-            label: FINANCE_TABS[0].label,
+            id: FINANCE_TABS[0].id,
+            label: `1. ${FINANCE_TABS[0].label}`,
             count: financeData.receivables.length,
-            content: (
+            active: tab === FINANCE_TABS[0].id,
+            onSelect: () => navigateToTab(FINANCE_TABS[0].id),
+          },
+          {
+            id: FINANCE_TABS[1].id,
+            label: `2. ${FINANCE_TABS[1].label}`,
+            count: financeData.transactions.length,
+            active: tab === FINANCE_TABS[1].id,
+            onSelect: () => navigateToTab(FINANCE_TABS[1].id),
+          },
+          {
+            id: FINANCE_TABS[2].id,
+            label: `3. ${FINANCE_TABS[2].label}`,
+            count: financeData.invoices.length,
+            active: tab === FINANCE_TABS[2].id,
+            onSelect: () => navigateToTab(FINANCE_TABS[2].id),
+          },
+        ]}
+        actions={
+          <Button
+            size="sm"
+            variant="primary"
+            leadingIcon={<Plus className="size-3.5" />}
+            onClick={() => openRecordPayment(undefined)}
+          >
+            Record Offline Payment
+          </Button>
+        }
+      />
+
+      {tab === FINANCE_TABS[0].id && (
               <div className="space-y-4" data-testid="finance-tab-receivables">
             {/* Search, Filter & Sort Toolbar */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -723,13 +748,9 @@ export default function FinanceWorkspace({
               </div>
             )}
               </div>
-            ),
-          },
-          {
-            value: FINANCE_TABS[1].id,
-            label: FINANCE_TABS[1].label,
-            count: financeData.transactions.length,
-            content: (
+      )}
+
+      {tab === FINANCE_TABS[1].id && (
               <div className="space-y-4" data-testid="finance-tab-transactions">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
@@ -907,13 +928,9 @@ export default function FinanceWorkspace({
               </div>
             )}
               </div>
-            ),
-          },
-          {
-            value: FINANCE_TABS[2].id,
-            label: FINANCE_TABS[2].label,
-            count: financeData.invoices.length,
-            content: (
+      )}
+
+      {tab === FINANCE_TABS[2].id && (
               <div className="space-y-4" data-testid="finance-tab-invoices">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2">
@@ -1039,10 +1056,7 @@ export default function FinanceWorkspace({
               </div>
             )}
               </div>
-            ),
-          },
-        ]}
-      />
+      )}
 
       {/* Offline Payment Recording Dialog */}
       <RecordOfflinePaymentDialog

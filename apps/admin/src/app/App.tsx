@@ -24,25 +24,30 @@ import {
 import { SessionTransitionController } from '../domain/sessionGuard';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { AdminModuleHeader, AdminModuleStrip } from '../components/AdminModuleHeader';
 import {
   Button as DsButton,
   Input as DsInput,
-  PageHeader as DsPageHeader,
   Section as DsSection,
   Status as DsStatus,
 } from '../design-system';
 import {
-  Palette,
+  CalendarCheck2,
   Database,
+  ExternalLink,
+  FileSignature,
+  FolderKanban,
+  Headphones,
   LogIn,
   LogOut,
+  Palette,
   RefreshCw,
-  ExternalLink,
-  Store,
-  Plus,
+  Settings as SettingsIcon,
   ShieldCheck,
   Sliders,
+  Store,
   Users,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import AdminShell from './AdminShell';
@@ -1590,29 +1595,100 @@ export default function App() {
       ? findSubmenu(effectiveRoute, selected)
       : null;
 
-  const isBookRecordWorkspace = false;
+  const moduleHeaderMeta =
+    effectiveRoute === 'authors'
+      ? {
+          title: 'Authors',
+          subtitle: 'Author profiles, bank verification, portal access, and incoming requests.',
+          icon: <Users size={20} />,
+        }
+      : effectiveRoute === 'agreements'
+        ? {
+            title: 'Agreements',
+            subtitle: 'Publishing requests, live PDF customization, and executed contracts.',
+            icon: <FileSignature size={20} />,
+          }
+        : effectiveRoute === 'projects'
+          ? {
+              title: 'Projects',
+              subtitle: 'Track each book from manuscript and cover approval to ISBN and release.',
+              icon: <FolderKanban size={20} />,
+            }
+          : effectiveRoute === 'royalties'
+            ? {
+                title: 'Royalties',
+                subtitle: 'Monthly sales statements, author vouchers, and verified UTR payouts.',
+                icon: <Wallet size={20} />,
+              }
+            : effectiveRoute === 'support'
+              ? {
+                  title: 'Support',
+                  subtitle: 'Live Author Portal conversations and internal staff notes.',
+                  icon: <Headphones size={20} />,
+                }
+              : effectiveRoute === 'settings'
+                ? {
+                    title: 'Settings',
+                    subtitle: 'Workspace preferences, connected apps, agreement defaults, and security.',
+                    icon: <SettingsIcon size={20} />,
+                  }
+                : null;
 
   const pageTitle = isFinanceMode
     ? 'Finance'
-      : effectiveRoute === 'dashboard'
-          ? dashboardView === 'report'
-            ? 'Detailed report'
-            : dashboardView === 'submissions'
-              ? 'Author submissions'
-              : dashboardView === 'receivables'
-                ? 'Pending dues'
-                : dashboardView === 'my-tasks'
-                  ? 'My tasks'
-                  : dashboardView === 'team-tasks'
-                    ? 'Team tasks'
-                    : dashboardView === 'overdue'
-                      ? 'Overdue services'
-                      : dashboardView === 'calendar'
-                        ? 'Publication calendar'
-                        : 'Today'
-          : activeNonEmptySubmenu
-            ? activeNonEmptySubmenu.label
-            : meta.title;
+    : effectiveRoute === 'dashboard'
+      ? dashboardView === 'report'
+        ? 'Detailed report'
+        : dashboardView === 'submissions'
+          ? 'Author submissions'
+          : dashboardView === 'receivables'
+            ? 'Pending dues'
+            : dashboardView === 'my-tasks'
+              ? 'My tasks'
+              : dashboardView === 'team-tasks'
+                ? 'Team tasks'
+                : dashboardView === 'overdue'
+                  ? 'Overdue services'
+                  : dashboardView === 'calendar'
+                    ? 'Publication calendar'
+                    : 'Today'
+      : meta.title;
+
+  const isSingleRecordOpen =
+    (effectiveRoute === 'projects' &&
+      Boolean(selected) &&
+      !['active', 'needs-attention', 'on-hold', 'completed'].includes(selected)) ||
+    (effectiveRoute === 'authors' &&
+      Boolean(selected) &&
+      !['enquiries', 'requests', 'onboarding', 'profile-requests', 'account-access', 'communication'].includes(
+        selected,
+      )) ||
+    (effectiveRoute === 'agreements' &&
+      Boolean(selected) &&
+      ![
+        'requests',
+        'in-progress',
+        'completed',
+        'setup',
+        'publishing-plans',
+        'needs-attention',
+        'executed',
+        'publishing-requests',
+        'templates',
+        'renewals-amendments',
+      ].includes(selected)) ||
+    (effectiveRoute === 'support' &&
+      Boolean(selected) &&
+      ![
+        'inbox',
+        'needs-reply',
+        'awaiting-author',
+        'resolved',
+        'assigned-to-me',
+        'escalations',
+        'saved-replies',
+        'help-centre',
+      ].includes(selected));
 
   return (
     <AdminShell
@@ -1648,34 +1724,25 @@ export default function App() {
       pageHeading={
         (effectiveRoute === 'dashboard' && dashboardView === 'queue' && !isFinanceMode) ||
         isFinanceMode ||
-        (
-          ((effectiveRoute === 'projects' && projects.some((project) => project.id === selected)) ||
-            isBookRecordWorkspace ||
-            (effectiveRoute === 'authors' && Boolean(selected) && !activeNonEmptySubmenu) ||
-            (effectiveRoute === 'agreements' &&
-              Boolean(selected) &&
-              !activeNonEmptySubmenu &&
-              !['requests', 'in-progress', 'completed', 'needs-attention', 'executed', 'publishing-requests', 'templates', 'renewals-amendments'].includes(selected))))
+        isSingleRecordOpen
           ? undefined
-          : (
-            <DsPageHeader
-              key={effectiveRoute + ':' + dashboardView}
-              title={pageTitle}
-              serif={effectiveRoute === 'dashboard' && dashboardView === 'queue'}
-              primaryAction={
-                effectiveRoute === 'dashboard' && dashboardView === 'queue' ? (
-                  <DsButton
-                    variant="primary"
-                    size="sm"
-                    leadingIcon={<Plus size={15} />}
-                    onClick={() => navigate('projects', 'new')}
-                  >
-                    New project
-                  </DsButton>
-                ) : undefined
-              }
-            />
-          )
+          : moduleHeaderMeta
+            ? (
+                <AdminModuleHeader
+                  key={effectiveRoute}
+                  title={moduleHeaderMeta.title}
+                  subtitle={moduleHeaderMeta.subtitle}
+                  icon={moduleHeaderMeta.icon}
+                />
+              )
+            : (
+                <AdminModuleHeader
+                  key={effectiveRoute + ':' + dashboardView}
+                  title={pageTitle}
+                  subtitle="Operational queue and publishing schedule."
+                  icon={<CalendarCheck2 size={20} />}
+                />
+              )
       }
     >
       {isPreviewMode && (
@@ -1809,46 +1876,106 @@ export default function App() {
           </div>
         )
       ) : route === 'settings' ? (
-        <>
-        {selected==='agreements' && !loadingWorkspace && (isConnectedAdmin || isPreviewMode) && (
-          <AgreementPreferences key={selected+sessionKey} terms
-            settings={agreementSettings} preview={isPreviewMode} save={handleSaveAgreementSettings}/>
-        )}
-        {!selected && isConnectedAdmin && <details className="mt-5 text-sm">
-          <summary className="cursor-pointer py-3">Advanced</summary>
-          <div className="grid gap-4 py-3 sm:grid-cols-2">
-            <a href="#/agreements/publishing-plans">Publishing plans</a>
-            <a href="#/settings/publishing-configuration">Publishing &amp; promo codes</a>
-            <a href="#/settings/team-permissions">Team &amp; permissions</a>
-            <a href="#/settings/security-audit">Security &amp; audit</a>
-            <a href="#/settings/automation">Automation</a>
-            <a href="#/settings/integrations">Integrations</a>
-            <a href="#/settings/submission-policy">Submission policy</a>
-            <a href="#/settings/access-firebase">Account access</a>
-          </div>
-        </details>}
-        {selected==='publishing-configuration'&&isConnectedAdmin&&publishingApi.configured&&<PromoCodes key={sessionKey} api={publishingApi}/>}
-        <SettingsView
-          activeTab={selected}
-          theme={appearance.theme}
-          motion={appearance.motion}
-          onTheme={(theme) => setAppearance((old) => ({ ...old, theme }))}
-          onMotion={(motion) => setAppearance((old) => ({ ...old, motion }))}
-          externalTools={externalTools}
-          onExternalToolsChange={setExternalTools}
-          connected={isConnectedAdmin}
-          userEmail={user?.email ?? ''}
-          getBearerToken={user ? () => user.getIdToken() : undefined}
-          loadingData={loadingWorkspace}
-          onRefresh={() => void refreshWorkspace()}
-          onSignIn={() => void signInWithGoogle()}
-          onSignOut={() => void signOutUser()}
-        />
-        </>
+        <div className="space-y-5">
+          <AdminModuleStrip
+            ariaLabel="Settings sections"
+            tabs={[
+              { id: 'general', label: 'General', active: !selected, onSelect: () => navigate('settings') },
+              {
+                id: 'appearance',
+                label: 'Appearance',
+                active: selected === 'appearance',
+                onSelect: () => navigate('settings', 'appearance'),
+              },
+              {
+                id: 'integrations',
+                label: 'Connected Apps',
+                active: selected === 'integrations',
+                onSelect: () => navigate('settings', 'integrations'),
+              },
+              {
+                id: 'agreements',
+                label: 'Agreement Defaults',
+                active: selected === 'agreements',
+                onSelect: () => navigate('settings', 'agreements'),
+              },
+              {
+                id: 'publishing-configuration',
+                label: 'Publishing & Plans',
+                active: selected === 'publishing-configuration',
+                onSelect: () => navigate('settings', 'publishing-configuration'),
+              },
+              {
+                id: 'access-firebase',
+                label: 'Access & Firebase',
+                active: selected === 'access-firebase',
+                onSelect: () => navigate('settings', 'access-firebase'),
+              },
+            ]}
+          />
+          {selected === 'agreements' && !loadingWorkspace && (isConnectedAdmin || isPreviewMode) && (
+            <AgreementPreferences
+              key={selected + sessionKey}
+              terms
+              settings={agreementSettings}
+              preview={isPreviewMode}
+              save={handleSaveAgreementSettings}
+            />
+          )}
+          {!selected && (
+            <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center gap-2.5 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+                <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                  <SettingsIcon className="size-4" />
+                </span>
+                <h2 className="text-sm font-semibold text-[#0F172A]">Workspace Controls</h2>
+              </div>
+              <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  { label: 'Appearance & Theme', desc: 'Colour theme and motion preferences', slug: 'appearance' },
+                  { label: 'Connected Apps', desc: 'Website and Sterling Store links', slug: 'integrations' },
+                  { label: 'Publishing & Promo Codes', desc: 'Plans, test mode, and promo codes', slug: 'publishing-configuration' },
+                  { label: 'Team & Permissions', desc: 'Approved administrator roles', slug: 'team-permissions' },
+                  { label: 'Submission Policy', desc: 'Allowed manuscript formats and limits', slug: 'submission-policy' },
+                  { label: 'Security & Activity', desc: 'Session lock and audit controls', slug: 'security-audit' },
+                ].map((card) => (
+                  <button
+                    key={card.slug}
+                    type="button"
+                    onClick={() => navigate('settings', card.slug)}
+                    className="rounded-xl border border-[#DCE4EF] bg-[#FAFBFD] p-4 text-left transition hover:border-[#0A2A66] hover:bg-white cursor-pointer"
+                  >
+                    <div className="text-sm font-semibold text-[#0F172A]">{card.label}</div>
+                    <div className="mt-1 text-xs text-[#64748B]">{card.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {selected === 'publishing-configuration' && isConnectedAdmin && publishingApi.configured && (
+            <PromoCodes key={sessionKey} api={publishingApi} />
+          )}
+          <SettingsView
+            activeTab={selected}
+            theme={appearance.theme}
+            motion={appearance.motion}
+            onTheme={(theme) => setAppearance((old) => ({ ...old, theme }))}
+            onMotion={(motion) => setAppearance((old) => ({ ...old, motion }))}
+            externalTools={externalTools}
+            onExternalToolsChange={setExternalTools}
+            connected={isConnectedAdmin}
+            userEmail={user?.email ?? ''}
+            getBearerToken={user ? () => user.getIdToken() : undefined}
+            loadingData={loadingWorkspace}
+            onRefresh={() => void refreshWorkspace()}
+            onSignIn={() => void signInWithGoogle()}
+            onSignOut={() => void signOutUser()}
+          />
+        </div>
       ) : (
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading…" />}>
           {activeNonEmptySubmenu &&
-          !(route === 'authors' && selected === 'enquiries') &&
+          !(route === 'authors' && (selected === 'enquiries' || selected === 'requests')) &&
           !(route === 'projects' && ['active','needs-attention','on-hold','completed'].includes(selected)) &&
           (route === 'authors' || route === 'projects') ? (
             <ModuleSubmenuViews

@@ -59,8 +59,8 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
     },
     {
       slug: 'enquiries',
-      label: 'Enquiries',
-      intro: 'Author enquiries, consultations, and conversion pipeline.',
+      label: 'Requests',
+      intro: 'Author requests, consultations, and conversion pipeline.',
     },
   ],
   projects: [

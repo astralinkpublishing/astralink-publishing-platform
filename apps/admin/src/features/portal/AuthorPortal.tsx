@@ -76,7 +76,7 @@ import AuthorAgreementCard, { PublishingTeamContactCard } from './AuthorAgreemen
 import CanonicalAgreementReview from './CanonicalAgreementReview';
 import type { AuthorProductionFocus } from './AuthorBookProductionPanel';
 import { scopeAuthorPortalData } from './authorPortalModel';
-import type { AuthorProofItem } from './authorPortalModel';
+import type { AuthorEarningsRow, AuthorProofItem } from './authorPortalModel';
 import {
   buildAuthorBookDirectory,
   buildAuthorDocumentsList,
@@ -310,6 +310,7 @@ export default function AuthorPortal({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [liveSupportTickets, setLiveSupportTickets] = useState<Ticket[] | null>(null);
   const [supportSubmitting, setSupportSubmitting] = useState(false);
+  const [extraRoyaltyRows, setExtraRoyaltyRows] = useState<AuthorEarningsRow[]>([]);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -413,6 +414,31 @@ export default function AuthorPortal({
 
   const effectiveSupport = liveSupportTickets ?? support;
 
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      setExtraRoyaltyRows([]);
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .readExistingRoyalties()
+      .then((res) => {
+        if (alive && res?.active && Array.isArray(res.statements)) {
+          setExtraRoyaltyRows(
+            res.statements.map((r) => ({
+              ...r,
+              bookTitle:
+                r.bookTitle || (r as unknown as { title?: string }).title || 'Published Title',
+            })),
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
+
   const scoped = useMemo(
     () =>
       scopeAuthorPortalData({
@@ -428,6 +454,15 @@ export default function AuthorPortal({
       }),
     [effectiveAuthor, projects, agreements, ops, royalties, effectiveSupport, openBookId, isDemoMode, atNow],
   );
+
+  const mergedPortalRoyaltyStatements = useMemo(() => {
+    const byId = new Map<string, AuthorEarningsRow>();
+    for (const row of scoped.earnings.allStatements) byId.set(row.id, row);
+    for (const row of extraRoyaltyRows) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    return Array.from(byId.values());
+  }, [scoped.earnings.allStatements, extraRoyaltyRows]);
 
   // Sync preview book production states for all owned books so My Books shows accurate 6-stage progress & covers
   useEffect(() => {
@@ -605,7 +640,7 @@ export default function AuthorPortal({
         connectedReviews,
         productionByProjectId,
         financeRecords: authorFinanceRecords,
-        royaltyStatements: scoped.earnings.allStatements,
+        royaltyStatements: mergedPortalRoyaltyStatements,
       }),
     [
       effectiveAuthor,
@@ -614,7 +649,7 @@ export default function AuthorPortal({
       connectedReviews,
       productionByProjectId,
       authorFinanceRecords,
-      scoped.earnings.allStatements,
+      mergedPortalRoyaltyStatements,
     ],
   );
 
@@ -1680,7 +1715,7 @@ export default function AuthorPortal({
                       authorName={effectiveAuthor.name}
                       authorId={effectiveAuthor.id}
                       readOnlyPreview={isAdminPreview}
-                      statements={scoped.earnings.allStatements.filter((row) => row.projectId === openBookProject.id)}
+                      statements={mergedPortalRoyaltyStatements.filter((row) => row.projectId === openBookProject.id)}
                       books={[{ id: openBookProject.id, title: openBookProject.title }]}
                     />
                   </section>
@@ -2114,7 +2149,7 @@ export default function AuthorPortal({
                   authorName={effectiveAuthor.name}
                   authorId={effectiveAuthor.id}
                   readOnlyPreview={isAdminPreview}
-                  statements={scoped.earnings.allStatements}
+                  statements={mergedPortalRoyaltyStatements}
                   books={scoped.books.map((b) => ({ id: b.id, title: b.title }))}
                 />
               </div>

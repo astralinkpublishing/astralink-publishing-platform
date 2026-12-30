@@ -1910,7 +1910,7 @@ export default function App() {
               externalTools={externalTools}
               publishingApi={isConnectedAdmin ? publishingApi : undefined}
               commercialApi={isConnectedAdmin ? commercialApi : undefined}
-              onOpenRoyalties={()=>navigate('royalties','books-statements')}
+              onOpenRoyalties={()=>navigate('royalties')}
               onPersistedProject={project=>{
                 setProjects(old=>{
                   const next=[...old.filter(item=>item.id!==project.id),project];

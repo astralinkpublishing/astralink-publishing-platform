@@ -15,6 +15,7 @@ import {
 import type { CommercialOperationsAdapter, CommercialPlan } from '../../backend/commercialOperations';
 import type { PublishingOperationsAdapter } from '../../backend/publishingOperations';
 import type { ExternalToolsConfig } from '../../domain/externalTools';
+import { AdminModuleStrip } from '../../components/AdminModuleHeader';
 import { Button, Input, SegmentedProgress, Select } from '../../design-system';
 import type { AgreementState } from '../agreements/agreementModel';
 import type { Author } from '../authors/crmModel';
@@ -897,85 +898,156 @@ export default function ProjectsWorkspace({
   /* ------------------------------------------------------------------------ */
   /* Projects Directory (#/projects or filtered view)                         */
   /* ------------------------------------------------------------------------ */
-  const filteredProjects = state.filter((project) => {
+  const matchesProjectTab = (project: Project, tabKey: string) => {
     const summary = summariesById.get(project.id);
-    if (directoryFilter === 'active' && (project.state !== 'active' || project.publishedDemo || project.manualPublication)) {
-      return false;
-    }
-    if (directoryFilter === 'on-hold' && project.state !== 'on_hold') {
-      return false;
-    }
     if (
-      directoryFilter === 'completed' &&
-      !project.publishedDemo && !project.manualPublication &&
+      tabKey === 'active' &&
+      (project.state !== 'active' || project.publishedDemo || project.manualPublication)
+    ) {
+      return false;
+    }
+    if (tabKey === 'on-hold' && project.state !== 'on_hold') return false;
+    if (
+      tabKey === 'completed' &&
+      !project.publishedDemo &&
+      !project.manualPublication &&
       project.state !== 'archived'
     ) {
       return false;
     }
-    if (directoryFilter === 'needs-attention') {
-      if (project.state !== 'active' || project.publishedDemo || project.manualPublication) return false;
+    if (tabKey === 'needs-attention') {
+      if (project.state !== 'active' || project.publishedDemo || project.manualPublication) {
+        return false;
+      }
       if (!summary?.hasAttentionItem) return false;
     }
+    return true;
+  };
 
+  const tabCounts = {
+    all: state.length,
+    active: state.filter((p) => matchesProjectTab(p, 'active')).length,
+    attention: state.filter((p) => matchesProjectTab(p, 'needs-attention')).length,
+    hold: state.filter((p) => matchesProjectTab(p, 'on-hold')).length,
+    completed: state.filter((p) => matchesProjectTab(p, 'completed')).length,
+  };
+
+  const filteredProjects = state.filter((project) => {
+    if (directoryFilter && !matchesProjectTab(project, directoryFilter)) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     const authorName = (authorMap.get(project.authorId)?.name ?? '').toLowerCase();
-    return project.title.toLowerCase().includes(q) || authorName.includes(q);
+    return (
+      project.title.toLowerCase().includes(q) ||
+      authorName.includes(q) ||
+      project.id.toLowerCase().includes(q)
+    );
   });
 
-  const directoryHeading = directoryFilter ? FILTER_TITLES[directoryFilter] : 'All books';
+  const directoryHeading = directoryFilter ? FILTER_TITLES[directoryFilter] : 'All Books';
 
   return (
-    <div className="book-directory">
-      <div className="book-directory__toolbar">
-        <div className="book-directory__search">
-          <Search className="size-4 text-[#606B75]" aria-hidden="true" />
-          <input
+    <div className="space-y-4">
+      <AdminModuleStrip
+        ariaLabel="Book project filters"
+        tabs={[
+          {
+            id: 'all',
+            label: 'All Books',
+            count: tabCounts.all,
+            active: !directoryFilter,
+            onSelect: () => navigate(''),
+          },
+          {
+            id: 'active',
+            label: 'Active',
+            count: tabCounts.active,
+            active: directoryFilter === 'active',
+            onSelect: () => navigate('active'),
+          },
+          {
+            id: 'needs-attention',
+            label: 'Needs Attention',
+            count: tabCounts.attention,
+            active: directoryFilter === 'needs-attention',
+            onSelect: () => navigate('needs-attention'),
+          },
+          {
+            id: 'on-hold',
+            label: 'On Hold',
+            count: tabCounts.hold,
+            active: directoryFilter === 'on-hold',
+            onSelect: () => navigate('on-hold'),
+          },
+          {
+            id: 'completed',
+            label: 'Completed',
+            count: tabCounts.completed,
+            active: directoryFilter === 'completed',
+            onSelect: () => navigate('completed'),
+          },
+        ]}
+        actions={
+          <>
+            <NotificationBell
+              notifications={adminNotifications}
+              onSelect={handleSelectNotification}
+              onMarkAllRead={handleMarkAllNotificationsRead}
+            />
+            {(demo || (publishingApi?.configured && onPersistedProject)) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                leadingIcon={<Plus className="size-4" />}
+                onClick={() => navigate('new')}
+              >
+                New book
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <section
+        aria-label={directoryHeading}
+        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <BookOpen className="size-4" />
+            </span>
+            <h2 className="text-sm font-semibold text-[#0F172A]">{directoryHeading}</h2>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0A2A66] ring-1 ring-[#CBD5E1]">
+              {filteredProjects.length}
+            </span>
+          </div>
+        </div>
+
+        <div className="border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3.5">
+          <Input
             type="search"
             aria-label="Search books by title or author"
-            placeholder="Search books by title or author…"
+            placeholder="Search books by title, author, or project ID…"
+            leadingIcon={<Search className="size-3.5" />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <NotificationBell
-            notifications={adminNotifications}
-            onSelect={handleSelectNotification}
-            onMarkAllRead={handleMarkAllNotificationsRead}
-          />
-          {(demo || (publishingApi?.configured && onPersistedProject)) && (
-            <Button
-              type="button"
-              variant="primary"
-              leadingIcon={<Plus className="size-4" />}
-              onClick={() => navigate('new')}
-            >
-              New book
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <section aria-label={directoryHeading} className="book-directory__list-wrap">
-        <div className="book-directory__count">
-          <span>
-            {directoryHeading} ({filteredProjects.length})
-          </span>
-        </div>
 
         {filteredProjects.length === 0 ? (
-          <div className="book-directory__empty">
-            <BookOpen className="size-6 text-[#606B75]" aria-hidden="true" />
-            <p className="text-[16px] font-medium text-[#242A30]">No books match this view</p>
-            <p className="text-[14px] text-[#606B75]">
+          <div className="p-10 text-center space-y-1.5">
+            <BookOpen className="mx-auto size-6 text-[#64748B]" aria-hidden="true" />
+            <p className="text-sm font-semibold text-[#0F172A]">No books match this view</p>
+            <p className="text-xs text-[#64748B]">
               {query
-                ? 'Try clearing the search text to see all books.'
-                : 'Books in production will appear here.'}
+                ? 'Clear the search box to see all books in this queue.'
+                : 'Books in production appear here automatically.'}
             </p>
           </div>
         ) : (
-          <ul className="book-directory__list">
+          <ul className="divide-y divide-[#EEF2F6]">
             {filteredProjects.map((project) => {
               const author = authorMap.get(project.authorId);
               const summary = summariesById.get(project.id)!;
@@ -986,13 +1058,13 @@ export default function ProjectsWorkspace({
                 null;
 
               return (
-                <li key={project.id} className="book-directory__item">
+                <li key={project.id}>
                   <button
                     type="button"
-                    className="book-directory__row"
                     onClick={() => navigate(project.id, summary.currentStage)}
+                    className="grid w-full grid-cols-1 items-center gap-4 px-5 py-4 text-left transition hover:bg-[#F8FAFC] cursor-pointer md:grid-cols-[minmax(220px,1.5fr)_minmax(130px,0.8fr)_minmax(140px,0.8fr)_minmax(160px,1fr)_auto]"
                   >
-                    <div className="book-directory__book">
+                    <div className="flex min-w-0 items-center gap-3.5">
                       <BookCoverArt
                         title={project.title}
                         authorName={author?.name ?? ''}
@@ -1000,64 +1072,83 @@ export default function ProjectsWorkspace({
                         size="thumb"
                       />
                       <div className="min-w-0 space-y-0.5">
-                        <div className="book-directory__title">{project.title}</div>
-                        <div className="book-directory__author">
-                          {author?.name ?? project.authorId}
+                        <div className="truncate text-sm font-bold text-[#0F172A]">
+                          {project.title}
+                        </div>
+                        <div className="truncate text-xs text-[#64748B]">
+                          {author?.name ?? project.authorId} ·{' '}
+                          <span className="font-mono">{project.id}</span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="book-directory__stage">
-                      <span className="book-directory__col-label">Current stage</span>
-                      <span className="book-directory__col-value">{project.manualPublication?'Published':summary.currentStageLabel}</span>
-                    </div>
-
-                    {project.manualPublication ? <div className="book-directory__progress">{project.editions.map(e=>e.format).join(' · ')}</div> : <>
-                    <div className="book-directory__progress">
-                      <span className="book-directory__col-label">Progress</span>
-                      <div className="book-directory__progress-inner">
-                        <span className="tabular-nums text-[14px] font-medium text-[#242A30]">
-                          {summary.completedStages} of {summary.totalStages}
-                        </span>
-                        <span className="book-directory__mini-meter" aria-hidden="true">
-                          {summary.stageList.map((st) => (
-                            <span
-                              key={st.id}
-                              data-state={
-                                st.status === 'done'
-                                  ? 'done'
-                                  : st.status === 'attention' || st.status === 'waiting'
-                                    ? 'current'
-                                    : 'pending'
-                              }
-                            />
-                          ))}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="book-directory__pending">
-                      <span className="book-directory__col-label">Pending action</span>
-                      <span
-                        className={
-                          summary.hasAttentionItem
-                            ? 'book-directory__col-value text-[#B2491F]'
-                            : 'book-directory__col-value'
-                        }
-                      >
-                        {summary.pendingAction}
+                    <div>
+                      <span className="block text-[11px] font-medium text-[#64748B]">
+                        Current stage
+                      </span>
+                      <span className="text-xs font-semibold text-[#0F172A]">
+                        {project.manualPublication ? 'Published' : summary.currentStageLabel}
                       </span>
                     </div>
 
-                    </>}
-                    {summary.expectedCompletion && (
-                      <div className="book-directory__date">
-                        <span className="book-directory__col-label">Expected</span>
-                        <span className="book-directory__col-value tabular-nums">
+                    {project.manualPublication ? (
+                      <div className="text-xs font-medium capitalize text-[#475569] md:col-span-2">
+                        {project.editions.map((e) => e.format).join(' · ')}
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <span className="block text-[11px] font-medium text-[#64748B]">
+                            Progress
+                          </span>
+                          <div className="mt-0.5 flex items-center gap-2">
+                            <span className="text-xs font-semibold tabular-nums text-[#0F172A]">
+                              {summary.completedStages} / {summary.totalStages}
+                            </span>
+                            <span className="book-directory__mini-meter" aria-hidden="true">
+                              {summary.stageList.map((st) => (
+                                <span
+                                  key={st.id}
+                                  data-state={
+                                    st.status === 'done'
+                                      ? 'done'
+                                      : st.status === 'attention' || st.status === 'waiting'
+                                        ? 'current'
+                                        : 'pending'
+                                  }
+                                />
+                              ))}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-[11px] font-medium text-[#64748B]">
+                            Pending action
+                          </span>
+                          <span
+                            className={
+                              summary.hasAttentionItem
+                                ? 'text-xs font-semibold text-[#B45309]'
+                                : 'text-xs font-medium text-[#334155]'
+                            }
+                          >
+                            {summary.pendingAction}
+                          </span>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2">
+                      {summary.expectedCompletion && (
+                        <span className="text-xs tabular-nums text-[#64748B]">
                           {summary.expectedCompletion}
                         </span>
-                      </div>
-                    )}
+                      )}
+                      <span className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0A2A66]">
+                        Open
+                      </span>
+                    </div>
                   </button>
                 </li>
               );

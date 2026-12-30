@@ -1,11 +1,13 @@
 import RoyaltyAccess from './RoyaltyAccess';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { AdminModuleStrip } from '../../components/AdminModuleHeader';
 import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
   Globe,
+  Inbox,
   Info,
   Plus,
   Search,
@@ -167,7 +169,7 @@ function LeadDetailPane({
               onClick={onBack}
               className="-ml-2 mb-1"
             >
-              Back to enquiries
+              All Requests
             </Button>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12px] font-medium text-[var(--ds-text-muted)]">
@@ -412,9 +414,10 @@ export default function AuthorsWorkspace({
     : null;
 
   const isLegacySlug = Boolean(selected && LEGACY_AUTHOR_SUBMENU_SLUGS.has(selected));
+  const isRequestsSlug = selected === 'enquiries' || selected === 'requests';
   const notFound = Boolean(
     selected &&
-      selected !== 'enquiries' &&
+      !isRequestsSlug &&
       !isLegacySlug &&
       !explicitAuthor &&
       !explicitLead &&
@@ -422,7 +425,11 @@ export default function AuthorsWorkspace({
   );
 
   const activeSection: 'authors' | 'enquiries' =
-    explicitLead || explicitBackendLead || selected === 'enquiries' ? 'enquiries' : 'authors';
+    explicitLead || explicitBackendLead || isRequestsSlug ? 'enquiries' : 'authors';
+
+  const requestsCount = crmBackend.isConnected
+    ? crmBackend.leads.length
+    : state.leads.filter(isOpen).length;
 
   const q = query.trim().toLowerCase();
 
@@ -647,7 +654,59 @@ export default function AuthorsWorkspace({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <AdminModuleStrip
+        ariaLabel="Authors views"
+        tabs={[
+          {
+            id: 'authors',
+            label: '1. All Authors',
+            count: sortedAuthors.length,
+            active: activeSection === 'authors',
+            onSelect: () => navigate(''),
+          },
+          {
+            id: 'requests',
+            label: '2. Requests',
+            count: requestsCount,
+            active: activeSection === 'enquiries',
+            onSelect: () => navigate('enquiries'),
+          },
+        ]}
+        actions={
+          activeSection === 'authors' ? (
+            <>
+              {commercial && onCommercialChange && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setOfflineRegOpen(true)}
+                >
+                  Offline registration
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="primary"
+                leadingIcon={<UserPlus className="size-3.5" />}
+                onClick={() => setProfileDialogOpen(true)}
+              >
+                Add author
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="primary"
+              leadingIcon={<Plus className="size-3.5" />}
+              onClick={() => setNewEnquiryOpen(true)}
+            >
+              New request
+            </Button>
+          )
+        }
+      />
+
       {activeSection === 'authors' ? (
         <section
           aria-label="All Authors directory"
@@ -669,25 +728,6 @@ export default function AuthorsWorkspace({
               >
                 <Info className="size-3.5" />
               </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {commercial && onCommercialChange && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setOfflineRegOpen(true)}
-                >
-                  Offline registration
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="primary"
-                leadingIcon={<UserPlus className="size-3.5" />}
-                onClick={() => setProfileDialogOpen(true)}
-              >
-                Add author
-              </Button>
             </div>
           </div>
 
@@ -881,39 +921,32 @@ export default function AuthorsWorkspace({
           )}
         </section>
       ) : (
-        /* Enquiries Submenu — Preserved CRM Enquiry Pipeline */
+        /* Requests Tab — Uniform #EEF3FB Filled-Header Card */
         <section
-          aria-label="Author enquiries directory"
-          className="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--ds-border)] bg-[var(--ds-surface)]"
+          aria-label="Author requests directory"
+          className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
         >
-          <div className="border-b border-[var(--ds-border-subtle)] px-5 py-4 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ds-text)]">
-                  Enquiries
-                </h2>
-                <p className="text-[12px] tabular-nums text-[var(--ds-text-muted)]">
-                  {state.leads.filter(isOpen).length} open · {state.leads.length} total
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="primary"
-                leadingIcon={<Plus className="size-3.5" />}
-                onClick={() => setNewEnquiryOpen(true)}
-              >
-                New enquiry
-              </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                <Inbox className="size-4" />
+              </span>
+              <h2 className="text-sm font-semibold text-[#0F172A]">Author Requests</h2>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0A2A66] ring-1 ring-[#CBD5E1]">
+                {requestsCount}
+              </span>
             </div>
+          </div>
 
+          <div className="border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3.5 space-y-3">
             {crmBackend.isConnected && getBearerToken && (
               <AuthorAccessSearch getBearerToken={getBearerToken} onOpen={navigate} />
             )}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_220px]">
               <Input
-                aria-label="Search enquiries"
-                placeholder="Search enquiries by name, title, or ID…"
+                aria-label="Search requests"
+                placeholder="Search requests by author name, book title, or ID…"
                 value={query}
                 onChange={(e) => {
                   const nextVal = e.target.value;

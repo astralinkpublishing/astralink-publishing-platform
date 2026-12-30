@@ -665,4 +665,11 @@ export class PublishingOperationsAdapter {
       payload,
     );
   }
+
+  readExistingRoyalties() {
+    return this.request<{
+      active: boolean;
+      statements?: import('../features/portal/authorPortalModel').AuthorEarningsRow[];
+    }>('/account/existing-royalties', 'POST', {});
+  }
 }

@@ -21,12 +21,12 @@ import type { Author } from '../authors/crmModel';
 import type { Project, ProjectState } from '../projects/projectModel';
 import type { CommercialState } from '../commercial/types';
 import PublishingRequestsPanel from '../commercial/components/PublishingRequestsPanel';
+import { AdminModuleStrip } from '../../components/AdminModuleHeader';
 import {
   Button,
   Dialog,
   EmptyState,
   Input,
-  Section,
   Select,
   Status,
 } from '@/design-system';
@@ -392,27 +392,71 @@ export default function AgreementsDirectory({
   }
 
   const folders: { id: PrimaryFolder; slug: string; label: string; count: number }[] = [
-    { id: 'requests', slug: '', label: 'Requests', count: counts.requests },
-    { id: 'in_progress', slug: 'in-progress', label: 'In Progress', count: counts.in_progress },
-    { id: 'completed', slug: 'completed', label: 'Completed', count: counts.completed },
+    { id: 'requests', slug: '', label: '1. Requests', count: counts.requests },
+    { id: 'in_progress', slug: 'in-progress', label: '2. In Progress', count: counts.in_progress },
+    { id: 'completed', slug: 'completed', label: '3. Completed', count: counts.completed },
   ];
 
   return (
     <div className="space-y-4">
-      <Section
-        title="Agreements"
-        action={
+      <AdminModuleStrip
+        ariaLabel="Agreement folders"
+        tabs={folders.map((folder) => ({
+          id: folder.id,
+          label: folder.label,
+          count: folder.count,
+          active: !showArchive && activeFolder === folder.id,
+          onSelect: () => {
+            setShowArchive(false);
+            navigate(folder.slug);
+          },
+        }))}
+        actions={
+          onSaveAgreementSettings ? (
+            <button
+              type="button"
+              onClick={() => navigate('setup')}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-semibold text-[#0A2A66] transition hover:bg-[#EEF3FB] cursor-pointer"
+            >
+              <SlidersHorizontal className="size-4" />
+              <span>Agreement Setup</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+              <FileSignature className="size-4" />
+            </span>
+            <h2 className="text-sm font-semibold text-[#0F172A]">
+              {showArchive
+                ? 'Archived Agreements'
+                : activeFolder === 'requests'
+                  ? 'New Agreement Requests'
+                  : activeFolder === 'in_progress'
+                    ? 'Agreements In Progress'
+                    : 'Completed Agreements'}
+            </h2>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
-            {onSaveAgreementSettings && (
-              <Button
-                size="sm"
-                variant="secondary"
-                leadingIcon={<SlidersHorizontal className="size-4" />}
-                onClick={() => navigate('setup')}
-              >
-                Agreement Setup
-              </Button>
-            )}
+            <button
+              type="button"
+              aria-pressed={showArchive}
+              onClick={() => setShowArchive((v) => !v)}
+              className={cn(
+                'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer',
+                showArchive
+                  ? 'border-[#0A2A66] bg-[#0A2A66] text-white'
+                  : 'border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F8FAFC]',
+              )}
+            >
+              <Archive className="size-3.5" aria-hidden="true" />
+              <span>Archive ({counts.archived})</span>
+            </button>
             <Button
               size="sm"
               variant="primary"
@@ -430,63 +474,19 @@ export default function AgreementsDirectory({
               Create Agreement
             </Button>
           </div>
-        }
-      >
-        <div className="space-y-4">
-          {/* THREE INTERNAL FOLDERS + ARCHIVE FILTER */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ds-border-subtle)]">
-            <nav aria-label="Agreement folders" className="flex flex-wrap gap-x-6 gap-y-2">
-              {folders.map((folder) => {
-                const isActive = !showArchive && activeFolder === folder.id;
-                return (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => {
-                      setShowArchive(false);
-                      navigate(folder.slug);
-                    }}
-                    className={cn(
-                      'inline-flex items-center gap-2 border-b-2 pb-2.5 text-[13px] transition-colors',
-                      isActive
-                        ? 'border-[var(--ds-navy)] font-semibold text-[var(--ds-text)]'
-                        : 'border-transparent text-[var(--ds-text-muted)] hover:text-[var(--ds-text)]',
-                    )}
-                  >
-                    <span>{folder.label}</span>
-                    <span className="text-[11px] tabular-nums text-[var(--ds-text-muted)]">
-                      {folder.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
+        </div>
 
-            <button
-              type="button"
-              aria-pressed={showArchive}
-              onClick={() => setShowArchive((v) => !v)}
-              className={cn(
-                'mb-2 inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-1 text-[12px] font-medium transition-colors',
-                showArchive
-                  ? 'border-[var(--ds-navy)] bg-[var(--ds-navy-soft)] text-[var(--ds-navy)]'
-                  : 'border-[var(--ds-border)] text-[var(--ds-text-muted)] hover:bg-[var(--ds-surface-hover)] hover:text-[var(--ds-text)]',
-              )}
-            >
-              <Archive className="size-3.5" aria-hidden="true" />
-              <span>Archive</span>
-              <span className="tabular-nums">({counts.archived})</span>
-            </button>
-          </div>
-
+        <div className="border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3.5">
           <Input
             aria-label="Search agreements"
             placeholder="Search by book title, author, or plan…"
-            leadingIcon={<Search className="size-4" />}
+            leadingIcon={<Search className="size-3.5" />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+        </div>
+
+        <div className="p-5">
 
           {visibleRows.length === 0 ? (
             <EmptyState
@@ -557,7 +557,7 @@ export default function AgreementsDirectory({
             </div>
           )}
         </div>
-      </Section>
+      </section>
 
       {/* CREATE AGREEMENT DIALOG */}
       <Dialog

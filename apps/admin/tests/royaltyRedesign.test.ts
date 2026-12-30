@@ -24,14 +24,13 @@ import { scopeAuthorPortalData } from '../src/features/portal/authorPortalModel.
 
 const NOW = '2026-12-05T10:00:00Z';
 
-test('Admin Royalties navigation has exactly 3 submenus: Overview, Books & Statements, Payouts', () => {
+test('Admin Royalties navigation has exactly 2 submenus: Statements, Payouts', () => {
   const submenus = PUBLISHING_SUBMENUS.royalties;
-  assert.equal(submenus.length, 3);
+  assert.equal(submenus.length, 2);
   assert.deepEqual(
     submenus.map((s) => ({ slug: s.slug, label: s.label })),
     [
-      { slug: '', label: 'Overview' },
-      { slug: 'books-statements', label: 'Books & Statements' },
+      { slug: '', label: 'Statements' },
       { slug: 'payouts', label: 'Payouts' },
     ],
   );

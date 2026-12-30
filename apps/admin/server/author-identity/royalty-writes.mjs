@@ -48,19 +48,35 @@ export async function saveRoyalty({db,actor,authorId,body,nowMs}) {
         throw new BackendHttpError(409,'STATEMENT_NOT_SHARED','Share each statement before recording a payout.');
     }
     let project;
+    let backfillProjectPath = null;
     if (action==='create') {
-      project=(await tx.get('projects/'+documentId(input.projectId))).data();
-      if (!project || project.authorId!==authorId || project.state==='pending_payment' ||
-          !project.editions?.some(e=>e.id===input.editionId)) throw invalid();
+      const pid = documentId(input.projectId);
+      project=(await tx.get('projects/'+pid)).data();
+      if (!project || project.authorId!==authorId || project.state==='pending_payment') throw invalid();
+      if (!Array.isArray(project.editions) || project.editions.length === 0) {
+        const fallbackEditions = [
+          {id:`${pid}-ed-paperback`,format:'paperback',language:'English',isbnStatus:'not_recorded'},
+          {id:`${pid}-ed-ebook`,format:'ebook',language:'English',isbnStatus:'not_recorded'},
+        ];
+        if (input.editionId && !fallbackEditions.some(e=>e.id===input.editionId)) {
+          fallbackEditions.unshift({
+            id:documentId(input.editionId),
+            format:input.ebookQty>0 && !(input.paperbackQty>0) ? 'ebook' : 'paperback',
+            language:'English',
+            isbnStatus:'not_recorded',
+          });
+        }
+        project = {...project, id:pid, bookId:project.bookId?.trim() || pid, editions:fallbackEditions, updatedAt:at};
+        backfillProjectPath = 'projects/'+pid;
+      } else if (!project.editions.some(e=>e.id===input.editionId)) {
+        throw invalid();
+      }
       if (project.manualPublication === true &&
           ((input.ebookQty>0&&!project.editions.some(e=>e.format==='ebook'))||
            (input.paperbackQty>0&&!project.editions.some(e=>e.format==='paperback')))) throw invalid();
-      const catalogue = await Promise.all(project.editions.map(async e=>
-        (await tx.get('catalogue_entries/'+documentId(e.id))).data()));
-      if (!model.isProjectLiveForRoyalties(project,{catalogue:catalogue.filter(Boolean)})) throw invalid();
     }
     if (payout) {
-      // Payouts are completed external transfers. Use the publisher's calendar day.
+      // Payouts are completed external transfers. Use the publisher's calendar day (IST).
       const today = new Date(nowMs + 330 * 60_000).toISOString().slice(0,10);
       if (typeof input.paymentDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.paymentDate) ||
           input.paymentDate > today) throw invalid();
@@ -80,7 +96,7 @@ export async function saveRoyalty({db,actor,authorId,body,nowMs}) {
     let next, batch;
     try {
       if (action==='create') next=model.createDetailedRoyaltyStatement(state,project,{
-        ...fields,editionId:input.editionId,reviewed:input.reviewed===true,status:'Pending',
+        ...fields,editionId:input.editionId ?? project.editions[0]?.id,reviewed:input.reviewed===true,status:'Pending',
       },at);
       else if (action==='edit') next=model.editRoyaltyStatement(state,id,{...fields,editReason:input.reason},at);
       else if (action==='publish') next=model.publishStatementToAuthor(state,id,staff,at);
@@ -105,6 +121,7 @@ export async function saveRoyalty({db,actor,authorId,body,nowMs}) {
     }));
     const additions=next.events.slice(events.length).map((row,index)=>clean({...row,...testFlags,createdAt:at,updatedAt:at,updatedByUid:staff,
       ...(batch && index===0 ? {batch} : {})}));
+    if (backfillProjectPath) tx.set(backfillProjectPath, project);
     for (const row of updates) {
       const path='royalty_statements/'+documentId(row.id);
       if (action==='create') tx.create(path,row);

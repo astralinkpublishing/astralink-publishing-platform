@@ -104,63 +104,16 @@ function deriveContextualSubnav(
   selected: string,
   _selectedTab: string,
 ): SubNavItem[] {
-  // Finance uses internal workspace tabs (Receivables, Transactions, Invoices) with zero shell submenus.
-  if (route === 'finance' || route === 'commercial') return [];
-
-  const isSubmenu =
-    !selected ||
-    isNonEmptySubmenuSlug(route, selected) ||
-    (route === 'dashboard' && selected === 'queue') ||
-    (route === 'agreements' && selected === 'setup');
-
-  if (!isSubmenu) {
-    if (route === 'projects' || route === 'books') return [];
-    if (route === 'authors' || route === 'agreements') return [];
-
-    if (route === 'royalties') {
-      return [
-        { label: 'Overview', href: '#/royalties', active: false },
-        {
-          label: `Statement ${selected}`,
-          href: `#/royalties/${encodeURIComponent(selected)}`,
-          active: true,
-        },
-      ];
-    }
-
-    if (route === 'support') {
-      return [
-        { label: 'Inbox', href: '#/support', active: false },
-        {
-          label: `Ticket ${selected}`,
-          href: `#/support/${encodeURIComponent(selected)}`,
-          active: true,
-        },
-      ];
-    }
+  // Primary modules render a single unified in-page AdminModuleStrip.
+  // Retain shell subnav strictly for secondary Today subviews (e.g., report / my-tasks).
+  if (route !== 'dashboard' || !selected || selected === 'queue') {
+    return [];
   }
-
-  const normalizedSlug =
-    (route === 'dashboard' && selected === 'queue') || !isSubmenu
-      ? ''
-      : selected;
-
-  const items = (PUBLISHING_SUBMENUS[route] ?? []).filter(item =>
-    route === 'settings' ? ['', 'appearance'].includes(item.slug) :
-    route !== 'agreements' || item.slug !== 'publishing-plans'
-  ).map((item) => ({
+  return (PUBLISHING_SUBMENUS.dashboard ?? []).map((item) => ({
     label: item.label,
-    href: buildSubmenuHref(route, item.slug),
-    active: normalizedSlug === item.slug,
+    href: buildSubmenuHref('dashboard', item.slug),
+    active: selected === item.slug,
   }));
-  if (route === 'agreements') {
-    items.push({
-      label: 'Agreement Setup',
-      href: '#/agreements/setup',
-      active: normalizedSlug === 'setup',
-    });
-  }
-  return items;
 }
 
 function getProfileInitials(userEmail?: string | null): string {
@@ -670,7 +623,7 @@ export default function AdminShell({
   }, [route, moduleTitle, selected, selectedTab, searchItems]);
 
   const subnavItems = useMemo(
-    () => route === 'dashboard' ? [] : deriveContextualSubnav(route, selected, selectedTab),
+    () => deriveContextualSubnav(route, selected, selectedTab),
     [route, selected, selectedTab],
   );
 

@@ -59,8 +59,8 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
     },
     {
       slug: 'enquiries',
-      label: 'Enquiries',
-      intro: 'Author enquiries, consultations, and conversion pipeline.',
+      label: 'Requests',
+      intro: 'Author requests, consultations, and conversion pipeline.',
     },
   ],
   projects: [
@@ -104,17 +104,8 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
   commercial: [],
   books: [],
   royalties: [
-    { slug: '', label: 'Overview' },
-    {
-      slug: 'books-statements',
-      label: 'Books & Statements',
-      intro: 'Automatically registered live books, manual royalty entry, statements, and PDF vouchers.',
-    },
-    {
-      slug: 'payouts',
-      label: 'Payouts',
-      intro: 'Pending author royalties, bank verification, manual payout recording, and UTR settlement history.',
-    },
+    { slug: '', label: 'Statements' },
+    { slug: 'payouts', label: 'Payouts' },
   ],
   support: [
     { slug: '', label: 'Needs Reply' },

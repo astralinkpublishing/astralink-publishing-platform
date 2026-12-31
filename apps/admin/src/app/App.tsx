@@ -1262,6 +1262,18 @@ export default function App() {
     return items;
   }, [crm.authors, projects, agreements, commercial.paymentPlans, commercial.requests, support]);
 
+  const financeRoyaltyIncomeTotalPaise = useMemo(
+    () =>
+      royalties.statements
+        .filter((s) => s.publishedToAuthor === true)
+        .reduce(
+          (sum, s) =>
+            sum + deriveStatementFinancialSplit(s, royaltyBookConfigs).publisherIncomePaise,
+          0,
+        ),
+    [royalties.statements, royaltyBookConfigs],
+  );
+
   if (galleryMode && designSystemGalleryEnabled) {
     return (
       <Suspense
@@ -1630,17 +1642,6 @@ export default function App() {
 
   const isFinanceRoyaltyIncome = /^#\/?(?:finance|commercial)\/royalty-income(?:\/|$)/i.test(rawHash);
   const isFinanceMode = financeRoute.isFinance || isFinanceRoyaltyIncome;
-  const financeRoyaltyIncomeTotalPaise = useMemo(
-    () =>
-      royalties.statements
-        .filter((s) => s.publishedToAuthor === true)
-        .reduce(
-          (sum, s) =>
-            sum + deriveStatementFinancialSplit(s, royaltyBookConfigs).publisherIncomePaise,
-          0,
-        ),
-    [royalties.statements, royaltyBookConfigs],
-  );
   const effectiveRoute = financeRoute.redirectToAgreements ? 'agreements' : route;
   const meta = modules.find((m) => m.id === effectiveRoute)!;
   const dashboardView:

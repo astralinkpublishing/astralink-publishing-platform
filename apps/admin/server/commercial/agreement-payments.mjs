@@ -68,7 +68,7 @@ export function createAgreementPaymentService(deps){
        ? Boolean(!project && (['author','customer'].includes(actor.role) || (hasCapability(actor,'finance:manage')&&hasCapability(actor,'author_account:manage'))))
        : request.promotion?.test ?
        Boolean(internalTestPlan.promoActivation===true && isZeroDueTest && !project &&
-         ['author','customer'].includes(actor.role) && await hasFullRedemption(tx,request)) : Boolean(
+         (['author','customer'].includes(actor.role) || (hasCapability(actor,'finance:manage')&&hasCapability(actor,'author_account:manage'))) && await hasFullRedemption(tx,request)) : Boolean(
        isZeroDueTest&&
        !project&&
        testConfig.environmentAllowed&&
@@ -159,7 +159,7 @@ export function createAgreementPaymentService(deps){
    const isStaffAdmin=hasCapability(actor,'finance:manage')&&hasCapability(actor,'author_account:manage');
    const isHolder=['author','customer'].includes(actor.role);
    const legacyEligible=legacyEnabled&&(isStaffAdmin||(isHolder&&isActorEligibleForInternalTestPlan(actor,testConfig)));
-   if(!legacyEligible&&!(promoEnabled&&isHolder)&&!(publicZeroEnabled&&(isHolder||isStaffAdmin))){
+   if(!legacyEligible&&!(promoEnabled&&(isHolder||isStaffAdmin))&&!(publicZeroEnabled&&(isHolder||isStaffAdmin))){
      throw forbidden();
    }
 
@@ -169,7 +169,7 @@ export function createAgreementPaymentService(deps){
      const {request,archive,terms,revision}=data;
      const promoted=request.promotion?.test===true;
      const publicZero=isPublicZeroTestPlanRequest(request);
-     if(publicZero ? !(publicZeroEnabled&&(isHolder||isStaffAdmin)) : promoted ? !(promoEnabled&&isHolder&&await hasFullRedemption(tx,request)) : !legacyEligible)throw forbidden();
+     if(publicZero ? !(publicZeroEnabled&&(isHolder||isStaffAdmin)) : promoted ? !(promoEnabled&&(isHolder||isStaffAdmin)&&await hasFullRedemption(tx,request)) : !legacyEligible)throw forbidden();
      if(!isVerifiedInternalTestRequest(request)||terms.agreedAmountPaise!==0){
        throw new BackendHttpError(409,'ZERO_DUE_TEST_NOT_ELIGIBLE','Only verified ₹0 Internal Test Plan agreements may use zero-due test settlement.');
      }

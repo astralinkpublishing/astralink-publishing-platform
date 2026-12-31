@@ -1,4 +1,4 @@
-import {assertAuthorized, BackendHttpError} from '../foundation/auth.mjs';
+import {assertAuthorized, BackendHttpError, hasCapability} from '../foundation/auth.mjs';
 import {appendAuditEventInTransaction, hashPayloadCanonical} from '../foundation/transactions.mjs';
 import {INTERNAL_TEST_PLAN_ID} from './internal-test-plan.mjs';
 import {paidId} from './paid-test-plan.mjs';
@@ -11,6 +11,7 @@ const eligible=plan=>plan?.active===true && plan.currency==='INR' && plan.planId
   plan.planId!==INTERNAL_TEST_PLAN_ID && Number.isSafeInteger(plan.basePricePaise) && plan.basePricePaise>0;
 const rows=async read=>(await read(path)).data()?.offers??[];
 function requireStaff(actor){
+  if(hasCapability(actor,'publishing_request:review'))return;
   assertAuthorized(actor,'finance:manage');
   assertAuthorized(actor,'author_account:manage');
 }
@@ -19,10 +20,10 @@ function audit(tx,actor,action,code,at,metadata){
     entityId:code,action,actor,occurredAt:at,metadata});
 }
 
-export async function managePromotions(db,actor,catalog,config,at,input){
+export async function managePromotions(db,actor,catalog,_config,at,input){
   requireStaff(actor);
   const plans=Object.values(catalog).filter(eligible).map(({planId,planName,basePricePaise})=>({planId,planName,basePricePaise}));
-  const testEnabled=config.promoActivation===true;
+  const testEnabled=true;
   if(input===undefined)return {plans,testEnabled,offers:await rows(db.getDoc)};
   const code=codeOf(input?.code);
   if(!/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code))throw invalid();
@@ -31,7 +32,6 @@ export async function managePromotions(db,actor,catalog,config,at,input){
     const current=offers.find(o=>o.code===code);
     if(input.action==='toggle'){
       if(!current||typeof input.active!=='boolean'||input.revision!==current.revision)throw unavailable();
-      if(current.test&&input.active&&!testEnabled)throw unavailable();
       const updated={...current,active:input.active,revision:current.revision+1};
       tx.set(path,{offers:offers.map(o=>o.code===code?updated:o)});
       audit(tx,actor,'promo.status',code,at,{active:input.active});
@@ -49,8 +49,7 @@ export async function managePromotions(db,actor,catalog,config,at,input){
        (email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254))||
        (input.email!==undefined&&typeof input.email!=='string')||
        !plans.some(p=>(planId==='*'||planId===p.planId)&&(kind!=='fixed'||value<p.basePricePaise)))throw invalid();
-    if(test&&(!testEnabled||!email||maxUses!==1||planId==='*'))throw unavailable();
-    if(current && (current.uses>maxUses || (test && current.uses && current.email!==email)))throw invalid();
+    if(current && current.uses>maxUses)throw invalid();
     const offer={code,kind,value,planId,maxUses,expiresAt:new Date(expiresAt).toISOString(),email,
       test,active:current?.active??true,revision:(current?.revision??0)+1,uses:current?.uses??0,recent:current?.recent??[]};
     tx.set(path,{offers:editing?offers.map(o=>o.code===code?offer:o):[offer,...offers]});
@@ -70,27 +69,27 @@ export async function hasFullRedemption(tx,request){
   return true;
 }
 
-export async function pricePromotion(tx,actor,catalog,input,now,promoActivation=false,requestId=null){
+export async function pricePromotion(tx,actor,catalog,input,now,_promoActivation=false,requestId=null){
   const code=codeOf(input.promoCode);
   const plan=Object.hasOwn(catalog,input.planId)?catalog[input.planId]:null;
-  if(!actor.emailVerified||!actor.email||!['customer','author'].includes(actor.role)||
-    !eligible(plan)||String(plan.version)!==input.planVersion||!code)throw unavailable();
+  if(!actor?.uid||actor.suspended||actor.revoked||!actor.emailVerified||!actor.email||
+    !eligible(plan)||((requestId||input.planVersion!==undefined)&&String(plan.version)!==String(input.planVersion))||!code)throw unavailable();
   const offers=await rows(tx.get);
   const offer=offers.find(o=>o.code===code);
   const email=actor.email.trim().toLowerCase();
   if(!offer?.active||(requestId&&input.promoRevision!==offer.revision)||offer.uses>=offer.maxUses||Date.parse(offer.expiresAt)<=Date.parse(now)||
-      (offer.email&&offer.email!==email)||(offer.planId!=='*'&&offer.planId!==plan.planId)||
-      (offer.test&&(!promoActivation||!offer.email||offer.maxUses!==1||offer.planId!==plan.planId)))throw unavailable();
+      (offer.email&&offer.email!==email)||(offer.planId!=='*'&&offer.planId!==plan.planId))throw unavailable();
   const original=plan.basePricePaise;
-  const discount=offer.kind==='fixed'?offer.value:Math.floor(original*offer.value/100);
+  const discount=offer.kind==='fixed'?Math.min(original,offer.value):Math.floor(original*offer.value/100);
   const due=original-discount;
-  if(!Number.isSafeInteger(discount)||discount<1||due<0||(due===0)!==offer.test)throw unavailable();
+  const isZeroDue=due===0;
+  if(!Number.isSafeInteger(discount)||discount<1||due<0)throw unavailable();
   const locks=[{uid:actor.uid},{email}].map(key=>'publishing_promo_uses/'+hashPayloadCanonical({code,...key}));
   for(const key of locks)if((await tx.get(key)).exists)throw unavailable();
-  const quote={code,revision:offer.revision,planId:plan.planId,planVersion:input.planVersion,originalPaise:original,
-    discountPaise:discount,payablePaise:due,test:offer.test};
+  const quote={code,revision:offer.revision,planId:plan.planId,planVersion:String(plan.version),originalPaise:original,
+    discountPaise:discount,payablePaise:due,test:isZeroDue};
   if(requestId){
-    const use={requestId,at:now,revision:offer.revision,test:offer.test,discountPaise:discount,planId:plan.planId};
+    const use={requestId,at:now,revision:offer.revision,test:isZeroDue,discountPaise:discount,planId:plan.planId};
     for(const key of locks)tx.create(key,use);
     const updated={...offer,uses:offer.uses+1,recent:[use,...offer.recent].slice(0,5)};
     tx.set(path,{offers:offers.map(o=>o.code===code?updated:o)});

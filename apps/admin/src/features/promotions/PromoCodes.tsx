@@ -49,13 +49,14 @@ export function PromoCodes({ api }: { api: Api }) {
       setEdit(undefined);
       setData(await api.listPromoCodes());
       if (saved) setMessage('Promo code saved.');
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? ` ${err.message}` : '';
       setMessage(
         saved
           ? 'Saved. Refresh to view latest list.'
           : input
-            ? 'Unable to save code. Check code format, value, and expiry.'
-            : 'Unable to load promo codes.',
+            ? `Unable to save code.${detail || ' Check code format, value, and expiry.'}`
+            : `Unable to load promo codes.${detail}`,
       );
     } finally {
       setBusy(false);
@@ -74,10 +75,6 @@ export function PromoCodes({ api }: { api: Api }) {
     const maxUses = Number(form.get('maxUses'));
     const email = String(form.get('email')).trim();
     const planId = form.get('planId');
-    if (kind === 'percent' && value === 100 && (!email || maxUses !== 1 || planId === '*')) {
-      setMessage('100% test code requires a single plan, author email, and max uses = 1.');
-      return;
-    }
     void sync({
       action: edit ? 'edit' : 'create',
       revision: edit?.revision,
@@ -198,7 +195,7 @@ export function PromoCodes({ api }: { api: Api }) {
                 type="number"
                 required
                 min={1}
-                max={kind === 'percent' ? (data.testEnabled ? 100 : 99) : undefined}
+                max={kind === 'percent' ? 100 : undefined}
                 step={1}
                 defaultValue={
                   edit ? (edit.kind === 'fixed' ? edit.value / 100 : edit.value) : 10
@@ -237,7 +234,7 @@ export function PromoCodes({ api }: { api: Api }) {
                 name="email"
                 type="email"
                 maxLength={254}
-                placeholder="Any author"
+                placeholder="All authors (leave blank)"
                 autoComplete="off"
                 defaultValue={edit?.email}
               />
@@ -263,7 +260,20 @@ export function PromoCodes({ api }: { api: Api }) {
       {!data && busy ? (
         <div className="p-6 text-center text-xs text-[#64748B]">Loading promo codes…</div>
       ) : !data || data.offers.length === 0 ? (
-        <div className="p-8 text-center text-xs text-[#64748B]">No promo codes created yet.</div>
+        <div className="space-y-3 p-8 text-center text-xs text-[#64748B]">
+          <p>No promo codes created yet.</p>
+          {data && edit === undefined && (
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              leadingIcon={<Plus className="size-3.5" />}
+              onClick={() => open(null)}
+            >
+              Create Promo Code
+            </Button>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-[#EEF2F6]">
           {data.offers.map((o) => {

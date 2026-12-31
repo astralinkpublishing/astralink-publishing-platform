@@ -6,6 +6,7 @@ import {
 import { documentId } from '../submissions/access.mjs';
 
 const CATALOG_PATH = 'publishing_plan_catalog/default';
+const CATALOG_SCHEMA_VERSION = 2;
 const ENQUIRIES_COLLECTION = 'website_enquiries';
 const PROMO_CODES_COLLECTION = 'promo_codes';
 
@@ -69,17 +70,21 @@ function sanitizePlanRecord(raw, idx) {
     0,
     Math.min(500, Math.round(Number(raw?.includedAuthorCopies) || 0)),
   );
-  const supportedFormats = ['paperback', 'ebook', 'both'].includes(raw?.supportedFormats)
-    ? raw.supportedFormats
-    : raw?.series === 'ebook'
-      ? 'ebook'
-      : 'both';
+  const isKnownEbook =
+    ['starlite', 'nova'].includes(planId) ||
+    /ebook\s*only/i.test(String(raw?.comparison?.format ?? ''));
   const series =
     raw?.series === 'ebook' || raw?.series === 'print'
       ? raw.series
-      : supportedFormats === 'ebook'
+      : raw?.supportedFormats === 'ebook' || isKnownEbook
         ? 'ebook'
         : 'print';
+  const supportedFormats =
+    series === 'ebook'
+      ? 'ebook'
+      : raw?.supportedFormats === 'paperback'
+        ? 'paperback'
+        : 'both';
   const includedServices = Array.isArray(raw?.includedServices)
     ? raw.includedServices.map((s) => str(s, 220)).filter(Boolean).slice(0, 24)
     : [];
@@ -515,38 +520,70 @@ export function createPlansAndEnquiriesService({
     const snap = await db.getDoc(CATALOG_PATH);
     if (snap.exists && Array.isArray(snap.data()?.plans) && snap.data().plans.length > 0) {
       const data = snap.data();
-      syncInMemoryPlanCatalog(data.plans);
+      const schemaVer = Number(data?.catalogSchemaVersion) || 0;
+      const sampleDesignWhatsapp = data.sampleDesignWhatsapp || '919829000000';
+      const enquiryNotifyEmail = data.enquiryNotifyEmail || 'astralink@outlook.in';
+      if (
+        schemaVer < CATALOG_SCHEMA_VERSION &&
+        Array.isArray(seedStaticCatalog) &&
+        seedStaticCatalog.length > 0
+      ) {
+        const migratedPlans = seedStaticCatalog.map((p, idx) => sanitizePlanRecord(p, idx));
+        const migratedPayload = {
+          catalogSchemaVersion: CATALOG_SCHEMA_VERSION,
+          plans: migratedPlans,
+          sampleDesignWhatsapp,
+          enquiryNotifyEmail,
+          updatedAt: nowIso(),
+        };
+        try {
+          if (typeof db.runTransaction === 'function') {
+            await db.runTransaction(async (tx) => {
+              tx.set(CATALOG_PATH, migratedPayload);
+            });
+          }
+        } catch {
+          // Serve migrated plans in-memory even if persistence is unavailable
+        }
+        syncInMemoryPlanCatalog(migratedPlans);
+        return migratedPayload;
+      }
+
+      const normalizedPlans = data.plans.map((p, idx) => sanitizePlanRecord(p, idx));
+      syncInMemoryPlanCatalog(normalizedPlans);
       return {
-        plans: data.plans,
-        sampleDesignWhatsapp: data.sampleDesignWhatsapp || '919829000000',
-        enquiryNotifyEmail: data.enquiryNotifyEmail || 'astralink@outlook.in',
+        catalogSchemaVersion: schemaVer || CATALOG_SCHEMA_VERSION,
+        plans: normalizedPlans,
+        sampleDesignWhatsapp,
+        enquiryNotifyEmail,
         updatedAt: data.updatedAt || null,
       };
     }
 
-    const fallbackPlans = Array.isArray(seedStaticCatalog)
+    const rawFallback = Array.isArray(seedStaticCatalog)
       ? seedStaticCatalog
       : Object.values(planCatalogRef || {})
           .filter((p) => !p?.isInternalTestPlan)
-          .map((p, idx) =>
-            sanitizePlanRecord(
-              {
-                planId: p.planId,
-                planName: p.planName,
-                enteredPricePaise: p.basePricePaise,
-                gstMode: p.gstMode || 'exclusive_18',
-                royaltyTerms: p.royaltyTerms,
-                includedAuthorCopies: p.includedAuthorCopies,
-                publishingTimeline: p.publishingTimeline,
-                includedServices: p.includedServices,
-                displayOrder: idx + 1,
-              },
-              idx,
-            ),
-          );
+          .map((p, idx) => ({
+            planId: p.planId,
+            planName: p.planName,
+            enteredPricePaise: p.basePricePaise,
+            gstMode: p.gstMode || 'exclusive_18',
+            royaltyTerms: p.royaltyTerms,
+            includedAuthorCopies: p.includedAuthorCopies,
+            publishingTimeline: p.publishingTimeline,
+            includedServices: p.includedServices,
+            displayOrder: idx + 1,
+          }));
 
-    hydratedOnce = true;
+    const fallbackPlans = rawFallback.map((p, idx) => sanitizePlanRecord(p, idx));
+    if (planCatalogRef && typeof planCatalogRef === 'object' && Object.keys(planCatalogRef).length === 0) {
+      syncInMemoryPlanCatalog(fallbackPlans);
+    } else {
+      hydratedOnce = true;
+    }
     return {
+      catalogSchemaVersion: CATALOG_SCHEMA_VERSION,
       plans: fallbackPlans,
       sampleDesignWhatsapp: '919829000000',
       enquiryNotifyEmail: 'astralink@outlook.in',
@@ -697,6 +734,7 @@ export function createPlansAndEnquiriesService({
         throw new BackendHttpError(400, 'DUPLICATE_PLAN_ID', 'Each plan must have a unique ID.');
       }
       const payload = {
+        catalogSchemaVersion: CATALOG_SCHEMA_VERSION,
         plans,
         sampleDesignWhatsapp:
           str(input.sampleDesignWhatsapp, 24).replace(/\D/g, '') || '919829000000',

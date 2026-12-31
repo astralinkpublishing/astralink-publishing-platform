@@ -19,6 +19,49 @@ import type {
   ManagedPublishingPlan,
   PlanTaxBreakdown,
 } from '../../../../admin/src/features/plans/planCatalogModel';
+import {
+  ENABLE_PUBLIC_ZERO_TEST_PLAN,
+  PUBLIC_ZERO_TEST_PLAN,
+} from '../../data/publishingData';
+
+const PUBLIC_ZERO_MANAGED_PLAN: ManagedPublishingPlan = {
+  planId: PUBLIC_ZERO_TEST_PLAN.id,
+  planName: PUBLIC_ZERO_TEST_PLAN.name,
+  series: 'print',
+  subtitle: PUBLIC_ZERO_TEST_PLAN.subtitle,
+  bestFor: PUBLIC_ZERO_TEST_PLAN.bestFor,
+  tagline: PUBLIC_ZERO_TEST_PLAN.subtitle,
+  active: true,
+  publicOnWebsite: true,
+  displayOrder: 99,
+  popular: false,
+  badgeLabel: PUBLIC_ZERO_TEST_PLAN.badgeText || 'Test Mode',
+  enteredPricePaise: 0,
+  mrpPaise: null,
+  gstMode: 'non_gst',
+  defaultRoyaltyPct: 100,
+  royaltyTerms: PUBLIC_ZERO_TEST_PLAN.royalty,
+  supportedFormats: 'both',
+  includedAuthorCopies: 5,
+  publishingTimeline: 'Live testing workflow',
+  includedServices: PUBLIC_ZERO_TEST_PLAN.features,
+  excludedServices: [],
+  deliverables: [],
+  comparison: {
+    ...PUBLIC_ZERO_TEST_PLAN.comparison,
+    distribution: 'Testing Only',
+    marketing: '—',
+    support: 'Live Testing Workflow',
+  },
+};
+
+function appendPublicZeroPlan(list: ManagedPublishingPlan[]): ManagedPublishingPlan[] {
+  if (!ENABLE_PUBLIC_ZERO_TEST_PLAN) return list;
+  if (list.some((p) => p.planId.toLowerCase() === PUBLIC_ZERO_TEST_PLAN.id.toLowerCase())) {
+    return list;
+  }
+  return [...list, PUBLIC_ZERO_MANAGED_PLAN];
+}
 
 function inr(paise: number): string {
   return `₹${Math.round((paise || 0) / 100).toLocaleString('en-IN')}`;
@@ -42,7 +85,9 @@ export default function PublishWithUsTrustExperience({
 }: PublishWithUsTrustExperienceProps) {
   const [mode, setMode] = useState<'online' | 'consultation'>(initialMode);
   const [plans, setPlans] = useState<ManagedPublishingPlan[]>(() =>
-    DEFAULT_PLAN_CATALOG_CONFIG.plans.filter((p) => p.active && p.publicOnWebsite),
+    appendPublicZeroPlan(
+      DEFAULT_PLAN_CATALOG_CONFIG.plans.filter((p) => p.active && p.publicOnWebsite),
+    ),
   );
   const [sampleWhatsapp, setSampleWhatsapp] = useState(
     DEFAULT_PLAN_CATALOG_CONFIG.sampleDesignWhatsapp,
@@ -85,12 +130,12 @@ export default function PublishWithUsTrustExperience({
       .then((data) => {
         if (!alive || !data) return;
         if (Array.isArray(data.plans) && data.plans.length > 0) {
-          setPlans(data.plans);
+          const nextPlans = appendPublicZeroPlan(data.plans as ManagedPublishingPlan[]);
+          setPlans(nextPlans);
           setSelectedPlanId((prev) =>
-            data.plans.some((p: ManagedPublishingPlan) => p.planId === prev)
+            nextPlans.some((p) => p.planId === prev)
               ? prev
-              : (data.plans.find((p: ManagedPublishingPlan) => p.popular)?.planId ??
-                  data.plans[0].planId),
+              : (nextPlans.find((p) => p.popular)?.planId ?? nextPlans[0].planId),
           );
         }
         if (typeof data.sampleDesignWhatsapp === 'string' && data.sampleDesignWhatsapp.trim()) {
@@ -279,10 +324,14 @@ export default function PublishWithUsTrustExperience({
                 {plans.map((p) => {
                   const pTax = computePlanTaxBreakdown(p.enteredPricePaise, p.gstMode);
                   const formatTag =
-                    resolvePlanSeries(p) === 'ebook' ? 'eBook Only' : 'Paperback + eBook';
+                    p.planId === PUBLIC_ZERO_TEST_PLAN.id
+                      ? 'Testing Only'
+                      : resolvePlanSeries(p) === 'ebook'
+                        ? 'eBook Only'
+                        : 'Paperback + eBook';
                   return (
                     <option key={p.planId} value={p.planId}>
-                      {p.planName} — {inr(p.enteredPricePaise)} ({pTax.priceSuffixLabel}) · {formatTag}
+                      {p.planName} ({formatTag}) — {inr(p.enteredPricePaise)} ({pTax.priceSuffixLabel})
                     </option>
                   );
                 })}

@@ -239,7 +239,7 @@ export default function PortalNewBookPlanStudio({
     setPromoBusy(true);
     setPromoMsg(null);
     try {
-      if (connected && !isDemoMode && publishingApi?.configured) {
+      if (connected && !isDemoMode && publishingApi?.configured && activePlan.version) {
         const res = await publishingApi.quoteWebsitePromoCode({
           planId: activePlan.planId,
           planVersion: activePlan.version,
@@ -254,6 +254,27 @@ export default function PortalNewBookPlanStudio({
         setPromoMsg({
           ok: true,
           text: `${res.code || code} applied (-${formatInrPaise(discount)})`,
+        });
+      } else if (connected && !isDemoMode) {
+        const r = await fetch('/api/v1/public/promo-quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ planId: activePlan.planId, promoCode: code }),
+        });
+        const body = await r.json();
+        if (!r.ok) {
+          throw new Error(body?.error || 'Invalid or expired promo code.');
+        }
+        const discount = Math.max(0, Number(body.discountPaise ?? 0));
+        setAppliedPromo({
+          code: body.code || code,
+          revision:
+            typeof body.promoRevision === 'number' ? body.promoRevision : undefined,
+          discountPaise: discount,
+        });
+        setPromoMsg({
+          ok: true,
+          text: `${body.code || code} applied (-${formatInrPaise(discount)})`,
         });
       } else {
         const local = evaluatePromoOfferLocally({
@@ -408,9 +429,15 @@ export default function PortalNewBookPlanStudio({
                 }}
                 options={plans.map((p) => {
                   const pTax = computePlanTaxBreakdown(p.enteredPricePaise, p.gstMode);
+                  const formatTag =
+                    p.planId.toLowerCase() === 'sandbox-zero'
+                      ? 'Testing Only'
+                      : resolvePlanSeries(p) === 'ebook'
+                        ? 'eBook Only'
+                        : 'Paperback + eBook';
                   return {
                     value: p.planId,
-                    label: `${p.planName} — ${formatInrPaise(p.enteredPricePaise)} (${pTax.priceSuffixLabel})`,
+                    label: `${p.planName} (${formatTag}) — ${formatInrPaise(p.enteredPricePaise)} (${pTax.priceSuffixLabel})`,
                   };
                 })}
               />

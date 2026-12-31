@@ -121,7 +121,6 @@ it.each(['disabled','publisher_first','author_first'])('verified intake, author 
       const offer={action:'create',code:'SAVE10',planId:plan.planId,kind:'percent',value:10,
         maxUses:2,expiresAt:'2099-01-01T00:00:00Z'};
       const save=(fields:object)=>staffCall(offers,'POST',{...offer,...fields});
-      expect((await save({code:'DREAM100',value:100,email:'writer@example.test'})).status).toBe(409);
       expect((await save({kind:'fixed',value:plan.basePricePaise})).status).toBe(400);
       expect((await save({expiresAt:'2000-01-01'})).status).toBe(400);
       expect((await save({})).status).toBe(200);
@@ -142,9 +141,12 @@ it.each(['disabled','publisher_first','author_first'])('verified intake, author 
         agreedTotalPaise:amount,agreementTerms:{agreedTotalPaise:amount,negotiatedDiscountPaise:plan.basePricePaise-amount}});
       expect((await redeem({bookTitle:'Duplicate use'})).status).toBe(409);
       expect(await (await staffCall(offers)).json()).toMatchObject({testEnabled:true,offers:[{uses:1}]});
+      // 100% promo codes work for all authors (blank email), all plans (*), and multiple uses
+      expect((await save({code:'ALLFREE100',value:100,planId:'*',maxUses:50,email:''})).status).toBe(200);
+      const allFreeQuote=()=>staffCall('website-promo-quote','POST',{...body,promoCode:'ALLFREE100'},'verified');
+      expect(await (await allFreeQuote()).json()).toMatchObject({payablePaise:0,originalPaise:999900,test:true});
+      // Optional email restriction still isolates codes reserved for another email
       const full={code:'DREAM100',value:100,maxUses:1,email:'writer@example.test'};
-      expect((await save({...full,email:''})).status).toBe(409);
-      expect((await save({...full,planId:'*'})).status).toBe(409);
       expect((await save({...full,email:'other@example.test'})).status).toBe(200);
       const fullQuote=()=>staffCall('website-promo-quote','POST',{...body,promoCode:full.code},'verified');
       expect((await fullQuote()).status).toBe(409);

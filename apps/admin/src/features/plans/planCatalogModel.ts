@@ -99,10 +99,22 @@ export interface PromoOfferRule {
 }
 
 export function resolvePlanSeries(
-  plan: Pick<ManagedPublishingPlan, 'series' | 'supportedFormats'>,
+  plan: Pick<ManagedPublishingPlan, 'series' | 'supportedFormats'> & {
+    planId?: string;
+    comparison?: { format?: string };
+  },
 ): PlanSeriesKind {
   if (plan.series === 'ebook' || plan.series === 'print') return plan.series;
-  return plan.supportedFormats === 'ebook' ? 'ebook' : 'print';
+  if (plan.supportedFormats === 'ebook') return 'ebook';
+  if (plan.comparison?.format && /ebook\s*only/i.test(plan.comparison.format)) return 'ebook';
+  if (
+    plan.planId &&
+    ['starlite', 'nova'].includes(plan.planId.trim().toLowerCase()) &&
+    plan.supportedFormats !== 'paperback'
+  ) {
+    return 'ebook';
+  }
+  return 'print';
 }
 
 export function computePlanTaxBreakdown(
@@ -486,7 +498,7 @@ export const DEFAULT_PLAN_CATALOG_CONFIG: PlanCatalogConfig = {
   enquiryNotifyEmail: 'astralink@outlook.in',
 };
 
-const PREVIEW_PLAN_CATALOG_KEY = 'astralink.plans.catalog.v2';
+const PREVIEW_PLAN_CATALOG_KEY = 'astralink.plans.catalog.v3';
 const PREVIEW_ENQUIRIES_KEY = 'astralink.website.enquiries.v1';
 const PREVIEW_PROMOS_KEY = 'astralink.plans.previewPromos.v1';
 
@@ -511,7 +523,15 @@ export function readPreviewPlanCatalog(): PlanCatalogConfig {
     if (!raw || !Array.isArray(raw.plans) || raw.plans.length === 0) {
       return DEFAULT_PLAN_CATALOG_CONFIG;
     }
-    return { ...DEFAULT_PLAN_CATALOG_CONFIG, ...raw };
+    const normalizedPlans = (raw.plans as ManagedPublishingPlan[]).map((p) => {
+      const series = resolvePlanSeries(p);
+      return {
+        ...p,
+        series,
+        supportedFormats: series === 'ebook' ? 'ebook' : p.supportedFormats,
+      };
+    });
+    return { ...DEFAULT_PLAN_CATALOG_CONFIG, ...raw, plans: normalizedPlans };
   } catch {
     return DEFAULT_PLAN_CATALOG_CONFIG;
   }

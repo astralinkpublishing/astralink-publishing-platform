@@ -13,6 +13,7 @@ import type {Firestore} from 'firebase-admin/firestore';
 import {createHash} from 'node:crypto';
 import {createPublishingDbAdapter} from '../../admin/server/foundation/firebase.mjs';
 import {createPublishingRequestApiHandler} from '../../admin/server/publishing-requests/apiHandler.mjs';
+import {createOfflineDirectSigningService} from '../../admin/server/publishing-requests/offlineSigningService.mjs';
 import {createAuthorIdentityApiHandler} from '../../admin/server/author-identity/apiHandler.mjs';
 import {createCommercialRoutes} from '../../admin/server/commercial/apiHandler.mjs';
 import {createPlansAndEnquiriesService} from '../../admin/server/plans/plansAndEnquiriesService.mjs';
@@ -81,6 +82,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
     if(/^authors\/[\w-]+\/(bank-verification|royalty-access|activate-profile-from-agreement)$/.test(path))return 'identity';
     if(/^author-accounts\/[\w-]+\/invitations$/.test(path))return 'identity';
+    if(signing && /^publishing-requests\/[\w-]+\/direct-signing-link$/.test(path))return 'direct_sign';
     if(signing && /^publishing-requests\/[\w-]+\/publisher-signature$/.test(path))return 'agreement';
     if(/^publishing-requests(\/[\w-]+\/(consultations|messages|agreement-plan|clause-decisions|approve|revisions|cancel|reject|return-to-author))?$/.test(path))return 'agreement';
   }
@@ -138,6 +140,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
   const plansService=createPlansAndEnquiriesService({db,planCatalogRef:deps.planCatalog,seedStaticCatalog});
   const financeService=createRazorpayAndInvoiceService({db,planCatalogRef:deps.planCatalog});
   const challengesService=createWritingChallengesService({db});
+  const offlineSigningService=createOfflineDirectSigningService({db,privateStorage,agreementPdfRenderer});
   return async (req,res,next)=>{
     if(!req.path.startsWith('/api/v1/'))return next();
     res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
@@ -150,6 +153,17 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     if(read && /^public\/certificates\/[A-Za-z0-9-]+$/.test(path)){
       const result=await identity({method:req.method,url:req.originalUrl,headers:req.headers,body:null});
       return res.status(result.status).json(result.body);
+    }
+    const pubSignGet = read ? path.match(/^public\/agreement-signing\/([A-Za-z0-9_-]{20,120})$/) : null;
+    const pubSignPost = req.method==='POST' ? path.match(/^public\/agreement-signing\/([A-Za-z0-9_-]{20,120})\/sign$/) : null;
+    if(pubSignGet || pubSignPost){
+      try{
+        if(pubSignGet) return res.json(await offlineSigningService.getPublicAgreementByToken(pubSignGet[1]));
+        return res.json(await offlineSigningService.submitPublicAgreementSignature(pubSignPost![1],req.body??{}));
+      }catch(error){
+        if(error instanceof BackendHttpError)return res.status(error.status).json({code:error.code,error:error.message});
+        return res.status(503).json({code:'SIGNING_UNAVAILABLE',error:'Direct signing service unavailable.'});
+      }
     }
     if(req.method==='POST' && path==='webhooks/razorpay'){
       try{
@@ -235,6 +249,11 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
       if(staff){
         const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
         if(!hasCapability(actor,'publishing_request:read_all'))return res.status(403).json({code:'FORBIDDEN'});
+        if(staff==='direct_sign'){
+          const dsMatch=path.match(/^publishing-requests\/([\w-]+)\/direct-signing-link$/);
+          if(dsMatch && req.method==='POST') return res.json(await offlineSigningService.issueDirectSigningLink(actor,dsMatch[1]));
+          return res.status(404).json({code:'NOT_FOUND'});
+        }
         if(staff==='challenges'){
           if(path==='admin/challenges' && req.method==='GET') return res.json(await challengesService.listStaffChallenges(actor));
           if(path==='admin/challenges' && req.method==='PUT') return res.json(await challengesService.saveStaffChallenge(actor,req.body??{}));

@@ -156,10 +156,10 @@ export function electronicAcceptanceText({payload,authorSignature,publisherSigna
   return [
     'ASTRALINK PUBLISHING  /  PUBLISHING AGREEMENT',
     'Reference: '+executionRef+'  ·  Revision '+payload.approvedRevision,
-    '', 'Annexure A · Commercial schedule', ...lines(rows),
-    '', payload.legalDocument.text,
-    ...(changes.length?['','Annexure C · Agreed variations',...lines(changes)]:[]),
-    '', 'Electronic acceptance',
+    '', '1. Book Details & Selected Publishing Plan', ...lines(rows),
+    '', '2. Publishing Rights & Standard Terms', payload.legalDocument.text,
+    ...(changes.length?['','3. Promotional Discount & Agreed Variations',...lines(changes)]:[]),
+    '', (changes.length?'4':'3')+'. Execution & Electronic Acceptance',
     ...[publisherSignature,authorSignature].filter(Boolean).flatMap(sig=>[
       [sig.typedName,sig.verifiedEmail,sig.signedAt].filter(Boolean).join(' · '),sig.consentText]),
     'Not a certified digital signature or Aadhaar eSign.',
@@ -379,8 +379,8 @@ export function renderElectronicAcceptancePdf(input){
   for(const line of authPartyLines){cur+=txt('F1',8.2,rightCardX+8,ay,line,C.muted);ay-=11;}
   y=partyBottom-12;
 
-  // Annexure A · Commercial Schedule
-  sectionHeading('Annexure A · Author & Publishing Package');
+  // Section 1 · Commercial Schedule
+  sectionHeading('1. Book Details & Selected Publishing Plan');
   drawKeyValueTable([...compactRows,['Revision',payload.approvedRevision],['Reference',executionRef]]);
 
   if(servicesList.length>0){
@@ -408,12 +408,12 @@ export function renderElectronicAcceptancePdf(input){
     y-=6;
   }
 
-  // Annexure B · Legal Terms
-  sectionHeading('Annexure B · Standard Publishing Terms');
+  // Section 2 · Legal Terms
+  sectionHeading('2. Publishing Rights & Standard Terms');
   for(const rawLine of bodyText.split('\n')){
     const trimmed=rawLine.trim();
     if(!trimmed){y-=5;continue;}
-    if(/^Annexure B\s*·/i.test(trimmed))continue;
+    if(/^(?:Annexure B\b|2\.\s*(?:Annexure|Publishing Rights))/i.test(trimmed))continue;
     const isSubheading=/^\d{1,2}\.\s/.test(trimmed)&&trimmed.length<=160;
     const wrapped=wrapText(trimmed,isSubheading?74:86);
     ensureSpace(wrapped.length*12+(isSubheading?14:6));
@@ -427,14 +427,14 @@ export function renderElectronicAcceptancePdf(input){
     }
   }
 
-  // Optional Annexure C · Agreed Variations
+  // Optional Section 3 · Promotional Discount & Agreed Variations
   if(changes.length>0){
-    sectionHeading('Annexure C · Agreed variations');
+    sectionHeading('3. Promotional Discount & Agreed Variations');
     drawKeyValueTable(changes);
   }
 
   // Execution & Electronic Acceptance Signature Cards
-  sectionHeading('Execution & Electronic Acceptance');
+  sectionHeading((changes.length>0?'4':'3')+'. Execution & Electronic Acceptance');
   const sigCardH=124;
   ensureSpace(sigCardH+66);
   const sigBottom=y-sigCardH;

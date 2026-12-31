@@ -426,8 +426,8 @@ export function createNodeUnicodeAgreementPdfRenderer({ regularFontPath, boldFon
     if (authorSub) doc.text(doc.splitTextToSize(authorSub, halfW - 6).slice(0, 2), margin + halfW + 7, y + 13);
     y += 23;
 
-    // Annexure A
-    sectionHeading('Annexure A · Commercial Schedule');
+    // Section 1
+    sectionHeading('1. Book Details & Selected Publishing Plan');
     const colLabelW = 48;
     const colValW = contentWidth - colLabelW - 4;
     for (const [idx, [label, value]] of compactRows.entries()) {
@@ -472,14 +472,14 @@ export function createNodeUnicodeAgreementPdfRenderer({ regularFontPath, boldFon
     renderBulletList('Included Services', services);
     renderBulletList('Deliverables', deliverables);
 
-    // Annexure B
-    sectionHeading('Annexure B · Standard Publishing Terms');
+    // Section 2
+    sectionHeading('2. Publishing Rights & Standard Terms');
     const legalLines = (bodyText || 'Standard publishing terms.')
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
     for (const line of legalLines) {
-      if (/^Annexure B\b/i.test(line)) continue;
+      if (/^(?:Annexure B\b|2\.\s*(?:Annexure|Publishing Rights))/i.test(line)) continue;
       const isHeading = /^\d{1,2}\.\s/.test(line) && line.length <= 160;
       doc.setFont('FreeSans', isHeading ? 'bold' : 'normal');
       doc.setFontSize(isHeading ? 8.9 : 8.3);
@@ -491,9 +491,9 @@ export function createNodeUnicodeAgreementPdfRenderer({ regularFontPath, boldFon
       y += wrapped.length * 4.1 + (isHeading ? 0.8 : 1.6);
     }
 
-    // Annexure C (only when agreed variations exist)
+    // Section 3 (only when promotional discount or agreed variations exist)
     if (changes.length > 0) {
-      sectionHeading('Annexure C · Agreed Variations');
+      sectionHeading('3. Promotional Discount & Agreed Variations');
       for (const [idx, [label, value]] of changes.entries()) {
         const valLines = doc.splitTextToSize(String(value ?? ''), colValW);
         const rowH = Math.max(6.2, valLines.length * 4 + 2.4);
@@ -514,8 +514,8 @@ export function createNodeUnicodeAgreementPdfRenderer({ regularFontPath, boldFon
       y += 2;
     }
 
-    // Electronic Acceptance Signature Cards
-    sectionHeading('Electronic Acceptance');
+    // Execution & Electronic Acceptance Signature Cards
+    sectionHeading(`${changes.length > 0 ? '4' : '3'}. Execution & Electronic Acceptance`);
     const boxW = (contentWidth - 6) / 2;
     const boxH = 38;
     ensureSpace(boxH + 22);

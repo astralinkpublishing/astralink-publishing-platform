@@ -54,7 +54,7 @@ export function createAgreementInvitationDelivery({db,identity,delivery,clock=()
       if(!delivery?.allows(row.authorEmail))throw error(503,'EMAIL_DISABLED','Automatic staging email is not configured for this recipient. Use manual draft.');
       const profile=await identity.getAuthorAccountOverview(actor,row.authorId);
       if(normal(profile.authorEmail)!==normal(row.authorEmail)||['suspended','revoked'].includes(profile.account?.status))throw error(409,'AUTHOR_PROFILE_CONFLICT','Author identity requires review.');
-      const linked=profile.account?.identityProofMethod==='invitation_acceptance'&&['linked','active'].includes(profile.account.status);
+      const linked=['invitation_acceptance','authenticated_holder_link'].includes(profile.account?.identityProofMethod)&&['linked','active'].includes(profile.account.status);
       if(linked&&(normal(profile.account.verifiedEmail)!==normal(row.authorEmail)||!profile.account.linkedPublishingRequestIds?.includes(id)))throw error(409,'AUTHOR_PROFILE_CONFLICT','Verified author is not linked to this agreement.');
       const path=pathFor(id,row),attemptId=randomUUID();
       const claim=await db.runTransaction(async tx=>{

@@ -612,23 +612,65 @@ export function createPublishingRequestService({
     }
     const accountSnap = await readDoc(`author_accounts/${actor.uid}`);
     const account = accountSnap.exists ? accountSnap.data() : null;
-    if (
-      !account ||
-      account.firebaseUid !== actor.uid ||
-      !['linked', 'active'].includes(account.status) ||
-      account.identityProofMethod !== 'invitation_acceptance' ||
-      !account.identityVerifiedAt
-    ) {
+    if (account && ['revoked', 'suspended'].includes(account.status)) {
       throw new BackendHttpError(403, 'FORBIDDEN', 'A verified linked author account is required.');
     }
-    if (
-      requestId &&
-      (!Array.isArray(account.linkedPublishingRequestIds) ||
-        !account.linkedPublishingRequestIds.includes(requestId))
-    ) {
+    const validProof = ['invitation_acceptance', 'authenticated_holder_link'].includes(
+      account?.identityProofMethod,
+    );
+    const hasLinkedAccount = Boolean(
+      account &&
+        account.firebaseUid === actor.uid &&
+        ['linked', 'active'].includes(account.status) &&
+        (validProof || account.authorWorkspaceEligible === true) &&
+        (account.identityVerifiedAt || account.authorWorkspaceEligible === true),
+    );
+
+    if (requestId) {
+      if (
+        hasLinkedAccount &&
+        Array.isArray(account.linkedPublishingRequestIds) &&
+        account.linkedPublishingRequestIds.includes(requestId)
+      ) {
+        return account;
+      }
+      // Direct ownership for verified online authors who created the request themselves (no invitation code needed)
+      if (!account) {
+        const reqSnap = await readDoc(`${PUBLISHING_REQUEST_COLLECTION}/${requestId}`);
+        const reqDoc = reqSnap.exists ? reqSnap.data() : null;
+        if (reqDoc && reqDoc.authorUid && reqDoc.authorUid === actor.uid) {
+          return {
+            firebaseUid: actor.uid,
+            authorId: reqDoc.authorId ?? null,
+            verifiedEmail: actor.email ?? reqDoc.authorEmail ?? '',
+            status: 'linked',
+            identityProofMethod: 'authenticated_holder_link',
+            linkedPublishingRequestIds: [requestId],
+          };
+        }
+      }
       throw new BackendHttpError(403, 'FORBIDDEN', 'This agreement is not linked to your account.');
     }
-    return account;
+
+    if (hasLinkedAccount) return account;
+
+    if (!account && typeof db?.query === 'function') {
+      const owned = await db.query(PUBLISHING_REQUEST_COLLECTION, {
+        filters: { authorUid: actor.uid },
+        limit: 50,
+      });
+      if (owned.length > 0) {
+        return {
+          firebaseUid: actor.uid,
+          authorId: owned.find((r) => r.authorId)?.authorId ?? null,
+          verifiedEmail: actor.email ?? '',
+          status: 'linked',
+          identityProofMethod: 'authenticated_holder_link',
+          linkedPublishingRequestIds: owned.map((r) => r.id),
+        };
+      }
+    }
+    throw new BackendHttpError(403, 'FORBIDDEN', 'A verified linked author account is required.');
   }
 
   function resolvePdfRenderer() {
@@ -2665,7 +2707,7 @@ export function createPublishingRequestService({
             account &&
               account.firebaseUid === actor.uid &&
               ['linked', 'active'].includes(account.status) &&
-              account.identityProofMethod === 'invitation_acceptance' &&
+              ['invitation_acceptance', 'authenticated_holder_link'].includes(account.identityProofMethod) &&
               account.identityVerifiedAt &&
               Array.isArray(account.linkedPublishingRequestIds) &&
               account.linkedPublishingRequestIds.includes(cleanId),
@@ -3309,7 +3351,7 @@ export function createPublishingRequestService({
         account &&
           account.firebaseUid === actor.uid &&
           ['linked', 'active'].includes(account.status) &&
-          account.identityProofMethod === 'invitation_acceptance' &&
+          ['invitation_acceptance', 'authenticated_holder_link'].includes(account.identityProofMethod) &&
           account.identityVerifiedAt,
       );
       const isActiveWorkspaceAccount = Boolean(
@@ -3397,7 +3439,11 @@ export function createPublishingRequestService({
             hasPendingClauseProposals(doc)
           ) {
             status = 'changes_requested';
-          } else if (!linkedIds.has(doc.id)) {
+          } else if (
+            !linkedIds.has(doc.id) &&
+            doc.authorUid !== actor.uid &&
+            !(canReadByAuthorId && doc.authorId === account.authorId)
+          ) {
             status = 'invitation_required';
           } else {
             status = 'ready';

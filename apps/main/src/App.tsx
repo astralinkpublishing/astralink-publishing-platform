@@ -127,6 +127,26 @@ const VerifyCertificatePage = lazyWithRetry(
   () => import('./pages/VerifyCertificatePage'),
   'VerifyCertificatePage'
 );
+const PublicAgreementSigningPage = lazyWithRetry(
+  () => import('./pages/PublicAgreementSigningPage'),
+  'PublicAgreementSigningPage'
+);
+
+function hasDirectAgreementTokenInLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (
+    /\/(?:agreement|agreements|author-agreement|publishing-agreement|sign-agreement)\/[A-Za-z0-9_-]{20,120}/i.test(
+      window.location.pathname,
+    )
+  ) {
+    return true;
+  }
+  if (/(?:agreement|agreements|sign-agreement)\/[A-Za-z0-9_-]{20,120}/i.test(window.location.hash)) {
+    return true;
+  }
+  const qTok = new URLSearchParams(window.location.search).get('token') ?? '';
+  return /^[A-Za-z0-9_-]{20,120}$/.test(qTok.trim());
+}
 const WritingChallengesPublicPage = lazyWithRetry(
   () => import('./components/challenges/WritingChallengesPublicExperience'),
   'WritingChallengesPublicPage'
@@ -302,6 +322,9 @@ function resolvePageFromLocation(): PageId {
     const hashSegments = hashSlug.split('/').filter(Boolean);
     if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'authors') {
       return 'authors';
+    }
+    if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'agreement') {
+      return 'agreement';
     }
     if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'verify') {
       return 'verify';
@@ -608,6 +631,9 @@ export default function App() {
       }
       return;
     }
+    if (currentPage === 'agreement' && hasDirectAgreementTokenInLocation()) {
+      return;
+    }
     if (!isMovedPage(currentPage)) return;
     const target = movedPageUrl(currentPage, new URL(window.location.href));
     if (target) window.location.replace(target);
@@ -715,11 +741,16 @@ export default function App() {
                     </div>
                   )}
 
-                  {isMovedPage(currentPage) && (
-                    <section className="mx-auto max-w-lg px-6 pb-20 pt-32 text-center">
-                      
-                      <AstralinkLoader label={'Opening ' + movedApps[currentPage].name + '…'} />
-                    </section>
+                  {currentPage === 'agreement' &&
+                  (hasDirectAgreementTokenInLocation() ||
+                    !(typeof window !== 'undefined' && movedPageUrl('agreement', new URL(window.location.href)))) ? (
+                    <PublicAgreementSigningPage />
+                  ) : (
+                    isMovedPage(currentPage) && (
+                      <section className="mx-auto max-w-lg px-6 pb-20 pt-32 text-center">
+                        <AstralinkLoader label={'Opening ' + movedApps[currentPage].name + '…'} />
+                      </section>
+                    )
                   )}
 
                   {currentPage === 'privacy' && <PrivacyPolicyPage onNavigate={navigateTo} />}

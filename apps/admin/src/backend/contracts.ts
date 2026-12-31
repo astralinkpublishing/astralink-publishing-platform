@@ -369,6 +369,15 @@ export interface PublishingRequestDocumentV1 {
   customRequirements: string;
   selectedPlanSnapshot: ImmutablePlanSnapshotV1;
   agreementTerms?: AgreementTermsV1;
+  promotion?: {
+    code: string;
+    revision?: number;
+    planId?: string;
+    originalPaise: number;
+    discountPaise: number;
+    payablePaise: number;
+    test?: boolean;
+  } | null;
   agreedTotalPaise: number;
   currency: typeof SUPPORTED_CURRENCY;
   requestedChanges: RequestedChangeItemV1[];

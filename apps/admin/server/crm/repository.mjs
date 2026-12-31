@@ -1264,12 +1264,26 @@ export function createCrmService({
       if(mapping?.authorEmail&&normalizeEmail(mapping.authorEmail)!==email)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Identity mapping email differs.');
       const uid=mapping?.firebaseUidVerified?mapping.firebaseUid:null;
       if(uid&&request.authorUid&&request.authorUid!==uid)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Request belongs to a different account.');
-      const accountPath=uid?'author_accounts/'+uid:null;
-      const account=accountPath?(await tx.get(accountPath)).data():null;
-      const linked=Boolean(uid&&mapping?.identityProofMethod==='invitation_acceptance'&&account?.firebaseUid===uid&&account.authorId===authorId&&account.verifiedEmail===email&&account.identityProofMethod==='invitation_acceptance'&&account.identityVerifiedAt&&['linked','active'].includes(account.status));
+      const selfServiceUid=!uid&&typeof request.authorUid==='string'&&DOC_ID_RE.test(request.authorUid.trim())?request.authorUid.trim():null;
+      const effectiveUid=uid??selfServiceUid;
+      const accountPath=effectiveUid?'author_accounts/'+effectiveUid:null;
+      const uidLinkPath=selfServiceUid?'author_uid_links/'+selfServiceUid:null;
+      const [accountSnap,selfUidLinkSnap]=await Promise.all([
+        accountPath?tx.get(accountPath):Promise.resolve(null),
+        uidLinkPath?tx.get(uidLinkPath):Promise.resolve(null),
+      ]);
+      const account=accountSnap?.data?.()??null;
+      const selfUidLink=selfUidLinkSnap?.data?.()??null;
+      const isProofValid=(m)=>['invitation_acceptance','authenticated_holder_link'].includes(m);
+      const linked=Boolean(uid&&isProofValid(mapping?.identityProofMethod)&&account?.firebaseUid===uid&&account.authorId===authorId&&account.verifiedEmail===email&&isProofValid(account.identityProofMethod)&&account.identityVerifiedAt&&['linked','active'].includes(account.status));
       if(account&&['revoked','suspended'].includes(account.status))throw new BackendHttpError(403,'FORBIDDEN','Author account is suspended or revoked.');
-      if(uid&&mapping?.identityProofMethod==='invitation_acceptance'&&!linked)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Verified account requires administrator review.');
-      if(existing&&mapping&&emailSnap.exists&&request.authorId===authorId&&!nameDiffers&&existing.linkedPublishingRequestIds?.includes(requestId)&&(!linked||account.linkedPublishingRequestIds?.includes(requestId)))return request;
+      if(uid&&isProofValid(mapping?.identityProofMethod)&&!linked)throw new BackendHttpError(409,'AUTHOR_PROFILE_CONFLICT','Verified account requires administrator review.');
+      const autoLinkSelfAccount=Boolean(
+        selfServiceUid &&
+          (!selfUidLink || !selfUidLink.authorId || selfUidLink.authorId === authorId) &&
+          (!account || (account.firebaseUid === selfServiceUid && (!account.authorId || account.authorId === authorId))),
+      );
+      if(existing&&mapping&&emailSnap.exists&&request.authorId===authorId&&!nameDiffers&&existing.linkedPublishingRequestIds?.includes(requestId)&&((linked&&account.linkedPublishingRequestIds?.includes(requestId))||(!linked&&!autoLinkSelfAccount)))return request;
       const author=existing?{...existing,linkedPublishingRequestIds:[...new Set([...(existing.linkedPublishingRequestIds??[]),requestId])],revision:(existing.revision??1)+1,updatedAt:ts,updatedByUid:actor.uid}:{
         schemaVersion:'1.0.0',id:authorId,name:request.authorName,email,phone:request.authorPhone??'',whatsapp:request.authorPhone??'',primaryBookTitle:request.bookTitle,penName:'',planName:request.selectedPlanSnapshot.planName,
         sourceLeadId:null,registrationSource:request.source,customerAccountId:null,linkedPublishingRequestIds:[requestId],linkedProjectIds:[],coordinatorUid:actor.uid,coordinatorName:request.coordinatorName||actor.email||'Coordinator',
@@ -1293,9 +1307,71 @@ export function createCrmService({
       if(existing)tx.set(authorPath,author);else tx.create(authorPath,author);
       if(!emailSnap.exists)tx.create(emailKey,{authorId,updatedAt:ts});
       if(!nameSnap.exists)tx.create(nameKey,{authorId,updatedAt:ts});
-      // Preserve the full existing identity mapping, including proof method and activation flags.
-      if(!mapping)tx.create(mappingPath,buildCanonicalIdentityMapping({authorId,authorEmail:email,publishingRequestId:requestId,actorUid:actor.uid,nowIso:ts}));
-      if(linked)tx.set(accountPath,{...account,linkedPublishingRequestIds:[...new Set([...(account.linkedPublishingRequestIds??[]),requestId])],updatedAt:ts,updatedByUid:actor.uid});
+      // Preserve existing identity mapping or auto-bind verified online self-service holder without requiring an invitation code.
+      const baseMapping=mapping??buildCanonicalIdentityMapping({authorId,authorEmail:email,publishingRequestId:requestId,actorUid:actor.uid,nowIso:ts});
+      if(autoLinkSelfAccount&&selfServiceUid&&accountPath&&uidLinkPath){
+        const alreadyActive=account?.status==='active'&&account?.authorWorkspaceEligible===true;
+        const nextMapping={
+          ...baseMapping,
+          authorEmail:email,
+          firebaseUid:selfServiceUid,
+          firebaseUidVerified:true,
+          verificationSource:'firebase_auth_verified',
+          identityProofMethod:'authenticated_holder_link',
+          verificationStatus:'verified_identity_prepared',
+          publishingRequestId:baseMapping.publishingRequestId??requestId,
+          entitlementDocPath:accountPath,
+          entitlementStatus:alreadyActive?'active':'account_linked',
+          authorWorkspaceEligible:alreadyActive,
+          updatedAt:ts,
+          updatedByUid:actor.uid,
+        };
+        if(mapping)tx.set(mappingPath,nextMapping);else tx.create(mappingPath,nextMapping);
+        tx.set(uidLinkPath,{
+          schemaVersion:'1.0.0',
+          firebaseUid:selfServiceUid,
+          authorId,
+          legacyAuthorId:null,
+          verifiedEmail:email,
+          identityProofMethod:'authenticated_holder_link',
+          linkedAt:selfUidLink?.linkedAt??ts,
+          updatedAt:ts,
+        });
+        tx.set(accountPath,{
+          schemaVersion:'1.0.0',
+          id:selfServiceUid,
+          firebaseUid:selfServiceUid,
+          authorId,
+          legacyAuthorId:account?.legacyAuthorId??null,
+          verifiedEmail:email,
+          phone:request.authorPhone||account?.phone||'',
+          medusaCustomerId:account?.medusaCustomerId??null,
+          customerVerified:Boolean(account?.customerVerified),
+          roles:Array.isArray(account?.roles)?account.roles:[],
+          status:alreadyActive?'active':'linked',
+          activationState:alreadyActive?'author_workspace_active':'account_linked',
+          authorWorkspaceEligible:alreadyActive,
+          bookstoreCustomerEligible:Boolean(account?.bookstoreCustomerEligible),
+          customerCapabilityIndependent:true,
+          registrationSource:request.source,
+          linkedPublishingRequestIds:[...new Set([...(account?.linkedPublishingRequestIds??[]),...(author.linkedPublishingRequestIds??[]),requestId])],
+          authorizedProjectIds:Array.isArray(account?.authorizedProjectIds)?account.authorizedProjectIds:[],
+          paymentPrerequisiteMode:request.source==='online_request'?'online_verified_required':'offline_flexible_installment',
+          paymentStatus:account?.paymentStatus??'pending',
+          milestoneRestrictionsIndependent:true,
+          identityProofMethod:'authenticated_holder_link',
+          identityVerifiedAt:account?.identityVerifiedAt??ts,
+          linkedAt:account?.linkedAt??ts,
+          activatedAt:account?.activatedAt??null,
+          revision:(account?.revision??0)+1,
+          createdAt:account?.createdAt??ts,
+          updatedAt:ts,
+          updatedByUid:actor.uid,
+        });
+      }else{
+        if(!mapping)tx.create(mappingPath,baseMapping);
+        if(linked)tx.set(accountPath,{...account,linkedPublishingRequestIds:[...new Set([...(account.linkedPublishingRequestIds??[]),requestId])],updatedAt:ts,updatedByUid:actor.uid});
+      }
       tx.set(requestPath,next);
       appendAuditEventInTransaction(tx,{collection:CRM_AUDIT_COLLECTION,entityType:'crm_author',entityId:authorId,action:'crm_author.agreement_prepared',actor,requestId,occurredAt:ts,metadata:{existingProfile:Boolean(existing),existingLinkedAccount:linked,...(syncNameToExisting?{syncedFromRequestName:request.authorName}:{})}});
       return next;

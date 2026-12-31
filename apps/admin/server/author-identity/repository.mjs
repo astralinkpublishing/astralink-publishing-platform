@@ -315,8 +315,7 @@ export function createCentralIdentityService({
 
           if (
             mapping?.firebaseUid &&
-            mapping?.identityProofMethod &&
-            mapping.identityProofMethod !== 'none'
+            mapping?.identityProofMethod === 'invitation_acceptance'
           ) {
             throw new BackendHttpError(
               409,
@@ -1199,7 +1198,7 @@ export function createCentralIdentityService({
                   uid !== settlement.uid || link?.firebaseUid !== uid || link.authorId !== cleanAuthorId ||
                   link.status === 'revoked' || archive?.authorUid !== uid || archive.authorSignature?.uid !== uid ||
                   existingAccount.firebaseUid !== uid || existingAccount.authorId !== cleanAuthorId ||
-                  existingAccount.status !== 'linked' || existingAccount.identityProofMethod !== 'invitation_acceptance' ||
+                  existingAccount.status !== 'linked' || !['invitation_acceptance', 'authenticated_holder_link'].includes(existingAccount.identityProofMethod) ||
                   !existingAccount.linkedPublishingRequestIds?.includes(resolvedReqId) ||
                   existingAccount.authorizedProjectIds?.length || profile.linkedProjectIds.some(id => id !== resolvedProjectId)) {
                 throw new BackendHttpError(409, 'IDENTITY_REVIEW_REQUIRED', 'Review the author and signed agreement link.');

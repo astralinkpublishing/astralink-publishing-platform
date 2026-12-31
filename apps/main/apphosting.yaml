@@ -19,6 +19,14 @@ env:
   # - variable: ASTRALINK_EMAIL_FROM
   #   value: "no-reply@astralink.in"
   #   availability: [RUNTIME]
+  # Brevo website enquiry email delivery (300/day free quota; falls back to Resend)
+  - variable: BREVO_API_KEY
+    secret: BREVO_API_KEY
+    availability: [RUNTIME]
+  # Optional custom Brevo verified sender (defaults to "Astralink Publishing <noreply@astralink.in>"):
+  # - variable: ASTRALINK_BREVO_SENDER_EMAIL
+  #   value: "Astralink Publishing <noreply@astralink.in>"
+  #   availability: [RUNTIME]
   # Safe non-secret Firebase defaults (derived from existing config)
   - variable: FIREBASE_PROJECT_ID
     value: spartan-monument-v7cdj

@@ -122,6 +122,10 @@ const TermsAndConditionsPage = lazyWithRetry(
 const loadAccountPage = () => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage }));
 const AccountPage = lazyWithRetry(loadAccountPage, 'AccountPage');
 const OurAuthorsPage = lazyWithRetry(() => import('./pages/OurAuthorsPage').then(m => ({ default: m.OurAuthorsPage })), 'OurAuthorsPage');
+const VerifyCertificatePage = lazyWithRetry(
+  () => import('./pages/VerifyCertificatePage'),
+  'VerifyCertificatePage'
+);
 const ConsultationModal = lazyWithRetry(
   () => import('./components/EditorialModals').then((m) => ({ default: m.ConsultationModal })),
   'ConsultationModal'
@@ -178,6 +182,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   agreement: 'Digital Publishing Agreement | Astralink Publishing',
   privacy: 'Privacy Policy | Astralink Publishing',
   terms: 'Terms & Conditions | Astralink Publishing',
+  verify: 'Verify Publication Certificate | Astralink Publishing',
 };
 
 function matchSlugToPageId(rawSlug: string): PageId | null {
@@ -244,6 +249,10 @@ function matchSlugToPageId(rawSlug: string): PageId | null {
     case 'terms':
     case 'terms-and-conditions':
       return 'terms';
+    case 'verify':
+    case 'verify-certificate':
+    case 'certificate-verification':
+      return 'verify';
     default:
       return null;
   }
@@ -272,6 +281,9 @@ function resolvePageFromLocation(): PageId {
     if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'authors') {
       return 'authors';
     }
+    if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'verify') {
+      return 'verify';
+    }
     const matchedHash = matchSlugToPageId(hashSlug);
     if (matchedHash) return matchedHash;
   }
@@ -287,6 +299,7 @@ function resolvePageFromLocation(): PageId {
     const firstMatched = matchSlugToPageId(segments[0]);
     if (firstMatched === 'agreement') return 'agreement';
     if (firstMatched === 'authors') return 'authors';
+    if (firstMatched === 'verify') return 'verify';
   }
 
   const lastSegment = segments.pop() || '';
@@ -649,6 +662,8 @@ export default function App() {
                     />
                   )}
                   {currentPage === 'authors' && <OurAuthorsPage />}
+
+                  {currentPage === 'verify' && <VerifyCertificatePage />}
 
                   {isMovedPage(currentPage) && (
                     <section className="mx-auto max-w-lg px-6 pb-20 pt-32 text-center">

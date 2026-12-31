@@ -13,7 +13,8 @@ export type PageId =
   | 'admin'
   | 'agreement'
   | 'privacy'
-  | 'terms';
+  | 'terms'
+  | 'verify';
 
 export interface PlanComparisonData {
   format: string;

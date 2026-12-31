@@ -12,6 +12,7 @@ import {
 import { documentId } from '../submissions/access.mjs';
 import { createCentralIdentityService } from './repository.mjs';
 import { createSupportService } from '../support/supportService.mjs';
+import { createCertificateService } from '../certificates/certificateService.mjs';
 import {createAgreementInvitationDelivery} from './agreement-email.mjs';
 
 /**
@@ -73,6 +74,7 @@ export function createAuthorIdentityApiHandler({
     idGenerator,
   });
   const supportService = createSupportService({ db, clock });
+  const certificateService = createCertificateService({ db, clock });
 
   const emailDelivery=createAgreementInvitationDelivery({db,identity:service,delivery:agreementEmailDelivery,clock});
   return async function handleAuthorIdentityRequest({ method, url, headers = {}, body = null }) {
@@ -112,6 +114,14 @@ export function createAuthorIdentityApiHandler({
         }
       }
 
+      const publicCertMatch = pathname.match(/^\/api\/v1\/public\/certificates\/([A-Za-z0-9-]+)$/);
+      if (publicCertMatch && httpMethod === 'GET') {
+        const result = await certificateService.verifyPublicCertificate(
+          decodeURIComponent(publicCertMatch[1]),
+        );
+        return { status: 200, body: result };
+      }
+
       const clockVal = clock();
       const nowMs = (clockVal instanceof Date ? clockVal : new Date(clockVal)).getTime();
       const actor = await resolveVerifiedActorFromRequest({
@@ -130,6 +140,28 @@ export function createAuthorIdentityApiHandler({
         const id=documentId(decodeURIComponent(emailMatch[1]));
         const result=httpMethod==='GET'?await emailDelivery.status(actor,id):await emailDelivery.send(actor,id,body);
         return {status:200,body:result};
+      }
+
+      // 0b. Independent Publishing Certificate Studio Endpoints
+      if (pathname === '/api/v1/certificate-settings' && httpMethod === 'GET') {
+        return { status: 200, body: await certificateService.getMasterSettings(actor) };
+      }
+      if (pathname === '/api/v1/certificate-settings' && httpMethod === 'PUT') {
+        return { status: 200, body: await certificateService.saveMasterSettings(actor, body ?? {}) };
+      }
+      if (pathname === '/api/v1/publishing-certificates' && httpMethod === 'GET') {
+        return { status: 200, body: await certificateService.listStaffCertificates(actor) };
+      }
+      const saveCertMatch = pathname.match(/^\/api\/v1\/publishing-certificates\/([^/]+)$/);
+      if (saveCertMatch && httpMethod === 'PUT') {
+        const pid = decodeURIComponent(saveCertMatch[1]);
+        return {
+          status: 200,
+          body: await certificateService.saveBookCertificate(actor, pid, body ?? {}),
+        };
+      }
+      if (pathname === '/api/v1/author-portal/certificates' && httpMethod === 'GET') {
+        return { status: 200, body: await certificateService.listAuthorCertificates(actor) };
       }
 
       // 0a. Book-Wise Royalty % Configuration Endpoints

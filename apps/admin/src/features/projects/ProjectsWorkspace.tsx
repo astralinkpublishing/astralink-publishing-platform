@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   BookOpen,
   Check,
   ChevronDown,
@@ -62,6 +63,21 @@ import {
   ManuscriptStageView,
   PublishedLinksStageView,
 } from './BookStageViews';
+import {
+  BookCertificateStudioPanel,
+  CertificateMasterSetupView,
+} from '../certificates/CertificateStudio';
+import {
+  DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+  readPreviewBookCertificates,
+  readPreviewCertificateMasterSettings,
+  writePreviewBookCertificate,
+  writePreviewCertificateMasterSettings,
+} from '../certificates/certificateModel';
+import type {
+  BookCertificateRecord,
+  CertificateMasterSettings,
+} from '../certificates/certificateModel';
 import NotificationBell from './NotificationBell';
 import { addProject } from './projectModel';
 import type { Plan, Project, ProjectState } from './projectModel';
@@ -86,6 +102,10 @@ interface Props {
   onCommercialChange: (next: CommercialState) => void;
   onAgreementsChange: (next: AgreementState) => void;
   onChange: (next: ProjectState) => void | Promise<void>;
+  certificateMasterSettings?: CertificateMasterSettings;
+  bookCertificates?: Record<string, BookCertificateRecord>;
+  onSaveCertificateMasterSettings?: (next: CertificateMasterSettings) => Promise<void> | void;
+  onSaveBookCertificate?: (next: BookCertificateRecord) => Promise<BookCertificateRecord | void>;
   selected: string;
   initialTab?: string;
   navigate: (id?: string, tab?: string) => void;
@@ -114,6 +134,10 @@ export default function ProjectsWorkspace({
   onSubmissionsChange,
   commercial,
   onChange,
+  certificateMasterSettings,
+  bookCertificates,
+  onSaveCertificateMasterSettings,
+  onSaveBookCertificate,
   selected,
   initialTab,
   navigate,
@@ -150,10 +174,52 @@ export default function ProjectsWorkspace({
     [],
   );
 
+  const [localCertMaster, setLocalCertMaster] = useState<CertificateMasterSettings>(() =>
+    readPreviewCertificateMasterSettings(),
+  );
+  const [localBookCerts, setLocalBookCerts] = useState<Record<string, BookCertificateRecord>>(() =>
+    readPreviewBookCertificates(),
+  );
+
+  const effectiveCertMaster =
+    certificateMasterSettings ?? localCertMaster ?? DEFAULT_CERTIFICATE_MASTER_SETTINGS;
+  const effectiveBookCerts = bookCertificates ?? localBookCerts;
+
+  const handleSaveCertMaster = async (next: CertificateMasterSettings) => {
+    if (onSaveCertificateMasterSettings) {
+      await onSaveCertificateMasterSettings(next);
+      return;
+    }
+    if (!demo && publishingApi?.configured) {
+      const res = await publishingApi.saveCertificateMasterSettings(next);
+      setLocalCertMaster(res.settings);
+      return;
+    }
+    setLocalCertMaster(next);
+    writePreviewCertificateMasterSettings(next);
+  };
+
+  const handleSaveCertForBook = async (
+    next: BookCertificateRecord,
+  ): Promise<BookCertificateRecord | void> => {
+    if (onSaveBookCertificate) {
+      return onSaveBookCertificate(next);
+    }
+    if (!demo && publishingApi?.configured) {
+      const res = await publishingApi.saveStaffBookCertificate(next.projectId, next);
+      setLocalBookCerts((prev) => ({ ...prev, [next.projectId]: res.certificate }));
+      return res.certificate;
+    }
+    setLocalBookCerts((prev) => ({ ...prev, [next.projectId]: next }));
+    writePreviewBookCertificate(next);
+    return next;
+  };
+
   const isCreating = selected === 'new';
+  const isCertSetup = selected === 'certificate-setup';
   const directoryFilter = DIRECTORY_FILTERS.has(selected) ? selected : '';
   const selectedProject =
-    !isCreating && !directoryFilter && selected
+    !isCreating && !isCertSetup && !directoryFilter && selected
       ? state.find((p) => p.id === selected) ?? null
       : null;
 
@@ -484,13 +550,44 @@ export default function ProjectsWorkspace({
   /* ------------------------------------------------------------------------ */
   /* Individual Book Production Workspace (#/projects/:id/:stage)             */
   /* ------------------------------------------------------------------------ */
-  if (selectedProject?.manualPublication) return <section className="book-workspace space-y-4">
-    <Button variant="ghost" onClick={()=>navigate()}>Back to Projects</Button>
-    <h1 className="text-2xl font-semibold">{selectedProject.title}</h1>
-    <p>{authorMap.get(selectedProject.authorId)?.name ?? selectedProject.authorId} · {selectedProject.plan.name}</p>
-    <p>Published · {selectedProject.editions.map(e=>e.format+' ('+e.language+')').join(' · ')}</p>
-    {onOpenRoyalties&&<Button onClick={onOpenRoyalties}>Open royalties</Button>}
-  </section>;
+  if (selectedProject?.manualPublication) {
+    const manualAuthor = authorMap.get(selectedProject.authorId) ?? null;
+    return (
+      <section className="book-workspace space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            leadingIcon={<ArrowLeft className="size-4" />}
+            onClick={() => navigate()}
+          >
+            Back to Projects
+          </Button>
+          {onOpenRoyalties && (
+            <Button variant="secondary" size="sm" onClick={onOpenRoyalties}>
+              Open Royalties
+            </Button>
+          )}
+        </div>
+        <div>
+          <h1 className="text-2xl font-semibold text-[#0F172A]">{selectedProject.title}</h1>
+          <p className="text-sm text-[#64748B]">
+            {manualAuthor?.name ?? selectedProject.authorId} · {selectedProject.plan.name} ·{' '}
+            {selectedProject.editions.map((e) => `${e.format} (${e.language})`).join(' · ')}
+          </p>
+        </div>
+        <BookCertificateStudioPanel
+          key={selectedProject.id}
+          project={selectedProject}
+          author={manualAuthor}
+          masterSettings={effectiveCertMaster}
+          existingRecord={effectiveBookCerts[selectedProject.id] ?? null}
+          onSaveMasterSettings={handleSaveCertMaster}
+          onSaveBookCertificate={handleSaveCertForBook}
+        />
+      </section>
+    );
+  }
   if (selectedProject && !demo && (!publishingApi?.configured || !connectedProductionById[selectedProject.id])) {
     const issue = !publishingApi?.configured ? 'Book details are unavailable. Try again later.' : productionError;
     return <section className="book-workspace">
@@ -850,18 +947,30 @@ export default function ProjectsWorkspace({
           )}
 
           {activeSection === 'published-links' && (
-            <PublishedLinksStageView
-              project={selectedProject}
-              ops={ops}
-              summary={summary}
-              publishingProgress={prod.publishing}
-              onChangePublishingProgress={handlePreviewPublishingChange}
-              onProductionUpdated={handleProductionUpdated}
-              onPushNotification={demo ? pushPreviewNotification : undefined}
-              demo={demo}
-              publishingApi={publishingApi}
-              onPersistedProject={onPersistedProject}
-            />
+            <div className="space-y-6">
+              <PublishedLinksStageView
+                project={selectedProject}
+                ops={ops}
+                summary={summary}
+                publishingProgress={prod.publishing}
+                onChangePublishingProgress={handlePreviewPublishingChange}
+                onProductionUpdated={handleProductionUpdated}
+                onPushNotification={demo ? pushPreviewNotification : undefined}
+                demo={demo}
+                publishingApi={publishingApi}
+                onPersistedProject={onPersistedProject}
+              />
+              <BookCertificateStudioPanel
+                key={selectedProject.id}
+                project={selectedProject}
+                author={author}
+                isbnRecords={prod.isbnByEdition}
+                masterSettings={effectiveCertMaster}
+                existingRecord={effectiveBookCerts[selectedProject.id] ?? null}
+                onSaveMasterSettings={handleSaveCertMaster}
+                onSaveBookCertificate={handleSaveCertForBook}
+              />
+            </div>
           )}
         </div>
 
@@ -955,7 +1064,7 @@ export default function ProjectsWorkspace({
             id: 'all',
             label: 'All Books',
             count: tabCounts.all,
-            active: !directoryFilter,
+            active: !directoryFilter && !isCertSetup,
             onSelect: () => navigate(''),
           },
           {
@@ -989,6 +1098,18 @@ export default function ProjectsWorkspace({
         ]}
         actions={
           <>
+            <button
+              type="button"
+              onClick={() => navigate(isCertSetup ? '' : 'certificate-setup')}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                isCertSetup
+                  ? 'bg-[#0A2A66] text-white shadow-xs'
+                  : 'border border-[#CBD5E1] bg-white text-[#0A2A66] hover:bg-[#EEF3FB]'
+              }`}
+            >
+              <Award className="size-4" />
+              <span>Certificate Setup</span>
+            </button>
             <NotificationBell
               notifications={adminNotifications}
               onSelect={handleSelectNotification}
@@ -1009,6 +1130,12 @@ export default function ProjectsWorkspace({
         }
       />
 
+      {isCertSetup ? (
+        <CertificateMasterSetupView
+          settings={effectiveCertMaster}
+          onSave={handleSaveCertMaster}
+        />
+      ) : (
       <section
         aria-label={directoryHeading}
         className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
@@ -1156,6 +1283,7 @@ export default function ProjectsWorkspace({
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

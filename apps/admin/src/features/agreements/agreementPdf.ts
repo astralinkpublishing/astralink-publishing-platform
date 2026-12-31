@@ -610,8 +610,8 @@ export async function buildAgreementPdfDocument(
   doc.text(preambleLines, margin, y);
   y += preambleLines.length * 4.2 + 4;
 
-  // ANNEXURE A: COMMERCIAL SCHEDULE
-  sectionHeading('Annexure A - Author & Publishing Package');
+  // SECTION 1: COMMERCIAL SCHEDULE
+  sectionHeading('1. Book Details & Selected Publishing Plan');
 
   const scheduleRows: [string, string][] = [
     ['Agreement Reference', `${a.id} (Revision ${a.snapshot.revision})`],
@@ -685,8 +685,8 @@ export async function buildAgreementPdfDocument(
   }
   y += 3;
 
-  // ANNEXURE B: PUBLISHING TERMS & LEGAL CLAUSES
-  sectionHeading(`Annexure B - Standard Publishing Terms (v${settings.defaultTermsVersion ?? 1})`);
+  // SECTION 2: PUBLISHING TERMS & LEGAL CLAUSES
+  sectionHeading(`2. Publishing Rights & Standard Terms (v${settings.defaultTermsVersion ?? 1})`);
   for (const clause of clauses) {
     const bodyLines = doc.splitTextToSize(pdfSafeText(clause.body), contentWidth);
     ensureSpace(8 + bodyLines.length * 4.2);
@@ -702,9 +702,10 @@ export async function buildAgreementPdfDocument(
     y += bodyLines.length * 4.2 + 3.2;
   }
 
-  // ANNEXURE C: SPECIAL CONDITIONS / ADDENDUM
-  if (a.approvedAddendumPoints || terms.specialClauses) {
-    sectionHeading('Annexure C - Mutually Agreed Special Conditions');
+  // SECTION 3: SPECIAL CONDITIONS / ADDENDUM
+  const hasLegacyAddendum = Boolean(a.approvedAddendumPoints || terms.specialClauses);
+  if (hasLegacyAddendum) {
+    sectionHeading('3. Promotional Discount & Agreed Variations');
     doc.setFont('times', 'normal');
     doc.setFontSize(9.3);
     doc.setTextColor(...INK);
@@ -723,7 +724,7 @@ export async function buildAgreementPdfDocument(
   }
 
   // EXECUTION & SIGNATURES
-  sectionHeading('Execution & Electronic Acceptance');
+  sectionHeading(`${hasLegacyAddendum ? '4' : '3'}. Execution & Electronic Acceptance`);
   ensureSpace(64);
 
   const boxGap = 8;
@@ -1075,8 +1076,8 @@ export async function buildCanonicalAgreementPdfDocument(
     y += 2;
   }
 
-  // Section 2: Master Annexure (Single-Paste Publishing Rights & Terms)
-  sectionHeading('2. Annexure - Publishing Rights & Terms');
+  // Section 2: Publishing Rights & Standard Terms
+  sectionHeading('2. Publishing Rights & Standard Terms');
   const fallbackMasterText = resolveMasterAnnexureText(input.settings);
   const rawLines = (cleanLegalBody || fallbackMasterText || 'Standard publishing terms will be finalized before signing.')
     .split('\n')
@@ -1084,7 +1085,7 @@ export async function buildCanonicalAgreementPdfDocument(
     .filter(Boolean);
 
   for (const line of rawLines) {
-    if (/^Annexure B\b/i.test(line)) continue;
+    if (/^(?:Annexure B\b|2\.\s*(?:Annexure|Publishing Rights))/i.test(line)) continue;
     const isSubheading = /^\d{1,2}\.\s/.test(line) && line.length <= 160;
     const wrapped = doc.splitTextToSize(pdfSafeText(line), contentWidth);
     ensureSpace(wrapped.length * 4.2 + (isSubheading ? 5 : 2));
@@ -1104,13 +1105,13 @@ export async function buildCanonicalAgreementPdfDocument(
     }
   }
 
-  // Optional Annexure C
+  // Optional Section 3: Promotional Discount & Agreed Variations
   const variations = [
     ...(input.variations ?? []),
     ...(input.specialConditions ? [['Special Conditions', input.specialConditions] as [string, string]] : []),
   ];
   if (variations.length > 0) {
-    sectionHeading('Annexure C - Mutually Agreed Variations');
+    sectionHeading('3. Promotional Discount & Agreed Variations');
     for (const [idx, [label, val]] of variations.entries()) {
       const valLines = doc.splitTextToSize(pdfSafeText(val), colValueW);
       const rowH = Math.max(6.2, valLines.length * 4.2 + 2.4);
@@ -1132,7 +1133,7 @@ export async function buildCanonicalAgreementPdfDocument(
   }
 
   // Execution & Signatures
-  sectionHeading('Execution & Electronic Acceptance');
+  sectionHeading(`${variations.length > 0 ? '4' : '3'}. Execution & Electronic Acceptance`);
   ensureSpace(62);
   const boxGap = 8;
   const boxW = (contentWidth - boxGap) / 2;

@@ -32,7 +32,7 @@ export function createAgreementPaymentService(deps){
      if(staffOnly)throw forbidden();
      assertAuthenticatedHolder(actor);
      const [request,account]=await Promise.all([get(read,'publishing_requests/'+id),get(read,'author_accounts/'+actor.uid)]);
-     if(!request||!account||account.firebaseUid!==actor.uid||!['linked','active'].includes(account.status)||account.identityProofMethod!=='invitation_acceptance'||!account.identityVerifiedAt||account.authorId!==request.authorId||account.verifiedEmail!==actor.email||request.authorEmail!==actor.email||!Array.isArray(account.linkedPublishingRequestIds)||!account.linkedPublishingRequestIds.includes(id)||(request.authorUid&&request.authorUid!==actor.uid))throw forbidden();
+     if(!request||!account||account.firebaseUid!==actor.uid||!['linked','active'].includes(account.status)||!['invitation_acceptance','authenticated_holder_link'].includes(account.identityProofMethod)||!account.identityVerifiedAt||account.authorId!==request.authorId||account.verifiedEmail!==actor.email||request.authorEmail!==actor.email||!Array.isArray(account.linkedPublishingRequestIds)||!account.linkedPublishingRequestIds.includes(id)||(request.authorUid&&request.authorUid!==actor.uid))throw forbidden();
    }else assertAuthorized(actor,'finance:manage');
    const {request,archive,terms,revision}=await readArchivedAgreement(read,id);
    if(holder&&(archive.authorUid!==actor.uid||archive.authorSignature.uid!==actor.uid))throw forbidden();
@@ -201,7 +201,7 @@ export function createAgreementPaymentService(deps){
 
      if(!profile||mapping?.firebaseUid!==uid||mapping.firebaseUidVerified!==true||
         account?.firebaseUid!==uid||account.authorId!==authorId||link?.authorId!==authorId||link.status==='revoked'||
-        account.identityProofMethod!=='invitation_acceptance'||!account.identityVerifiedAt||
+        !['invitation_acceptance','authenticated_holder_link'].includes(account.identityProofMethod)||!account.identityVerifiedAt||
         account.verifiedEmail!==request.authorEmail||!Array.isArray(account.linkedPublishingRequestIds)||
         !account.linkedPublishingRequestIds.includes(id)||!['linked','active'].includes(account.status)||
         archive.authorSignature.uid!==uid||(request.authorUid&&request.authorUid!==uid)){

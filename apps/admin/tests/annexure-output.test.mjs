@@ -20,7 +20,7 @@ test('master draft is reviewable, multilingual and within Firestore and studio l
   const html=render({...input,payload:{...payload,legalDocument:{text}}});
   assert.match(html,/अपूर्ण प्रवास/);
   assert.match(html,/Sample address/);
-  assert.doesNotMatch(html,/Annexure C · Agreed variations/);
+  assert.doesNotMatch(html,/3\. Promotional Discount &amp; Agreed Variations/);
 });
 
 test('both renderers use negotiated amounts and exclude internal records',()=>{
@@ -28,7 +28,7 @@ test('both renderers use negotiated amounts and exclude internal records',()=>{
     royaltyTerms:'100%',negotiatedDiscountPaise:149900,specialConditions:'Test <script> & print',
     flexiblePaymentSchedule:{installments:[{label:'Advance',amountPaise:165000}]}}}};
   for(const output of [render(customized),electronicAcceptanceText(customized),renderElectronicAcceptancePdf(customized).toString('latin1')]){
-    for(const value of ['6999.00','5500.00','1499.00','1650.00','75%','100%','Annexure C'])assert.ok(output.includes(value));
+    for(const value of ['6999.00','5500.00','1499.00','1650.00','75%','100%','3. Promotional Discount'])assert.ok(output.includes(value));
     assert.doesNotMatch(output,/Canonical Evidence|<pre>|authorUid|private-id|undefined/);
   }
   assert.doesNotMatch(render(customized),/<script>/);

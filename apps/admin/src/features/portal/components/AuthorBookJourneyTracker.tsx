@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   Barcode,
   BookOpen,
@@ -9,7 +8,6 @@ import {
   ChevronDown,
   Clock,
   Download,
-  ExternalLink,
   FileCheck2,
   FileSignature,
   FileText,
@@ -58,7 +56,8 @@ import AuthorBookProductionPanel from '../AuthorBookProductionPanel';
 import CanonicalAgreementReview from '../CanonicalAgreementReview';
 import PublishingPlansFlow, { type PreviewPlanRequestPayload } from './PublishingPlansFlow';
 import PortalBookCover from './PortalBookCover';
-import { Button, Dialog, Input, Status } from '@/design-system';
+import PortalJourneyStrip from './PortalJourneyStrip';
+import { Button, Input, Status } from '@/design-system';
 import { cn } from '@/lib/utils';
 
 export type TrackerMajorStepId = 'plan' | 'agreement' | 'payment' | 'project';
@@ -192,112 +191,6 @@ function MajorIconBadge({
       aria-hidden="true"
     >
       <Icon className="size-[19px]" strokeWidth={1.8} />
-    </span>
-  );
-}
-
-function SubStepChipStrip({
-  subSteps,
-  onSelect,
-}: {
-  subSteps: JourneySubStepSummary[];
-  onSelect: (subId: string) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5 border-t border-[#EEF2F6] bg-[#FAFBFD] px-4 py-3 sm:px-5">
-      {subSteps.map((sub) => {
-        const Icon = getSubStepIcon(sub.code);
-        const isDone = sub.status === 'done';
-        const isWarn = sub.status === 'changes_requested';
-        const isActive = sub.status === 'active' || sub.status === 'waiting';
-        return (
-          <button
-            key={sub.id}
-            type="button"
-            onClick={() => onSelect(sub.id)}
-            className={cn(
-              'inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66]',
-              isDone
-                ? 'border-[#BBF7D0] bg-[#ECFDF5] text-[#116344] hover:bg-[#DCFCE7]'
-                : isWarn
-                  ? 'border-[#F3D0B8] bg-[#FFF4EC] text-[#AD5528] hover:bg-[#FFECDD]'
-                  : isActive
-                    ? 'border-[#C7D7F2] bg-[#EEF3FB] text-[#0A2A66] hover:bg-[#E1EAF8]'
-                    : 'border-[#E5E9F0] bg-white text-[#64748B] hover:border-[#CBD5E1] hover:text-[#334155]',
-            )}
-          >
-            <Icon className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            <span className="tabular-nums opacity-75">{sub.code}</span>
-            <span>{sub.title}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function StepNode({
-  state,
-  number,
-  small = false,
-}: {
-  state: 'done' | 'active' | 'locked' | 'partial' | 'warning';
-  number: string | number;
-  small?: boolean;
-}) {
-  const sizeClass = small ? 'size-6 text-[11px]' : 'size-8 text-[12px]';
-  if (state === 'done') {
-    return (
-      <span
-        className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#116344] font-semibold text-white ring-4 ring-[#ECFDF5]',
-          sizeClass,
-        )}
-        aria-label="Completed"
-      >
-        <Check className={small ? 'size-3.5' : 'size-4'} strokeWidth={2.5} aria-hidden="true" />
-      </span>
-    );
-  }
-  if (state === 'warning' || state === 'partial') {
-    return (
-      <span
-        className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#AD5528] font-semibold text-white ring-4 ring-[#FFF4EC]',
-          sizeClass,
-        )}
-        aria-label={state === 'warning' ? 'Action needed' : 'Partially paid'}
-      >
-        {state === 'warning' ? (
-          <AlertCircle className={small ? 'size-3.5' : 'size-4'} aria-hidden="true" />
-        ) : (
-          number
-        )}
-      </span>
-    );
-  }
-  if (state === 'active') {
-    return (
-      <span
-        className={cn(
-          'relative z-10 grid shrink-0 place-items-center rounded-full bg-[#0A2A66] font-semibold text-white ring-4 ring-[#E6EEF9]',
-          sizeClass,
-        )}
-        aria-label="Current step"
-      >
-        {number}
-      </span>
-    );
-  }
-  return (
-    <span
-      className={cn(
-        'relative z-10 grid shrink-0 place-items-center rounded-full border border-[#D8E0EA] bg-[#F1F5F9] font-semibold tabular-nums text-[#94A3B8] ring-4 ring-white',
-        sizeClass,
-      )}
-      aria-label="Upcoming"
-    >
-      {number}
     </span>
   );
 }
@@ -954,11 +847,7 @@ export default function AuthorBookJourneyTracker({
   const [productionState, setProductionState] = useState<BookProductionState | null>(() =>
     project && isDemoMode ? getPreviewBookProduction(project, ops) : null,
   );
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteId, setInviteId] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [inviteBusy, setInviteBusy] = useState(false);
-  const [inviteError, setInviteError] = useState('');
+  // Online & linked authors no longer require invitation codes
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState('');
   const [resubmitName, setResubmitName] = useState(request?.authorName ?? author.name ?? '');
@@ -970,7 +859,7 @@ export default function AuthorBookJourneyTracker({
   const [resubmitBusy, setResubmitBusy] = useState(false);
   const [resubmitError, setResubmitError] = useState('');
 
-  const step3Ref = useRef<HTMLLIElement>(null);
+  const step3Ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setResubmitName(request?.authorName ?? author.name ?? '');
@@ -1073,58 +962,32 @@ export default function AuthorBookJourneyTracker({
     ],
   );
 
-  // Track which major & sub-steps are manually expanded; default strictly to the active step.
-  const [expandedMajors, setExpandedMajors] = useState<Partial<Record<TrackerMajorStepId, boolean>>>({});
+  const [activeMajorTab, setActiveMajorTab] = useState<TrackerMajorStepId>(
+    snapshot.currentMajorStep,
+  );
+  const prevMajorRef = useRef<TrackerMajorStepId>(snapshot.currentMajorStep);
+  useEffect(() => {
+    if (prevMajorRef.current !== snapshot.currentMajorStep) {
+      prevMajorRef.current = snapshot.currentMajorStep;
+      setActiveMajorTab(snapshot.currentMajorStep);
+    }
+  }, [snapshot.currentMajorStep]);
+
   const [expandedSubs, setExpandedSubs] = useState<Record<string, boolean>>({});
-
-  const isMajorOpen = (id: TrackerMajorStepId) =>
-    expandedMajors[id] ?? snapshot.currentMajorStep === id;
-  const toggleMajor = (id: TrackerMajorStepId) =>
-    setExpandedMajors((prev) => ({ ...prev, [id]: !isMajorOpen(id) }));
-
   const isSubOpen = (id: string) =>
     expandedSubs[id] ?? snapshot.activeSubStepId === id;
   const toggleSub = (id: string) =>
     setExpandedSubs((prev) => ({ ...prev, [id]: !isSubOpen(id) }));
 
-  const openMajorAndSub = (majorId: TrackerMajorStepId, subId: string) => {
-    setExpandedMajors((prev) => ({ ...prev, [majorId]: true }));
-    setExpandedSubs((prev) => ({ ...prev, [subId]: true }));
-  };
-
   const handleResetPlanChoice = () => {
     setSelectedPlan(null);
     setActivePlanId(undefined);
     setPlanPickerOpen(true);
-    setExpandedMajors((prev) => ({ ...prev, plan: true, agreement: false }));
+    setActiveMajorTab('plan');
   };
 
   const title =
     project?.title || reviewSummary?.bookTitle || request?.bookTitle || activeAgreement?.snapshot?.title || 'New Book';
-
-  async function handleAcceptInvitation(e: FormEvent) {
-    e.preventDefault();
-    if (!publishingApi || inviteBusy) return;
-    setInviteBusy(true);
-    setInviteError('');
-    try {
-      await publishingApi.acceptAgreementInvitation(
-        inviteId.trim(),
-        inviteCode.trim(),
-        crypto.randomUUID(),
-      );
-      setInviteOpen(false);
-      setInviteId('');
-      setInviteCode('');
-      onNotice?.('Invitation accepted. Loading your agreement and book workspace.');
-      onAccountLinked?.();
-      onRefresh?.();
-    } catch (err) {
-      setInviteError(err instanceof Error ? err.message : 'Unable to accept invitation.');
-    } finally {
-      setInviteBusy(false);
-    }
-  }
 
   async function handleDownloadSignedPdf() {
     if (pdfBusy) return;
@@ -1226,7 +1089,7 @@ export default function AuthorBookJourneyTracker({
               <button
                 type="button"
                 onClick={() => {
-                  setExpandedMajors((prev) => ({ ...prev, payment: true }));
+                  setActiveMajorTab('payment');
                   requestAnimationFrame(() =>
                     step3Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
                   );
@@ -1298,84 +1161,211 @@ export default function AuthorBookJourneyTracker({
         </section>
       </div>
 
-      {/* VERTICAL FLIPKART-STYLE TRACKER */}
-      <ol className="relative space-y-4" aria-label="Book publishing tracker">
-        {/* Continuous vertical connector rail */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-10 left-[15px] top-8 w-[2px] bg-[#E2E8F0] sm:left-[19px]"
-        />
+      {/* HORIZONTAL PARALLEL 4-STEP STRIP */}
+      <PortalJourneyStrip
+        activeTab={activeMajorTab}
+        onSelectTab={setActiveMajorTab}
+        steps={[
+          {
+            id: 'plan',
+            number: 1,
+            label: 'Plan Selection',
+            sublabel: snapshot.planDone
+              ? `${snapshot.planLabel}${snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}`
+              : 'Choose plan',
+            state: snapshot.planDone ? 'done' : 'active',
+          },
+          {
+            id: 'agreement',
+            number: 2,
+            label: 'Agreement',
+            sublabel: snapshot.agreementDone
+              ? 'Signed & Executed'
+              : request?.status === 'ready' || Boolean(reviewSummary && !reviewSummary.executed)
+                ? 'Ready for E-Sign'
+                : 'Review & E-Sign',
+            state: snapshot.agreementDone
+              ? 'done'
+              : request?.status === 'changes_requested'
+                ? 'warning'
+                : snapshot.planDone
+                  ? 'active'
+                  : 'upcoming',
+          },
+          {
+            id: 'payment',
+            number: 3,
+            label: 'Payments & GST Invoice',
+            sublabel: snapshot.paymentDone
+              ? 'Paid'
+              : !snapshot.agreementDone
+                ? '₹0 Due Before E-Sign'
+                : snapshot.paymentSummaryLabel,
+            state: snapshot.paymentDone
+              ? 'done'
+              : snapshot.paymentPartial
+                ? 'warning'
+                : snapshot.agreementDone
+                  ? 'active'
+                  : 'upcoming',
+          },
+          {
+            id: 'project',
+            number: 4,
+            label: 'Project',
+            sublabel: snapshot.projectDone
+              ? 'Published · 100%'
+              : snapshot.projectUnlocked
+                ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 7 Done`
+                : 'Production Steps',
+            state: snapshot.projectDone
+              ? 'done'
+              : snapshot.projectUnlocked
+                ? 'active'
+                : 'upcoming',
+          },
+        ]}
+      />
 
-        {/* ================================================================ */}
-        {/* STEP 1: PLAN SELECTION                                           */}
-        {/* ================================================================ */}
-        <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-plan">
-          <div className="pt-3.5 pl-0 sm:pl-1">
-            <StepNode state={snapshot.planDone ? 'done' : 'active'} number={1} />
-          </div>
-          <section
-            className={cn(
-              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
-              snapshot.planDone
-                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
-                : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
-            )}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!snapshot.planDone) {
-                    setPlanPickerOpen(true);
-                    setExpandedMajors((prev) => ({ ...prev, plan: true }));
-                  } else {
-                    toggleMajor('plan');
-                  }
-                }}
-                aria-expanded={isMajorOpen('plan')}
-                className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none cursor-pointer"
-              >
-                <MajorIconBadge icon={Layers} state={snapshot.planDone ? 'done' : 'active'} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#0F172A]">
-                    1. Plan Selection
-                  </h2>
-                  <p className="truncate text-[12.5px] text-[#64748B]">
-                    {snapshot.planDone
-                      ? `${snapshot.planLabel}${snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}`
-                      : 'Compare Orbit, Galaxy, Infinity, or Testing ₹0'}
-                  </p>
-                </div>
-                {snapshot.planDone && (
-                  <span className="ml-auto hidden rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344] sm:inline-flex">
-                    {snapshot.planLabel}{snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}
-                  </span>
-                )}
-              </button>
+      {/* ================================================================ */}
+      {/* TAB 1 PANEL: PLAN SELECTION                                      */}
+      {/* ================================================================ */}
+      {activeMajorTab === 'plan' && (
+        <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <MajorIconBadge icon={Layers} state={snapshot.planDone ? 'done' : 'active'} />
+              <div>
+                <h2 className="text-sm font-semibold text-[#0F172A]">1. Plan Selection</h2>
+                <p className="text-xs text-[#64748B]">
+                  {snapshot.planDone
+                    ? `${snapshot.planLabel}${snapshot.planPriceLabel ? ` · ${snapshot.planPriceLabel}` : ''}`
+                    : 'Choose your publishing package'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
               {snapshot.planDone && !request && !reviewSummary && !project && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="min-h-[36px]"
-                  onClick={handleResetPlanChoice}
-                >
-                  Change
+                <Button size="sm" variant="secondary" onClick={handleResetPlanChoice}>
+                  Change Plan
                 </Button>
               )}
               {snapshot.planDone && (
-                <button
-                  type="button"
-                  aria-label="Toggle plan details"
-                  onClick={() => toggleMajor('plan')}
-                  className="grid size-8 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
-                >
-                  <ChevronDown className={cn('size-4 transition-transform', isMajorOpen('plan') && 'rotate-180')} />
-                </button>
+                <Button size="sm" variant="primary" onClick={() => setActiveMajorTab('agreement')}>
+                  Go to 2. Agreement →
+                </Button>
               )}
             </div>
+          </div>
 
-            {((!snapshot.planDone && planPickerOpen) || (isMajorOpen('plan') && !request && !reviewSummary && !project)) && (
-              <div className="border-t border-[#EEF2F6] bg-[#FAFBFD] p-4 sm:p-5">
+          {(!request && !reviewSummary && !project && planPickerOpen) ? (
+            <div className="p-4 sm:p-5">
+              <PublishingPlansFlow
+                embedded
+                initialPlanId={selectedPlan?.planId ?? activePlanId}
+                intakeUid={intakeUid}
+                defaultAuthorName={author.name}
+                defaultAuthorPhone={author.whatsappNumber || author.mobileNumber || ''}
+                defaultAuthorPenName={author.penName || ''}
+                defaultAuthorAddress={author.address || author.location || ''}
+                connected={connected}
+                publishingApi={publishingApi}
+                isAdditionalBook={Boolean(project)}
+                onPlanSelected={(plan) => {
+                  setSelectedPlan(plan);
+                  setActivePlanId(plan.planId);
+                  setActiveMajorTab('agreement');
+                  setExpandedSubs((prev) => ({ ...prev, '2.1': true }));
+                }}
+                onChangePlan={handleResetPlanChoice}
+                onSubmittedConnected={(res) => {
+                  onNotice?.(`${res.planName} agreement submitted for "${res.bookTitle}".`);
+                  onSubmittedRequest?.(res);
+                }}
+                onSubmitPreviewRequest={onSubmitPreviewRequest}
+                onCancel={onBackToBooks}
+              />
+            </div>
+          ) : (
+            <div className="p-5 space-y-3 text-xs text-[#334155]">
+              <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-4 sm:grid-cols-4">
+                <div>
+                  <dt className="text-[11px] text-[#64748B]">Selected Plan</dt>
+                  <dd className="mt-0.5 text-sm font-bold text-[#0A2A66]">{snapshot.planLabel || '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-[#64748B]">Contract Fee</dt>
+                  <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[#0F172A]">
+                    {snapshot.planPriceLabel || (snapshot.agreedTotalPaise ? formatPaise(snapshot.agreedTotalPaise) : '₹0')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-[#64748B]">Author Copies</dt>
+                  <dd className="mt-0.5 text-sm font-semibold tabular-nums text-[#0F172A]">
+                    {request?.includedAuthorCopies ?? activeAgreement?.snapshot?.terms?.authorCopiesIncluded ?? 0}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-[#64748B]">Timeline</dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-[#0F172A]">
+                    {request?.publishingTimeline || 'Standard'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ================================================================ */}
+      {/* TAB 2 PANEL: AGREEMENT (2.1, 2.2, 2.3)                           */}
+      {/* ================================================================ */}
+      {activeMajorTab === 'agreement' && (
+        <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <MajorIconBadge
+                icon={FileSignature}
+                state={
+                  snapshot.agreementDone
+                    ? 'done'
+                    : !snapshot.planDone
+                      ? 'upcoming'
+                      : request?.status === 'changes_requested'
+                        ? 'warning'
+                        : 'active'
+                }
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-[#0F172A]">2. Publishing Agreement</h2>
+                <p className="text-xs text-[#64748B]">
+                  {snapshot.agreementDone
+                    ? 'Signed & executed · Official copy archived'
+                    : '₹0 payable before agreement signing'}
+                </p>
+              </div>
+            </div>
+            {snapshot.agreementDone && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={pdfBusy || Boolean(downloadingId && downloadingId === activeAgreement?.id)}
+                leadingIcon={<Download className="size-3.5" />}
+                onClick={() => void handleDownloadSignedPdf()}
+              >
+                Download Signed PDF
+              </Button>
+            )}
+          </div>
+
+          <div className="space-y-2.5 bg-[#F8FAFC]/60 p-3.5 sm:p-4">
+            {/* 2.1 Book Details & Draft Review */}
+            <SubStepAccordion
+              subStep={snapshot.agreementSubSteps[0]}
+              expanded={isSubOpen('2.1')}
+              onToggle={() => toggleSub('2.1')}
+            >
+              {!request && !reviewSummary && !project && !activeAgreement && snapshot.planDone ? (
                 <PublishingPlansFlow
                   embedded
                   initialPlanId={selectedPlan?.planId ?? activePlanId}
@@ -1390,8 +1380,6 @@ export default function AuthorBookJourneyTracker({
                   onPlanSelected={(plan) => {
                     setSelectedPlan(plan);
                     setActivePlanId(plan.planId);
-                    setExpandedMajors((prev) => ({ ...prev, plan: false, agreement: true }));
-                    setExpandedSubs((prev) => ({ ...prev, '2.1': true }));
                   }}
                   onChangePlan={handleResetPlanChoice}
                   onSubmittedConnected={(res) => {
@@ -1399,619 +1387,334 @@ export default function AuthorBookJourneyTracker({
                     onSubmittedRequest?.(res);
                   }}
                   onSubmitPreviewRequest={onSubmitPreviewRequest}
-                  onCancel={onBackToBooks}
+                  onCancel={handleResetPlanChoice}
                 />
-              </div>
-            )}
-          </section>
-        </li>
-
-        {/* ================================================================ */}
-        {/* STEP 2: AGREEMENT (2.1, 2.2, 2.3)                                */}
-        {/* ================================================================ */}
-        <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-agreement">
-          <div className="pt-3.5 pl-0 sm:pl-1">
-            <StepNode
-              state={
-                snapshot.agreementDone
-                  ? 'done'
-                  : !snapshot.planDone
-                    ? 'locked'
-                    : request?.status === 'changes_requested'
-                      ? 'warning'
-                      : 'active'
-              }
-              number={2}
-            />
-          </div>
-          <section
-            className={cn(
-              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
-              snapshot.agreementDone
-                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
-                : !snapshot.planDone
-                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
-                  : request?.status === 'changes_requested'
-                    ? 'border-[#F3D0B8] bg-white shadow-[0_8px_24px_-14px_rgba(173,85,40,0.2)]'
-                    : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => toggleMajor('agreement')}
-              aria-expanded={isMajorOpen('agreement')}
-              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <MajorIconBadge
-                  icon={FileSignature}
-                  state={
-                    snapshot.agreementDone
-                      ? 'done'
-                      : !snapshot.planDone
-                        ? 'upcoming'
-                        : request?.status === 'changes_requested'
-                          ? 'warning'
-                          : 'active'
-                  }
-                />
-                <div className="min-w-0">
-                  <h2
-                    className={cn(
-                      'text-[15.5px] font-semibold tracking-[-0.01em]',
-                      !snapshot.planDone ? 'text-[#64748B]' : 'text-[#0F172A]',
+              ) : !request && !reviewSummary && !project && !activeAgreement ? (
+                <p className="text-[13px] text-[#64748B]">
+                  Select a publishing plan in Step 1 to enter your book details and preview your draft publishing agreement.
+                </p>
+              ) : request?.returnedNote ? (
+                <form onSubmit={handleResubmitReturned} className="space-y-3">
+                  <div className="rounded-xl border border-[#F3D0B8] bg-[#FFF4EC] p-3 text-[13px] text-[#7C3A16]">
+                    <strong>Admin requested changes:</strong> {request.returnedNote}
+                  </div>
+                  {resubmitError && <p role="alert" className="text-[13px] text-[#B42318]">{resubmitError}</p>}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input
+                      label="Author name"
+                      value={resubmitName}
+                      disabled={request.identityLocked || resubmitBusy}
+                      onChange={(e) => setResubmitName(e.target.value)}
+                      required
+                    />
+                    <Input
+                      label="Phone"
+                      value={resubmitPhone}
+                      disabled={resubmitBusy}
+                      onChange={(e) => setResubmitPhone(e.target.value)}
+                    />
+                    <Input
+                      label="Book title"
+                      value={resubmitTitle}
+                      disabled={resubmitBusy}
+                      onChange={(e) => setResubmitTitle(e.target.value)}
+                      required
+                      className="sm:col-span-2"
+                    />
+                  </div>
+                  <label className="block space-y-1 text-[13px] font-medium text-[#334155]">
+                    Notes / updates for Astralink
+                    <textarea
+                      rows={3}
+                      value={resubmitNotes}
+                      disabled={resubmitBusy}
+                      onChange={(e) => setResubmitNotes(e.target.value)}
+                      className="w-full rounded-lg border border-[#D4DAE3] bg-white px-3 py-2 text-[14px]"
+                    />
+                  </label>
+                  <Button type="submit" variant="primary" size="sm" loading={resubmitBusy}>
+                    Resubmit details
+                  </Button>
+                </form>
+              ) : request ? (
+                <div className="space-y-3 text-[13.5px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Status
+                      tone={
+                        snapshot.agreementSubSteps[0].status === 'done'
+                          ? 'success'
+                          : request.status === 'changes_requested'
+                            ? 'warning'
+                            : 'info'
+                      }
+                      label={
+                        snapshot.agreementSubSteps[0].status === 'done'
+                          ? 'Approved for E-Sign'
+                          : request.status === 'received'
+                            ? 'Submitted · Awaiting Publisher Sign'
+                            : 'In Review'
+                      }
+                    />
+                    {request.updatedAt && (
+                      <span className="text-[12px] text-[#64748B]">
+                        Updated {formatShortDate(request.updatedAt)}
+                      </span>
                     )}
-                  >
-                    2. Agreement
-                  </h2>
-                  <p className={cn('truncate text-[12.5px]', !snapshot.planDone ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
-                    {snapshot.agreementDone
-                      ? 'Signed & executed · Download PDF'
-                      : !snapshot.planDone
-                        ? 'Draft review, E-Sign & signed copy'
-                        : `${snapshot.agreementSubSteps.filter((s) => s.status === 'done').length} of 3 sub-steps complete`}
-                  </p>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[#F8FAFC] p-3.5 text-[13px] sm:grid-cols-4">
+                    <div>
+                      <dt className="text-[11.5px] text-[#64748B]">Plan</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A]">{request.planName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11.5px] text-[#64748B]">Contract Fee (Later)</dt>
+                      <dd className="mt-0.5 font-semibold tabular-nums text-[#0F172A]">
+                        {request.agreedAmountPaise ? formatPaise(request.agreedAmountPaise) : '₹0'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11.5px] text-[#64748B]">Due Today</dt>
+                      <dd className="mt-0.5 font-bold tabular-nums text-[#166534]">₹0.00</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11.5px] text-[#64748B]">Timeline</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A]">
+                        {request.publishingTimeline || 'Standard'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {(request.manuscriptSummary || request.customRequirements) && (
+                    <div className="space-y-1 text-[13px] text-[#475569]">
+                      {request.manuscriptSummary && <p>{request.manuscriptSummary}</p>}
+                      {request.customRequirements && <p>Notes: {request.customRequirements}</p>}
+                    </div>
+                  )}
+                  {samplePdfInput && !snapshot.agreementDone && request.status !== 'ready' && (
+                    <AgreementPdfPreview
+                      pdfInput={samplePdfInput}
+                      title="Draft Publishing Agreement"
+                      subtitle={`${request.planName} · ${request.bookTitle}`}
+                      statusLabel={request.status === 'changes_requested' ? 'Changes requested' : 'Awaiting Publisher Review'}
+                      statusTone="draft"
+                      downloadLabel="Download Draft PDF"
+                      onDownload={async () => {
+                        const { downloadCanonicalAgreementDraftPdf } = await import('../../agreements/agreementPdf');
+                        await downloadCanonicalAgreementDraftPdf(samplePdfInput);
+                      }}
+                    />
+                  )}
                 </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {snapshot.agreementDone ? (
+              ) : (
+                <p className="text-[13px] text-[#64748B]">
+                  Your book details and draft agreement have been verified.
+                </p>
+              )}
+            </SubStepAccordion>
+
+            {/* 2.2 Digital Signature / E-Sign */}
+            <SubStepAccordion
+              subStep={snapshot.agreementSubSteps[1]}
+              expanded={isSubOpen('2.2')}
+              onToggle={() => toggleSub('2.2')}
+            >
+              {isConnectedApi && publishingApi && effectiveAgreementId ? (
+                <CanonicalAgreementReview
+                  embedded
+                  api={publishingApi}
+                  initialAgreementId={effectiveAgreementId}
+                  onOpenProfile={onOpenProfile}
+                  onAccountLinked={() => {
+                    onAccountLinked?.();
+                    onRefresh?.();
+                  }}
+                  onExecuted={() => {
+                    onRefresh?.();
+                  }}
+                />
+              ) : activeAgreement && project && onConfirmAgreement && onSignAgreement && onDownloadAgreementPdf ? (
+                <AuthorAgreementCard
+                  key={`${activeAgreement.id}:${activeAgreement.status}:${activeAgreement.snapshot.revision}`}
+                  project={project}
+                  agreement={activeAgreement}
+                  author={author}
+                  agreements={agreements}
+                  atNow={atNow}
+                  downloadingId={downloadingId}
+                  onDownloadPdf={onDownloadAgreementPdf}
+                  onConfirmAgreement={onConfirmAgreement}
+                  onSignAgreement={onSignAgreement}
+                  onOpenProfile={onOpenProfile}
+                  onError={(m) => onError?.(m)}
+                  onNotice={(m) => onNotice?.(m)}
+                />
+              ) : (
+                <p className="text-[13px] text-[#64748B]">
+                  The publisher-signed Agreement PDF and E-Sign pad unlock here as soon as Astralink reviews and signs your draft.
+                </p>
+              )}
+            </SubStepAccordion>
+
+            {/* 2.3 Signed Copy Access */}
+            <SubStepAccordion
+              subStep={snapshot.agreementSubSteps[2]}
+              expanded={isSubOpen('2.3')}
+              onToggle={() => toggleSub('2.3')}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 text-[13.5px]">
+                  <div className="flex items-center gap-2 font-semibold text-[#116344]">
+                    <FileSignature className="size-4" aria-hidden="true" />
+                    <span>Agreement executed &amp; archived</span>
+                  </div>
+                  <p className="text-[12.5px] text-[#64748B]">
+                    Saved permanently in Payments &amp; Documents.
+                  </p>
+                  {pdfError && <p role="alert" className="text-[12.5px] text-[#B42318]">{pdfError}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    variant="secondary"
-                    className="min-h-[36px]"
-                    loading={pdfBusy || Boolean(downloadingId && downloadingId === activeAgreement?.id)}
+                    variant="primary"
+                    loading={pdfBusy}
                     leadingIcon={<Download className="size-3.5" />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleDownloadSignedPdf();
-                    }}
+                    onClick={() => void handleDownloadSignedPdf()}
                   >
-                    Download PDF
+                    Download Signed PDF
                   </Button>
-                ) : !snapshot.planDone ? (
-                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
-                    Upcoming
-                  </span>
-                ) : null}
-                <ChevronDown
-                  className={cn(
-                    'size-4 transition-transform',
-                    !snapshot.planDone ? 'text-[#94A3B8]' : 'text-[#64748B]',
-                    isMajorOpen('agreement') && 'rotate-180',
+                  {onOpenPaymentsAndDocs && (
+                    <Button size="sm" variant="secondary" onClick={onOpenPaymentsAndDocs}>
+                      Payments &amp; Documents
+                    </Button>
                   )}
-                />
-              </div>
-            </button>
-
-            {/* Collapsed unblurred icon chip strip showing all 3 sub-steps clearly */}
-            {!isMajorOpen('agreement') && (
-              <SubStepChipStrip
-                subSteps={snapshot.agreementSubSteps}
-                onSelect={(subId) => openMajorAndSub('agreement', subId)}
-              />
-            )}
-
-            {isMajorOpen('agreement') && (
-              <div className="space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4">
-                {/* 2.1 Book Details & Draft Review */}
-                <SubStepAccordion
-                  subStep={snapshot.agreementSubSteps[0]}
-                  expanded={isSubOpen('2.1')}
-                  onToggle={() => toggleSub('2.1')}
-                >
-                  {!request && !reviewSummary && !project && !activeAgreement && snapshot.planDone ? (
-                    <PublishingPlansFlow
-                      embedded
-                      initialPlanId={selectedPlan?.planId ?? activePlanId}
-                      intakeUid={intakeUid}
-                      defaultAuthorName={author.name}
-                      defaultAuthorPhone={author.whatsappNumber || author.mobileNumber || ''}
-                      defaultAuthorPenName={author.penName || ''}
-                      defaultAuthorAddress={author.address || author.location || ''}
-                      connected={connected}
-                      publishingApi={publishingApi}
-                      isAdditionalBook={Boolean(project)}
-                      onPlanSelected={(plan) => {
-                        setSelectedPlan(plan);
-                        setActivePlanId(plan.planId);
-                      }}
-                      onChangePlan={handleResetPlanChoice}
-                      onSubmittedConnected={(res) => {
-                        onNotice?.(`${res.planName} agreement submitted for "${res.bookTitle}".`);
-                        onSubmittedRequest?.(res);
-                      }}
-                      onSubmitPreviewRequest={onSubmitPreviewRequest}
-                      onCancel={handleResetPlanChoice}
-                    />
-                  ) : !request && !reviewSummary && !project && !activeAgreement ? (
-                    <p className="text-[13px] text-[#64748B]">
-                      Select a publishing plan in Step 1 to enter your book details and preview your draft publishing agreement.
-                    </p>
-                  ) : request?.status === 'invitation_required' ? (
-                    <div className="space-y-3">
-                      <p className="text-[13.5px] text-[#334155]">
-                        Your agreement for <strong>{request.bookTitle}</strong> is approved. Enter the invitation ID and code sent to your email to unlock E-Sign.
-                      </p>
-                      <Button variant="primary" size="sm" onClick={() => setInviteOpen(true)}>
-                        Enter invitation code
-                      </Button>
-                    </div>
-                  ) : request?.returnedNote ? (
-                    <form onSubmit={handleResubmitReturned} className="space-y-3">
-                      <div className="rounded-xl border border-[#F3D0B8] bg-[#FFF4EC] p-3 text-[13px] text-[#7C3A16]">
-                        <strong>Admin requested changes:</strong> {request.returnedNote}
-                      </div>
-                      {resubmitError && <p role="alert" className="text-[13px] text-[#B42318]">{resubmitError}</p>}
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Input
-                          label="Author name"
-                          value={resubmitName}
-                          disabled={request.identityLocked || resubmitBusy}
-                          onChange={(e) => setResubmitName(e.target.value)}
-                          required
-                        />
-                        <Input
-                          label="Phone"
-                          value={resubmitPhone}
-                          disabled={resubmitBusy}
-                          onChange={(e) => setResubmitPhone(e.target.value)}
-                        />
-                        <Input
-                          label="Book title"
-                          value={resubmitTitle}
-                          disabled={resubmitBusy}
-                          onChange={(e) => setResubmitTitle(e.target.value)}
-                          required
-                          className="sm:col-span-2"
-                        />
-                      </div>
-                      <label className="block space-y-1 text-[13px] font-medium text-[#334155]">
-                        Notes / updates for Astralink
-                        <textarea
-                          rows={3}
-                          value={resubmitNotes}
-                          disabled={resubmitBusy}
-                          onChange={(e) => setResubmitNotes(e.target.value)}
-                          className="w-full rounded-lg border border-[#D4DAE3] bg-white px-3 py-2 text-[14px]"
-                        />
-                      </label>
-                      <Button type="submit" variant="primary" size="sm" loading={resubmitBusy}>
-                        Resubmit details
-                      </Button>
-                    </form>
-                  ) : request ? (
-                    <div className="space-y-3 text-[13.5px]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Status
-                          tone={
-                            snapshot.agreementSubSteps[0].status === 'done'
-                              ? 'success'
-                              : request.status === 'changes_requested'
-                                ? 'warning'
-                                : 'info'
-                          }
-                          label={
-                            snapshot.agreementSubSteps[0].status === 'done'
-                              ? 'Approved for E-Sign'
-                              : request.status === 'received'
-                                ? 'Request received'
-                                : 'In Review'
-                          }
-                        />
-                        {request.updatedAt && (
-                          <span className="text-[12px] text-[#64748B]">
-                            Updated {formatShortDate(request.updatedAt)}
-                          </span>
-                        )}
-                      </div>
-                      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-[#F8FAFC] p-3.5 text-[13px] sm:grid-cols-4">
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Plan</dt>
-                          <dd className="mt-0.5 font-semibold text-[#0F172A]">{request.planName}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Agreed fee</dt>
-                          <dd className="mt-0.5 font-semibold tabular-nums text-[#0F172A]">
-                            {request.agreedAmountPaise ? formatPaise(request.agreedAmountPaise) : '₹0'}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Author copies</dt>
-                          <dd className="mt-0.5 font-semibold tabular-nums text-[#0F172A]">
-                            {request.includedAuthorCopies ?? 0}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11.5px] text-[#64748B]">Timeline</dt>
-                          <dd className="mt-0.5 font-semibold text-[#0F172A]">
-                            {request.publishingTimeline || 'Standard'}
-                          </dd>
-                        </div>
-                      </dl>
-                      {(request.manuscriptSummary || request.customRequirements) && (
-                        <div className="space-y-1 text-[13px] text-[#475569]">
-                          {request.manuscriptSummary && <p>{request.manuscriptSummary}</p>}
-                          {request.customRequirements && <p>Notes: {request.customRequirements}</p>}
-                        </div>
-                      )}
-                      {samplePdfInput && (
-                        <details className="rounded-xl border border-[#DCE5F2] bg-white">
-                          <summary className="flex min-h-[44px] cursor-pointer items-center justify-between px-3.5 text-[13px] font-semibold text-[#0A2A66]">
-                            <span>View Sample Agreement PDF</span>
-                            <ChevronDown className="size-4 text-[#64748B]" aria-hidden="true" />
-                          </summary>
-                          <div className="border-t border-[#EEF2F6] p-3">
-                            <AgreementPdfPreview
-                              pdfInput={samplePdfInput}
-                              title="Sample Publishing Agreement"
-                              subtitle={`${request.planName} · ${request.bookTitle}`}
-                              statusLabel={request.status === 'changes_requested' ? 'Changes requested' : 'Sample draft'}
-                              statusTone="draft"
-                              downloadLabel="Download Sample PDF"
-                              onDownload={async () => {
-                                const { downloadCanonicalAgreementDraftPdf } = await import('../../agreements/agreementPdf');
-                                await downloadCanonicalAgreementDraftPdf(samplePdfInput);
-                              }}
-                            />
-                          </div>
-                        </details>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[13px] text-[#64748B]">
-                      Your book details and draft agreement have been verified.
-                    </p>
-                  )}
-                </SubStepAccordion>
-
-                {/* 2.2 Digital Signature / E-Sign */}
-                <SubStepAccordion
-                  subStep={snapshot.agreementSubSteps[1]}
-                  expanded={isSubOpen('2.2')}
-                  onToggle={() => toggleSub('2.2')}
-                >
-                  {isConnectedApi && publishingApi && effectiveAgreementId ? (
-                    <CanonicalAgreementReview
-                      embedded
-                      api={publishingApi}
-                      initialAgreementId={effectiveAgreementId}
-                      onOpenProfile={onOpenProfile}
-                      onAccountLinked={() => {
-                        onAccountLinked?.();
-                        onRefresh?.();
-                      }}
-                      onExecuted={() => {
-                        onRefresh?.();
-                      }}
-                    />
-                  ) : activeAgreement && project && onConfirmAgreement && onSignAgreement && onDownloadAgreementPdf ? (
-                    <AuthorAgreementCard
-                      key={`${activeAgreement.id}:${activeAgreement.status}:${activeAgreement.snapshot.revision}`}
-                      project={project}
-                      agreement={activeAgreement}
-                      author={author}
-                      agreements={agreements}
-                      atNow={atNow}
-                      downloadingId={downloadingId}
-                      onDownloadPdf={onDownloadAgreementPdf}
-                      onConfirmAgreement={onConfirmAgreement}
-                      onSignAgreement={onSignAgreement}
-                      onOpenProfile={onOpenProfile}
-                      onError={(m) => onError?.(m)}
-                      onNotice={(m) => onNotice?.(m)}
-                    />
-                  ) : (
-                    <p className="text-[13px] text-[#64748B]">
-                      The final Unicode Agreement PDF and E-Sign pad unlock here once Astralink approves your draft.
-                    </p>
-                  )}
-                </SubStepAccordion>
-
-                {/* 2.3 Signed Copy Access */}
-                <SubStepAccordion
-                  subStep={snapshot.agreementSubSteps[2]}
-                  expanded={isSubOpen('2.3')}
-                  onToggle={() => toggleSub('2.3')}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1 text-[13.5px]">
-                      <div className="flex items-center gap-2 font-semibold text-[#116344]">
-                        <FileSignature className="size-4" aria-hidden="true" />
-                        <span>Agreement executed &amp; archived</span>
-                      </div>
-                      <p className="text-[12.5px] text-[#64748B]">
-                        Saved permanently in Payments &amp; Documents.
-                      </p>
-                      {pdfError && <p role="alert" className="text-[12.5px] text-[#B42318]">{pdfError}</p>}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        loading={pdfBusy}
-                        leadingIcon={<Download className="size-3.5" />}
-                        onClick={() => void handleDownloadSignedPdf()}
-                      >
-                        Download Signed PDF
-                      </Button>
-                      {onOpenPaymentsAndDocs && (
-                        <Button size="sm" variant="secondary" onClick={onOpenPaymentsAndDocs}>
-                          Payments &amp; Documents
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </SubStepAccordion>
-              </div>
-            )}
-          </section>
-        </li>
-
-        {/* ================================================================ */}
-        {/* STEP 3: PAYMENT & GST INVOICE                                    */}
-        {/* ================================================================ */}
-        <li ref={step3Ref} className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-payment">
-          <div className="pt-3.5 pl-0 sm:pl-1">
-            <StepNode
-              state={
-                snapshot.paymentDone
-                  ? 'done'
-                  : snapshot.paymentPartial
-                    ? 'partial'
-                    : snapshot.agreementDone
-                      ? 'active'
-                      : 'locked'
-              }
-              number={3}
-            />
-          </div>
-          <section
-            className={cn(
-              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
-              snapshot.paymentDone
-                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
-                : !snapshot.agreementDone
-                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
-                  : snapshot.paymentPartial
-                    ? 'border-[#F3D0B8] bg-white shadow-[0_8px_24px_-14px_rgba(173,85,40,0.2)]'
-                    : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => toggleMajor('payment')}
-              aria-expanded={isMajorOpen('payment')}
-              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <MajorIconBadge
-                  icon={ReceiptIndianRupee}
-                  state={
-                    snapshot.paymentDone
-                      ? 'done'
-                      : snapshot.paymentPartial
-                        ? 'partial'
-                        : snapshot.agreementDone
-                          ? 'active'
-                          : 'upcoming'
-                  }
-                />
-                <div className="min-w-0">
-                  <h2
-                    className={cn(
-                      'text-[15.5px] font-semibold tracking-[-0.01em]',
-                      !snapshot.agreementDone ? 'text-[#64748B]' : 'text-[#0F172A]',
-                    )}
-                  >
-                    3. Payment &amp; GST Invoice
-                  </h2>
-                  <p className={cn('truncate text-[12.5px]', !snapshot.agreementDone ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
-                    {snapshot.paymentSummaryLabel}
-                  </p>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {snapshot.paymentDone ? (
-                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
-                    Paid
-                  </span>
-                ) : snapshot.paymentPartial ? (
-                  <span className="rounded-full bg-[#FFF4EC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#AD5528] tabular-nums">
-                    Partially Paid
-                  </span>
-                ) : !snapshot.agreementDone ? (
-                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
-                    Upcoming
-                  </span>
-                ) : null}
-                <ChevronDown
-                  className={cn(
-                    'size-4 transition-transform',
-                    !snapshot.agreementDone ? 'text-[#94A3B8]' : 'text-[#64748B]',
-                    isMajorOpen('payment') && 'rotate-180',
-                  )}
-                />
-              </div>
-            </button>
-
-            {!snapshot.agreementDone && !isMajorOpen('payment') && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#EEF2F6] bg-[#FAFBFD] px-4 py-2.5 text-[12px] text-[#64748B] sm:px-5">
-                <span>Full or partial installment</span>
-                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                <span>Razorpay checkout</span>
-                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                <span>₹0 Testing settlement</span>
-                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                <span>GST Invoice PDF</span>
-              </div>
-            )}
-
-            {isMajorOpen('payment') && (
-              <div
-                className={cn(
-                  'border-t p-4 sm:p-5',
-                  !snapshot.agreementDone ? 'border-[#E8EDF4] bg-[#F8FAFC] text-[#64748B]' : 'border-[#EEF2F6] bg-white',
-                )}
-              >
-                {isConnectedApi && publishingApi && effectiveAgreementId ? (
-                  <AgreementPaymentSummaryPanel
-                    key={effectiveAgreementId}
-                    compact
-                    load={async () => {
-                      const res = await publishingApi.getAgreementPaymentSummary(effectiveAgreementId);
-                      setPaymentSummary(res);
-                      return res;
-                    }}
-                    sandboxApi={publishingApi}
-                  />
-                ) : financeRecord ? (
-                  <div className="space-y-4">
-                    <AuthorPaymentBalance
-                      agreed={financeRecord.agreedPaise}
-                      received={financeRecord.receivedPaise}
-                      outstanding={financeRecord.outstandingPaise}
-                    />
-                    {financeRecord.installments.length > 0 && (
-                      <ul className="divide-y divide-[#EEF2F6] text-[13.5px]">
-                        {financeRecord.installments.map((inst) => (
-                          <li key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                            <span>
-                              <strong>{inst.label}</strong>
-                              <span className="ml-2 text-[12.5px] text-[#64748B]">Due {inst.dueDate}</span>
-                            </span>
-                            <span className="font-semibold tabular-nums">
-                              {formatInrPaise(inst.amountPaise)} · {inst.status}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {onOpenPaymentsAndDocs && (
-                      <Button size="sm" variant="secondary" onClick={onOpenPaymentsAndDocs}>
-                        View GST Invoices &amp; Receipts
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-[13px] text-[#64748B]">
-                    Payment installments, Razorpay checkout, and GST invoices appear here once your agreement is executed.
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-        </li>
-
-        {/* ================================================================ */}
-        {/* STEP 4: BOOK PROJECT (4.1 – 4.8)                                 */}
-        {/* ================================================================ */}
-        <li className="relative flex items-start gap-3 sm:gap-4" data-testid="tracker-step-project">
-          <div className="pt-3.5 pl-0 sm:pl-1">
-            <StepNode
-              state={
-                snapshot.projectDone
-                  ? 'done'
-                  : snapshot.projectUnlocked
-                    ? 'active'
-                    : 'locked'
-              }
-              number={4}
-            />
+            </SubStepAccordion>
           </div>
-          <section
-            className={cn(
-              'min-w-0 flex-1 overflow-hidden rounded-2xl border transition-all',
-              snapshot.projectDone
-                ? 'border-[#D9E2EC] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
-                : !snapshot.projectUnlocked
-                  ? 'border-[#E8EDF4] bg-[#F8FAFC]'
-                  : 'border-[#0A2A66]/30 bg-white ring-1 ring-[#0A2A66]/[0.06] shadow-[0_10px_28px_-14px_rgba(10,42,102,0.22)]',
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => toggleMajor('project')}
-              aria-expanded={isMajorOpen('project')}
-              className="flex min-h-[64px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F8FAFC] cursor-pointer sm:px-5"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <MajorIconBadge
-                  icon={BookOpen}
-                  state={
-                    snapshot.projectDone
-                      ? 'done'
-                      : snapshot.projectUnlocked
+        </section>
+      )}
+
+      {/* ================================================================ */}
+      {/* TAB 3 PANEL: PAYMENTS & GST INVOICE                              */}
+      {/* ================================================================ */}
+      {activeMajorTab === 'payment' && (
+        <section
+          ref={step3Ref}
+          className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <MajorIconBadge
+                icon={ReceiptIndianRupee}
+                state={
+                  snapshot.paymentDone
+                    ? 'done'
+                    : snapshot.paymentPartial
+                      ? 'partial'
+                      : snapshot.agreementDone
                         ? 'active'
                         : 'upcoming'
-                  }
-                />
-                <div className="min-w-0">
-                  <h2
-                    className={cn(
-                      'text-[15.5px] font-semibold tracking-[-0.01em]',
-                      !snapshot.projectUnlocked ? 'text-[#64748B]' : 'text-[#0F172A]',
-                    )}
-                  >
-                    4. Book Project
-                  </h2>
-                  <p className={cn('truncate text-[12.5px]', !snapshot.projectUnlocked ? 'text-[#94A3B8]' : 'text-[#64748B]')}>
-                    {snapshot.projectDone
-                      ? 'Published & live · 100% Complete'
-                      : snapshot.projectUnlocked
-                        ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 7 steps complete`
-                        : 'Activates after payment (partial or full)'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {snapshot.projectDone ? (
-                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#116344]">
-                    100% Complete
-                  </span>
-                ) : !snapshot.projectUnlocked ? (
-                  <span className="hidden rounded-full bg-[#EEF2F6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#64748B] sm:inline-flex">
-                    Upcoming
-                  </span>
-                ) : null}
-                <ChevronDown
-                  className={cn(
-                    'size-4 transition-transform',
-                    !snapshot.projectUnlocked ? 'text-[#94A3B8]' : 'text-[#64748B]',
-                    isMajorOpen('project') && 'rotate-180',
-                  )}
-                />
-              </div>
-            </button>
-
-            {!isMajorOpen('project') && (
-              <SubStepChipStrip
-                subSteps={snapshot.projectSubSteps}
-                onSelect={(subId) => openMajorAndSub('project', subId)}
+                }
               />
-            )}
+              <div>
+                <h2 className="text-sm font-semibold text-[#0F172A]">3. Payments &amp; GST Invoice</h2>
+                <p className="text-xs text-[#64748B]">{snapshot.paymentSummaryLabel}</p>
+              </div>
+            </div>
+            {snapshot.paymentDone ? (
+              <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#116344]">
+                Paid
+              </span>
+            ) : !snapshot.agreementDone ? (
+              <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-bold text-[#166534]">
+                ₹0 Due Right Now
+              </span>
+            ) : null}
+          </div>
 
-            {isMajorOpen('project') && (
-              <div className="space-y-2.5 border-t border-[#EEF2F6] bg-[#F8FAFC]/60 p-3.5 sm:p-4">
+          <div className="p-4 sm:p-5">
+            {!snapshot.agreementDone ? (
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-4 text-xs leading-relaxed text-[#166534]">
+                <strong>No payment is required right now (₹0 due today).</strong> Complete Step 2 (Agreement &amp; E-Sign) first; payment options and automated 18% GST invoices unlock here immediately after signing.
+              </div>
+            ) : isConnectedApi && publishingApi && effectiveAgreementId ? (
+              <AgreementPaymentSummaryPanel
+                key={effectiveAgreementId}
+                compact
+                load={async () => {
+                  const res = await publishingApi.getAgreementPaymentSummary(effectiveAgreementId);
+                  setPaymentSummary(res);
+                  return res;
+                }}
+                sandboxApi={publishingApi}
+              />
+            ) : financeRecord ? (
+              <div className="space-y-4">
+                <AuthorPaymentBalance
+                  agreed={financeRecord.agreedPaise}
+                  received={financeRecord.receivedPaise}
+                  outstanding={financeRecord.outstandingPaise}
+                />
+                {financeRecord.installments.length > 0 && (
+                  <ul className="divide-y divide-[#EEF2F6] text-[13.5px]">
+                    {financeRecord.installments.map((inst) => (
+                      <li key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                        <span>
+                          <strong>{inst.label}</strong>
+                          <span className="ml-2 text-[12.5px] text-[#64748B]">Due {inst.dueDate}</span>
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          {formatInrPaise(inst.amountPaise)} · {inst.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {onOpenPaymentsAndDocs && (
+                  <Button size="sm" variant="secondary" onClick={onOpenPaymentsAndDocs}>
+                    View GST Invoices &amp; Receipts
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <p className="text-[13px] text-[#64748B]">
+                Payment installments, Razorpay checkout, and GST invoices appear here once your agreement is executed.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* ================================================================ */}
+      {/* TAB 4 PANEL: BOOK PROJECT (4.1 – 4.7)                            */}
+      {/* ================================================================ */}
+      {activeMajorTab === 'project' && (
+        <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <MajorIconBadge
+                icon={BookOpen}
+                state={
+                  snapshot.projectDone
+                    ? 'done'
+                    : snapshot.projectUnlocked
+                      ? 'active'
+                      : 'upcoming'
+                }
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-[#0F172A]">4. Book Project</h2>
+                <p className="text-xs text-[#64748B]">
+                  {snapshot.projectDone
+                    ? 'Published & live · 100% Complete'
+                    : snapshot.projectUnlocked
+                      ? `${snapshot.projectSubSteps.filter((s) => s.status === 'done').length} of 7 steps complete`
+                      : 'Activates after agreement & initial payment'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 bg-[#F8FAFC]/60 p-3.5 sm:p-4">
                 {/* 4.1 Manuscript */}
                 <SubStepAccordion
                   subStep={snapshot.projectSubSteps[0]}
@@ -2205,53 +1908,9 @@ export default function AuthorBookJourneyTracker({
                     </p>
                   )}
                 </SubStepAccordion>
-              </div>
-            )}
-          </section>
-        </li>
-      </ol>
-
-      {/* Invitation Acceptance Modal */}
-      <Dialog
-        open={inviteOpen}
-        onOpenChange={(open) => {
-          if (!inviteBusy) setInviteOpen(open);
-        }}
-        title="Accept invitation"
-        maxWidth="sm"
-      >
-        <form className="space-y-3" onSubmit={handleAcceptInvitation}>
-          {inviteError && <p role="alert" className="text-[13px] text-[#B42318]">{inviteError}</p>}
-          <p className="text-[13px] text-[#64748B]">
-            Enter the invitation ID and private code sent to your email address.
-          </p>
-          <Input
-            label="Invitation ID"
-            value={inviteId}
-            onChange={(e) => setInviteId(e.target.value)}
-            maxLength={64}
-            disabled={inviteBusy}
-            required
-          />
-          <Input
-            label="Invitation code"
-            value={inviteCode}
-            onChange={(e) => setInviteCode(e.target.value)}
-            maxLength={128}
-            disabled={inviteBusy}
-            required
-          />
-          <Button
-            type="submit"
-            variant="primary"
-            className="min-h-[44px] w-full"
-            loading={inviteBusy}
-            disabled={!inviteId.trim() || !inviteCode.trim()}
-          >
-            Accept invitation
-          </Button>
-        </form>
-      </Dialog>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -164,7 +164,8 @@ export function buildUnicodeAgreementHtml(input,{latinFontUri,devanagariFontUri}
   const documentBody=bodyText.split(/\n/).map(line=>{
     const trimmed=line.trim();
     if(!trimmed)return '';
-    const tag=trimmed.startsWith('Annexure B ·')?'h2':/^\d{1,2}\.\s/.test(trimmed)?'h3':'p';
+    if(/^(?:Annexure B\b|2\.\s*(?:Annexure|Publishing Rights))/i.test(trimmed))return '';
+    const tag=/^\d{1,2}\.\s/.test(trimmed)?'h3':'p';
     return '<'+tag+'>'+escapeHtml(trimmed)+'</'+tag+'>';
   }).filter(Boolean).join('');
 
@@ -277,7 +278,7 @@ ${watermarkHtml}
     </div>
   </section>
 
-  <h2>Annexure A · Author &amp; publishing package</h2>
+  <h2>1. Book Details &amp; Selected Publishing Plan</h2>
   ${table([...compactRows,['Revision',payload.approvedRevision],['Reference',executionRef]])}
 
   ${(servicesList.length||deliverablesList.length)?`<div class="scope-grid">
@@ -285,11 +286,12 @@ ${watermarkHtml}
     ${deliverablesList.length?`<div class="scope-card"><h4 class="scope-title">Deliverables</h4><ul class="scope-list">${deliverablesList.map(d=>'<li>'+escapeHtml(d)+'</li>').join('')}</ul></div>`:''}
   </div>`:''}
 
+  <h2>2. Publishing Rights &amp; Standard Terms</h2>
   <article>${documentBody}</article>
 
-  ${changes.length?'<h2>Annexure C · Agreed variations</h2>'+table(changes):''}
+  ${changes.length?'<h2>3. Promotional Discount &amp; Agreed Variations</h2>'+table(changes):''}
 
-  <h2>Electronic acceptance</h2>
+  <h2>${changes.length?'4':'3'}. Execution &amp; Electronic Acceptance</h2>
   <div class="sig-grid">
     ${renderSignatureCard(`For ${publisherName} (Publisher)`,publisherSignature,isExecuted)}
     ${renderSignatureCard('For the Author',authorSignature,isExecuted)}

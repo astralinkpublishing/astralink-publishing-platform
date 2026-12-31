@@ -82,7 +82,7 @@ export async function reserveAgreementFinanceProject(db,actor,requestId,input,cl
       get(tx.get,'projects/'+id),get(tx.get,'project_payment_plans/'+id),get(tx.get,'ppms_trusted_completion_evidence/'+id)]);
     if(!profile||mapping?.firebaseUid!==uid||mapping.firebaseUidVerified!==true||account?.firebaseUid!==uid||
        account.authorId!==authorId||link?.authorId!==authorId||link.status==='revoked'||
-       account.identityProofMethod!=='invitation_acceptance'||!account.identityVerifiedAt||
+       !['invitation_acceptance','authenticated_holder_link'].includes(account.identityProofMethod)||!account.identityVerifiedAt||
        account.verifiedEmail!==request.authorEmail||!Array.isArray(account.linkedPublishingRequestIds)||
        !account.linkedPublishingRequestIds.includes(requestId)||!['linked','active'].includes(account.status)||
        archive.authorSignature.uid!==uid||(request.authorUid&&request.authorUid!==uid))throw fail('Verified linked author identity is required.');

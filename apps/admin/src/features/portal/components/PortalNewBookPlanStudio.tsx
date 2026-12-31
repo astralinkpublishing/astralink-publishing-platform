@@ -2,12 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   FileSignature,
+  ShieldCheck,
   Tag,
 } from 'lucide-react';
 import type { PublishingOperationsAdapter } from '../../../backend/publishingOperations';
 import type { Author } from '../../authors/crmModel';
+import AgreementPdfPreview from '../../agreements/AgreementPdfPreview';
+import {
+  DEFAULT_AGREEMENT_CLAUSES,
+  clausesToAnnexureBText,
+} from '../../agreements/agreementModel';
+import type { CanonicalAgreementPdfInput } from '../../agreements/agreementPdf';
 import { formatInrPaise } from '../../finance/financeModel';
 import {
   computePlanTaxBreakdown,
@@ -21,6 +29,7 @@ import type {
   PlanGstMode,
   PlanSeriesKind,
 } from '../../plans/planCatalogModel';
+import PortalJourneyStrip, { type PortalJourneyStepId } from './PortalJourneyStrip';
 import { Button, Input, Select } from '@/design-system';
 import { cn } from '@/lib/utils';
 
@@ -68,6 +77,20 @@ export default function PortalNewBookPlanStudio({
   const [plansLoadedFromApi, setPlansLoadedFromApi] = useState(
     !(connected && !isDemoMode && publishingApi?.configured),
   );
+  const [templateTermsText, setTemplateTermsText] = useState<string>(() =>
+    clausesToAnnexureBText(DEFAULT_AGREEMENT_CLAUSES),
+  );
+  const [publisherMeta, setPublisherMeta] = useState<{
+    publisherName?: string;
+    registeredAddress?: string;
+    gstin?: string;
+    publisherEmail?: string;
+    publisherPhone?: string;
+    publisherWebsite?: string;
+    jurisdiction?: string;
+  }>({});
+
+  const [activeTab, setActiveTab] = useState<PortalJourneyStepId>('plan');
 
   const requestedUrlPlan = useMemo(() => {
     if (initialPlanId?.trim()) return initialPlanId.trim().toLowerCase();
@@ -117,9 +140,7 @@ export default function PortalNewBookPlanStudio({
   const [submitErr, setSubmitErr] = useState('');
 
   useEffect(() => {
-    if (requestedUrlPlan) {
-      setSelectedPlanId(requestedUrlPlan);
-    }
+    if (requestedUrlPlan) setSelectedPlanId(requestedUrlPlan);
   }, [requestedUrlPlan]);
 
   useEffect(() => {
@@ -136,8 +157,32 @@ export default function PortalNewBookPlanStudio({
         : Promise.resolve(null),
     ])
       .then(([res, publicRes]) => {
-        if (!alive || !Array.isArray(res?.plans) || res.plans.length === 0) {
-          if (alive) setPlansLoadedFromApi(true);
+        if (!alive) return;
+        if (res?.agreementTemplate) {
+          const tpl = res.agreementTemplate;
+          setPublisherMeta({
+            publisherName: tpl.publisherName,
+            registeredAddress: tpl.registeredAddress,
+            gstin: tpl.gstin,
+            publisherEmail: tpl.publisherEmail,
+            publisherPhone: tpl.publisherPhone,
+            publisherWebsite: tpl.publisherWebsite,
+            jurisdiction: tpl.jurisdiction,
+          });
+          if (Array.isArray(tpl.termsSections) && tpl.termsSections.length > 0) {
+            setTemplateTermsText(
+              tpl.termsSections
+                .map((c, idx) =>
+                  c.heading
+                    ? `${/^\d+\./.test(c.heading) ? c.heading : `${idx + 1}. ${c.heading}`}\n${c.body}`
+                    : c.body,
+                )
+                .join('\n\n'),
+            );
+          }
+        }
+        if (!Array.isArray(res?.plans) || res.plans.length === 0) {
+          setPlansLoadedFromApi(true);
           return;
         }
         const publicById = new Map<string, ManagedPublishingPlan>();
@@ -262,9 +307,7 @@ export default function PortalNewBookPlanStudio({
           body: JSON.stringify({ planId: activePlan.planId, promoCode: code }),
         });
         const body = await r.json();
-        if (!r.ok) {
-          throw new Error(body?.error || 'Invalid or expired promo code.');
-        }
+        if (!r.ok) throw new Error(body?.error || 'Invalid or expired promo code.');
         const discount = Math.max(0, Number(body.discountPaise ?? 0));
         setAppliedPromo({
           code: body.code || code,
@@ -320,16 +363,89 @@ export default function PortalNewBookPlanStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCodeFromUrl, plansLoadedFromApi, activePlan?.planId]);
 
-  async function handleSubmit(e: FormEvent) {
+  const draftPdfInput = useMemo<CanonicalAgreementPdfInput | null>(() => {
+    if (!activePlan || !breakdown) return null;
+    const variations: Array<[string, string]> = [];
+    if (appliedPromo && breakdown.discountPaise > 0) {
+      variations.push([
+        `Promotional Discount (${appliedPromo.code})`,
+        `- INR ${(breakdown.discountPaise / 100).toFixed(2)}`,
+      ]);
+    }
+    return {
+      agreementId: 'DRAFT-PREVIEW',
+      revision: 1,
+      authorId: author.id.startsWith('USER-') ? null : author.id,
+      bookTitle: bookTitle.trim() || 'Untitled Book Project',
+      bookLanguage: language.trim() || undefined,
+      bookGenre: genre.trim() || undefined,
+      authorName: author.name,
+      authorEmail: author.portalEmail || '',
+      authorPhone: authorPhone.trim() || undefined,
+      penName: author.penName || undefined,
+      billingAddress: author.address || author.location || undefined,
+      planName: activePlan.planName,
+      basePricePaise: breakdown.enteredPricePaise,
+      agreedAmountPaise: breakdown.netEnteredPaise,
+      includedAuthorCopies: activePlan.includedAuthorCopies,
+      royaltyTerms: activePlan.royaltyTerms,
+      publishingTimeline: activePlan.publishingTimeline,
+      paymentScheduleSummary: 'Payable only after agreement signing (INR 0.00 due today)',
+      includedServices: activePlan.includedServices,
+      deliverables: activePlan.deliverables,
+      customRequirements: customNotes.trim() || undefined,
+      variations,
+      legalText: templateTermsText,
+      executed: false,
+      settings: {
+        publisherName: publisherMeta.publisherName || 'Astralink Publishing',
+        registeredAddress: publisherMeta.registeredAddress || 'Jaipur, Rajasthan, India',
+        gstin: publisherMeta.gstin || '',
+        publisherEmail: publisherMeta.publisherEmail || 'publishing@astralink.in',
+        publisherPhone: publisherMeta.publisherPhone || '',
+        publisherWebsite: publisherMeta.publisherWebsite || 'astralink.in',
+        jurisdiction: publisherMeta.jurisdiction || 'Jaipur, Rajasthan',
+        publisherTagline: '',
+        signatoryName: 'Authorized Signatory',
+        signatoryDesignation: 'Astralink Publishing',
+        adminSignatureDataUrl: '',
+        defaultTermsSections: [...DEFAULT_AGREEMENT_CLAUSES],
+      },
+    };
+  }, [
+    activePlan,
+    breakdown,
+    appliedPromo,
+    author,
+    bookTitle,
+    language,
+    genre,
+    authorPhone,
+    customNotes,
+    templateTermsText,
+    publisherMeta,
+  ]);
+
+  function handleContinueToAgreement(e: FormEvent) {
     e.preventDefault();
-    if (!activePlan || !bookTitle.trim()) return;
+    if (!bookTitle.trim()) {
+      setSubmitErr('Enter your working book title to preview the agreement.');
+      return;
+    }
+    setSubmitErr('');
+    setActiveTab('agreement');
+  }
+
+  async function handleConfirmAndSubmit() {
+    if (!activePlan || !bookTitle.trim()) {
+      setActiveTab('plan');
+      setSubmitErr('Enter your working book title first.');
+      return;
+    }
     setSubmitErr('');
     setSubmitting(true);
     try {
-      const promoNote = appliedPromo
-        ? `[Promo Code: ${appliedPromo.code} | Discount: ${formatInrPaise(appliedPromo.discountPaise)}]`
-        : '';
-      const combinedNotes = [customNotes.trim(), promoNote].filter(Boolean).join(' ');
+      const cleanAuthorNote = customNotes.trim();
 
       if (connected && !isDemoMode && publishingApi?.configured && activePlan.version) {
         const res = await publishingApi.createWebsitePublishingRequest({
@@ -341,8 +457,8 @@ export default function PortalNewBookPlanStudio({
           bookTitle: bookTitle.trim(),
           language: language.trim() || undefined,
           genre: genre.trim() || undefined,
-          requirements: combinedNotes || undefined,
-          planCustomizationComment: combinedNotes || undefined,
+          requirements: cleanAuthorNote || undefined,
+          planCustomizationComment: cleanAuthorNote || undefined,
           ...(appliedPromo && typeof appliedPromo.revision === 'number'
             ? { promoCode: appliedPromo.code, promoRevision: appliedPromo.revision }
             : {}),
@@ -361,7 +477,7 @@ export default function PortalNewBookPlanStudio({
           authorPhone: authorPhone.trim(),
           bookTitle: bookTitle.trim(),
           language: language.trim() || 'Hindi',
-          planCustomizationComment: combinedNotes,
+          planCustomizationComment: cleanAuthorNote,
           agreementCustomizationComment: '',
         });
       }
@@ -374,9 +490,11 @@ export default function PortalNewBookPlanStudio({
     }
   }
 
+  const planStepDone = Boolean(activePlan && bookTitle.trim() && activeTab !== 'plan');
+
   return (
-    <div className="mx-auto w-full max-w-[780px] space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <div className="mx-auto w-full max-w-[960px] space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           type="button"
           variant="ghost"
@@ -386,38 +504,82 @@ export default function PortalNewBookPlanStudio({
         >
           My Books
         </Button>
-        <span className="text-xs font-semibold text-[#166534]">₹0 payable before agreement</span>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-3 py-1 text-xs font-bold text-[#166534]">
+          <ShieldCheck className="size-3.5" />
+          <span>Payable Today: ₹0 · Pay Only After Agreement Signing</span>
+        </span>
       </div>
 
-      {activePlan && breakdown && (
+      {/* Horizontal Parallel 4-Step Strip */}
+      <PortalJourneyStrip
+        activeTab={activeTab}
+        onSelectTab={(next) => {
+          if (next === 'agreement' && !bookTitle.trim()) {
+            setSubmitErr('Enter your working book title first to open the Agreement preview.');
+            setActiveTab('plan');
+            return;
+          }
+          setSubmitErr('');
+          setActiveTab(next);
+        }}
+        steps={[
+          {
+            id: 'plan',
+            number: 1,
+            label: 'Plan Selection',
+            sublabel: activePlan ? activePlan.planName : 'Choose package',
+            state: planStepDone ? 'done' : 'active',
+          },
+          {
+            id: 'agreement',
+            number: 2,
+            label: 'Agreement',
+            sublabel: 'Preview & E-Sign (₹0 Today)',
+            state: activeTab === 'agreement' ? 'active' : 'upcoming',
+          },
+          {
+            id: 'payment',
+            number: 3,
+            label: 'Payments & GST Invoice',
+            sublabel: 'After E-Sign',
+            state: 'upcoming',
+          },
+          {
+            id: 'project',
+            number: 4,
+            label: 'Project',
+            sublabel: 'Manuscript, Cover & ISBN',
+            state: 'upcoming',
+          },
+        ]}
+      />
+
+      {submitErr && (
+        <p
+          role="alert"
+          className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-semibold text-[#991B1B]"
+        >
+          {submitErr}
+        </p>
+      )}
+
+      {/* TAB 1: PLAN SELECTION, BOOK DETAILS & PROMO CODE */}
+      {activeTab === 'plan' && activePlan && breakdown && (
         <form
-          onSubmit={(e) => void handleSubmit(e)}
+          onSubmit={handleContinueToAgreement}
           className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
-                <FileSignature className="size-4" />
-              </span>
-              <h1 className="text-sm font-semibold text-[#0F172A]">
-                Request Publishing Agreement
-              </h1>
-            </div>
+            <h1 className="text-sm font-semibold text-[#0F172A]">
+              1. Select Plan &amp; Enter Book Details
+            </h1>
             <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#0A2A66] ring-1 ring-[#CBD5E1]">
               {resolvePlanSeries(activePlan) === 'ebook' ? 'eBook Only' : 'Paperback + eBook'}
             </span>
           </div>
 
           <div className="space-y-5 p-5 sm:p-6">
-            {submitErr && (
-              <p
-                role="alert"
-                className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
-              >
-                {submitErr}
-              </p>
-            )}
-
             <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-4 space-y-3">
               <Select
                 label="Selected Publishing Plan"
@@ -492,17 +654,17 @@ export default function PortalNewBookPlanStudio({
 
               <Input
                 label="Notes for Agreement (Optional)"
-                placeholder="Any custom copy count or specific requirement"
+                placeholder="Any custom copy count or specific clause request"
                 value={customNotes}
                 onChange={(e) => setCustomNotes(e.target.value)}
               />
             </div>
 
             <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#DCE4EF] bg-[#FAFBFD] p-4 sm:grid-cols-12 sm:items-center">
-              <div className="space-y-1.5 sm:col-span-7">
+              <div className="space-y-2 sm:col-span-7">
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-[#334155]">
                   <Tag className="size-3.5 text-[#0A2A66]" />
-                  <span>Promo Code</span>
+                  <span>Promo Code (Optional)</span>
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -550,6 +712,12 @@ export default function PortalNewBookPlanStudio({
                     <span>{promoMsg.text}</span>
                   </p>
                 )}
+
+                <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-3 py-2 text-xs text-[#166534]">
+                  <strong className="font-bold">Payable Today: ₹0</strong> — No payment is
+                  required now. Payment opens in Step 3 only after your publishing agreement is
+                  signed.
+                </div>
               </div>
 
               <dl className="space-y-1 text-xs tabular-nums sm:col-span-5 sm:border-l sm:border-[#E2E8F0] sm:pl-4">
@@ -573,9 +741,13 @@ export default function PortalNewBookPlanStudio({
                       : `${formatInrPaise(breakdown.gstAmountPaise)}${breakdown.gstMode === 'inclusive_18' ? ' (Incl.)' : ''}`}
                   </dd>
                 </div>
-                <div className="flex justify-between border-t border-[#CBD5E1] pt-1.5 text-sm font-bold text-[#0A2A66]">
-                  <dt>Agreement Total</dt>
+                <div className="flex justify-between border-t border-[#CBD5E1] pt-1.5 text-xs font-semibold text-[#334155]">
+                  <dt>Contract Amount (Later)</dt>
                   <dd>{formatInrPaise(breakdown.payableTotalPaise)}</dd>
+                </div>
+                <div className="flex justify-between rounded-lg bg-[#ECFDF5] px-2 py-1 text-sm font-extrabold text-[#166534]">
+                  <dt>Due Today</dt>
+                  <dd>₹0.00</dd>
                 </div>
               </dl>
             </div>
@@ -583,14 +755,101 @@ export default function PortalNewBookPlanStudio({
             <Button
               type="submit"
               variant="primary"
-              loading={submitting}
               disabled={!bookTitle.trim()}
+              trailingIcon={<ArrowRight className="size-4" />}
               className="min-h-11 w-full rounded-xl"
             >
-              Submit Agreement Request
+              Continue to Agreement
             </Button>
           </div>
         </form>
+      )}
+
+      {/* TAB 2: IN-FRAME DRAFT AGREEMENT PDF PREVIEW & CONFIRM */}
+      {activeTab === 'agreement' && activePlan && breakdown && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE4EF] bg-white px-5 py-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <FileSignature className="size-4 text-[#0A2A66]" />
+                <h2 className="text-sm font-bold text-[#0F172A]">
+                  2. Review Draft Agreement · {bookTitle.trim()}
+                </h2>
+                {appliedPromo && (
+                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#166534]">
+                    {appliedPromo.code} Applied
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#64748B]">
+                Review your draft contract below and submit it for publisher signature. Payable today: ₹0.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setActiveTab('plan')}
+              >
+                ← Edit Details
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                loading={submitting}
+                onClick={() => void handleConfirmAndSubmit()}
+              >
+                Confirm &amp; Send Agreement
+              </Button>
+            </div>
+          </div>
+
+          {draftPdfInput && (
+            <AgreementPdfPreview
+              pdfInput={draftPdfInput}
+              title="Draft Publishing Agreement Preview"
+              subtitle={`${activePlan.planName} · ${bookTitle.trim()}`}
+              statusLabel="Draft Preview · ₹0 Due Today"
+              statusTone="draft"
+              downloadLabel="Download Draft PDF"
+              onDownload={async () => {
+                const { downloadCanonicalAgreementDraftPdf } = await import(
+                  '../../agreements/agreementPdf'
+                );
+                await downloadCanonicalAgreementDraftPdf(draftPdfInput);
+              }}
+            />
+          )}
+        </section>
+      )}
+
+      {/* TABS 3 & 4 PREVIEW INFO */}
+      {(activeTab === 'payment' || activeTab === 'project') && (
+        <section className="rounded-2xl border border-[#DCE4EF] bg-white p-6 text-center space-y-3">
+          <h2 className="text-base font-bold text-[#0F172A]">
+            {activeTab === 'payment'
+              ? '3. Payments & GST Invoice — ₹0 Due Right Now'
+              : '4. Book Production Workspace'}
+          </h2>
+          <p className="mx-auto max-w-md text-xs leading-relaxed text-[#64748B]">
+            {activeTab === 'payment'
+              ? 'You do not need to pay anything before signing your publishing agreement. Razorpay checkout and automated GST invoices unlock here once Step 2 (Agreement) is signed.'
+              : 'Manuscript upload, cover design options, formatted proof approval, ISBN allotment, and live store links activate here once your agreement is completed.'}
+          </p>
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => setActiveTab(bookTitle.trim() ? 'agreement' : 'plan')}
+            >
+              Return to {bookTitle.trim() ? '2. Agreement' : '1. Plan Selection'}
+            </Button>
+          </div>
+        </section>
       )}
     </div>
   );

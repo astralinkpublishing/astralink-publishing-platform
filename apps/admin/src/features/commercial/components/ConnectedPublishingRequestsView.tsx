@@ -1,4 +1,3 @@
-import { invitationDestination } from '../../../domain/invitationDestination';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -39,7 +38,6 @@ import AgreementPdfPreview from '../../agreements/AgreementPdfPreview';
 import type { CanonicalAgreementPdfInput } from '../../agreements/agreementPdf';
 import { verifiedAgreementBlob, type SignedAgreementPdf } from '../../../domain/signedAgreementPdf';
 import { normalizeSignatureAppearance } from '../../agreements/signatureAppearance';
-import AgreementEmailDelivery from './AgreementEmailDelivery';
 import AgreementPaymentSummaryPanel from './AgreementPaymentSummaryPanel';
 import type { AgreementPaymentSummary } from '../../../backend/publishingOperations';
 
@@ -143,9 +141,8 @@ export default function ConnectedPublishingRequestsView({
   const [financeProject, setFinanceProject] = useState('');
   const [crmLookupBusy, setCrmLookupBusy] = useState(false);
   const [crmLookupNotice, setCrmLookupNotice] = useState('');
-  const [deliveryBusy, setDeliveryBusy] = useState(false);
-  const [delivery, setDelivery] = useState<{ requestId: string; email: string; body: string } | null>(null);
-  const portalUrl = String(import.meta.env.VITE_AUTHOR_PORTAL_URL ?? '').trim();
+  const [directLinkBusy, setDirectLinkBusy] = useState(false);
+  const [directLinksByReq, setDirectLinksByReq] = useState<Record<string, string>>({});
 
   // Linked Author Profile details fetched automatically for PDF enrichment
   const [linkedProfile, setLinkedProfile] = useState<{
@@ -417,17 +414,6 @@ export default function ConnectedPublishingRequestsView({
     };
   }, [backend.configured, backend.listStudioPlans]);
 
-  if (!backend.configured) {
-    return (
-      <div className="rounded-2xl border border-[#DCE4EF] bg-white p-6">
-        <EmptyState
-          title="Service not connected"
-          description="Requests and agreements are unavailable. Contact the administrator."
-        />
-      </div>
-    );
-  }
-
   const isTerminal = Boolean(
     active &&
       (active.stage === 'cancelled' ||
@@ -436,26 +422,73 @@ export default function ConnectedPublishingRequestsView({
   );
   const allowedTransitions = active ? PUBLISHING_REQUEST_ALLOWED_TRANSITIONS_V1[active.stage] : [];
 
-  // Aggregate any author comments / change requests into a single highlighted list
+  const stripLegacyPromoTag = (raw: string) =>
+    raw.replace(/\[Promo Code(?: Applied)?:\s*[^\]]+\]/gi, '').trim();
+
+  const activePromoSummary = useMemo(() => {
+    if (!active) return null;
+    if (active.promotion && active.promotion.code) {
+      return {
+        code: active.promotion.code,
+        originalPaise: active.promotion.originalPaise ?? active.selectedPlanSnapshot.basePricePaise,
+        discountPaise: active.promotion.discountPaise,
+        payablePaise: active.promotion.payablePaise ?? active.agreedTotalPaise,
+      };
+    }
+    const specCond = active.agreementTerms?.specialConditions ?? '';
+    const specMatch = specCond.match(/^Promo\s+([A-Z0-9_-]+)\s+on\s+/i);
+    if (specMatch && (active.agreementTerms?.negotiatedDiscountPaise ?? 0) > 0) {
+      return {
+        code: specMatch[1].toUpperCase(),
+        originalPaise: active.selectedPlanSnapshot.basePricePaise,
+        discountPaise: active.agreementTerms?.negotiatedDiscountPaise ?? 0,
+        payablePaise: active.agreedTotalPaise,
+      };
+    }
+    const tagBlob = [
+      active.customRequirements ?? '',
+      ...(active.planCustomizationThread ?? []).map((c) => c.body),
+    ].join(' ');
+    const tagMatch = tagBlob.match(/\[Promo Code(?: Applied)?:\s*([A-Z0-9_-]+)/i);
+    if (tagMatch) {
+      const disc =
+        active.agreementTerms?.negotiatedDiscountPaise ??
+        Math.max(0, active.selectedPlanSnapshot.basePricePaise - active.agreedTotalPaise);
+      return {
+        code: tagMatch[1].toUpperCase(),
+        originalPaise: active.selectedPlanSnapshot.basePricePaise,
+        discountPaise: disc,
+        payablePaise: active.agreedTotalPaise,
+      };
+    }
+    return null;
+  }, [active]);
+
+  // Aggregate genuine author comments / change requests (excluding promo code tags)
   const authorComments = useMemo(() => {
     if (!active) return [];
     const list: Array<{ key: string; label: string; text: string; at?: string }> = [];
     if (active.authorAgreementReview?.decision === 'changes_requested' && active.authorAgreementReview.note) {
-      list.push({
-        key: 'review-note',
-        label: 'Change Request',
-        text: active.authorAgreementReview.note,
-        at: active.authorAgreementReview.at,
-      });
+      const cleaned = stripLegacyPromoTag(active.authorAgreementReview.note);
+      if (cleaned) {
+        list.push({
+          key: 'review-note',
+          label: 'Change Request',
+          text: cleaned,
+          at: active.authorAgreementReview.at,
+        });
+      }
     }
     for (const c of active.agreementCustomizationThread ?? []) {
-      if (c.authorRole === 'author' && c.body.trim()) {
-        list.push({ key: `ag-${c.id}`, label: 'Agreement Note', text: c.body, at: c.at });
+      const cleaned = c.authorRole === 'author' ? stripLegacyPromoTag(c.body) : '';
+      if (cleaned) {
+        list.push({ key: `ag-${c.id}`, label: 'Agreement Note', text: cleaned, at: c.at });
       }
     }
     for (const c of active.planCustomizationThread ?? []) {
-      if (c.authorRole === 'author' && c.body.trim()) {
-        list.push({ key: `pl-${c.id}`, label: 'Plan Note', text: c.body, at: c.at });
+      const cleaned = c.authorRole === 'author' ? stripLegacyPromoTag(c.body) : '';
+      if (cleaned) {
+        list.push({ key: `pl-${c.id}`, label: 'Plan Note', text: cleaned, at: c.at });
       }
     }
     for (const p of active.clauseProposals ?? []) {
@@ -467,14 +500,14 @@ export default function ConnectedPublishingRequestsView({
         });
       }
     }
-    if (active.customRequirements?.trim()) {
+    const cleanReq = stripLegacyPromoTag(active.customRequirements ?? '');
+    if (cleanReq) {
       list.push({
         key: 'req-custom',
         label: 'Initial Note',
-        text: active.customRequirements.trim(),
+        text: cleanReq,
       });
     }
-    // Deduplicate identical messages
     const seen = new Set<string>();
     return list.filter((item) => {
       const sig = item.text.trim().toLowerCase();
@@ -548,7 +581,7 @@ export default function ConnectedPublishingRequestsView({
       deliverables: t?.customizedDeliverables?.length
         ? t.customizedDeliverables
         : plan.deliverables,
-      customRequirements: active.customRequirements,
+      customRequirements: stripLegacyPromoTag(active.customRequirements ?? '') || undefined,
       specialConditions: t?.specialConditions,
       variations,
       legalText: docText,
@@ -583,6 +616,17 @@ export default function ConnectedPublishingRequestsView({
     editPenName,
     editBillingAddress,
   ]);
+
+  if (!backend.configured) {
+    return (
+      <div className="rounded-2xl border border-[#DCE4EF] bg-white p-6">
+        <EmptyState
+          title="Service not connected"
+          description="Requests and agreements are unavailable. Contact the administrator."
+        />
+      </div>
+    );
+  }
 
   async function lookupAuthor() {
     if (crmLookupBusy || !newForm.authorEmail.trim()) return;
@@ -1063,71 +1107,41 @@ export default function ConnectedPublishingRequestsView({
     }
   }
 
-  async function prepareDelivery() {
-    if (!active || !active.authorId || !active.firstPartyPublisherSignature || active.agreementExecuted || deliveryBusy) {
+  async function handleIssueDirectSigningLink() {
+    if (!active || !active.firstPartyPublisherSignature || active.agreementExecuted || directLinkBusy) {
       return;
     }
-    const url = invitationDestination(portalUrl, import.meta.env.BASE_URL, apiBaseUrl, window.location.origin);
-    if (!url) {
-      backend.setError('Author Portal URL is not configured.');
-      return;
-    }
-    setDeliveryBusy(true);
+    setDirectLinkBusy(true);
     backend.setError('');
-    setDelivery(null);
     try {
       const base = apiBaseUrl?.trim().replace(/\/+$/, '') || null;
       const token = getBearerToken ?? (async () => null);
-      const overview = await fetchConnectedJson<{
-        account?: {
-          status?: string;
-          identityProofMethod?: string;
-          verifiedEmail?: string;
-          linkedPublishingRequestIds?: string[];
-        } | null;
-      }>(base, token, 'Author account', '/api/v1/author-accounts/' + encodeURIComponent(active.authorId), {
-        method: 'GET',
-      });
-      let instructions = 'Open ' + url + ' and sign in with your verified email address to review and sign your agreement.';
-      const account = overview.account;
-      if (account?.identityProofMethod === 'invitation_acceptance' && ['linked', 'active'].includes(account.status ?? '')) {
-        // Already linked
-      } else {
-        const result = await fetchConnectedJson<{
-          invitation: { id: string; expiresAt: string };
-          invitationToken: string | null;
-        }>(
-          base,
-          token,
-          'Author invitation',
-          '/api/v1/author-accounts/' + encodeURIComponent(active.authorId) + '/invitations',
-          {
-            method: 'POST',
-            headers: { 'idempotency-key': crypto.randomUUID() },
-            body: JSON.stringify({
-              invitedEmail: active.authorEmail,
-              expiresInHours: 72,
-              note: 'Publishing agreement review',
-            }),
-          },
-        );
-        if (result.invitationToken) {
-          instructions +=
-            '\n\nInvitation ID: ' +
-            result.invitation.id +
-            '\nInvitation code: ' +
-            result.invitationToken;
-        }
+      const res = await fetchConnectedJson<{
+        token: string;
+        signingPath: string;
+        expiresAt: string;
+      }>(
+        base,
+        token,
+        'Direct signing link',
+        `/api/v1/publishing-requests/${encodeURIComponent(active.id)}/direct-signing-link`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      const publicOrigin =
+        String(import.meta.env.VITE_ASTRALINK_PUBLISHING_ORIGIN ?? '').trim().replace(/\/+$/, '') ||
+        window.location.origin;
+      const fullUrl = `${publicOrigin}${res.signingPath}`;
+      setDirectLinksByReq((prev) => ({ ...prev, [active.id]: fullUrl }));
+      try {
+        await navigator.clipboard?.writeText(fullUrl);
+        setNotice('Direct no-login signing link generated and copied to clipboard.');
+      } catch {
+        setNotice('Direct no-login signing link generated.');
       }
-      setDelivery({
-        requestId: active.id,
-        email: active.authorEmail,
-        body: `Hello ${active.authorName},\n\nYour publishing agreement for "${active.bookTitle}" is ready.\n\n${instructions}\n\nAstralink Publishing`,
-      });
     } catch (err) {
-      backend.setError(err instanceof Error ? err.message : 'Unable to prepare invitation.');
+      backend.setError(err instanceof Error ? err.message : 'Unable to generate direct signing link.');
     } finally {
-      setDeliveryBusy(false);
+      setDirectLinkBusy(false);
     }
   }
 
@@ -1446,7 +1460,6 @@ export default function ConnectedPublishingRequestsView({
                   onClick={() => {
                     setSelectedId('');
                     setCustomizeOpen(false);
-                    setDelivery(null);
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#0A2A66] cursor-pointer"
                 >
@@ -1527,7 +1540,32 @@ export default function ConnectedPublishingRequestsView({
             )}
           </section>
 
-          {/* 2. Author Comment / Change Request Alert (Shown immediately above PDF when present) */}
+          {/* 2A. Highlighted Promo Code Summary Card (Separate from Author Comments) */}
+          {activePromoSummary && (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] px-5 py-3 text-xs text-[#065F46]">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-lg bg-[#065F46] px-2.5 py-1 font-mono text-xs font-bold uppercase text-white">
+                  PROMO: {activePromoSummary.code}
+                </span>
+                <span className="font-semibold">
+                  Promotional offer applied on {active.selectedPlanSnapshot.planName}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 font-semibold tabular-nums">
+                <span className="text-[#047857]">
+                  List Fee: {formatPaise(activePromoSummary.originalPaise)}
+                </span>
+                <span className="rounded-md bg-white px-2 py-0.5 font-bold text-[#166534] ring-1 ring-[#A7F3D0]">
+                  Discount: -{formatPaise(activePromoSummary.discountPaise)}
+                </span>
+                <span className="font-bold text-[#0A2A66]">
+                  Net Fee: {formatPaise(activePromoSummary.payablePaise)}
+                </span>
+              </div>
+            </section>
+          )}
+
+          {/* 2B. Author Comment / Change Request Alert (Shown immediately above PDF when present) */}
           {authorComments.length > 0 && !active.agreementExecuted && (
             <section className="overflow-hidden rounded-2xl border border-[#F3D0B8] bg-[#FFF8F3]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3D0B8] bg-[#FFEDD5]/70 px-4 py-2.5">
@@ -1561,45 +1599,82 @@ export default function ConnectedPublishingRequestsView({
             </section>
           )}
 
-          {/* Invitation / Email Delivery Strip when awaiting author signature */}
+          {/* Direct Signing Link Strip when awaiting author signature (No Invitation Code Needed) */}
           {active.stage === 'awaiting_signature' && !active.agreementExecuted && (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE4EF] bg-white px-5 py-3.5">
-              <div className="space-y-1">
-                <strong className="block text-xs font-semibold text-[#0A2A66]">
-                  Forwarded to Author Portal · Awaiting Author E-Sign
-                </strong>
-                <AgreementEmailDelivery
-                  key={active.id + ':' + active.approvedRevision}
-                  requestId={active.id}
-                  apiBaseUrl={apiBaseUrl}
-                  getBearerToken={getBearerToken}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={deliveryBusy}
-                  onClick={() => void prepareDelivery()}
-                >
-                  Prepare Invitation Link
-                </Button>
-                {delivery?.requestId === active.id && (
-                  <a
-                    className="inline-flex min-h-9 items-center rounded-xl bg-[#0A2A66] px-3.5 text-xs font-semibold text-white"
-                    href={
-                      'mailto:' +
-                      encodeURIComponent(delivery.email) +
-                      '?subject=' +
-                      encodeURIComponent('Your Astralink Publishing Agreement') +
-                      '&body=' +
-                      encodeURIComponent(delivery.body)
-                    }
+            <section className="space-y-2.5 rounded-2xl border border-[#DCE4EF] bg-white px-5 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <strong className="block text-xs font-semibold text-[#0A2A66]">
+                    Publisher Signed · Ready for Author E-Sign
+                  </strong>
+                  <p className="text-xs text-[#64748B]">
+                    Portal authors can sign directly in their dashboard without any invitation code. For offline signing without login, generate a direct signing link below.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={directLinkBusy}
+                    onClick={() => void handleIssueDirectSigningLink()}
                   >
-                    Open Email Draft
-                  </a>
-                )}
+                    {directLinksByReq[active.id]
+                      ? 'Regenerate Direct Signing Link'
+                      : 'Generate Direct Signing Link'}
+                  </Button>
+                </div>
               </div>
+
+              {directLinksByReq[active.id] && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs">
+                  <code className="min-w-0 flex-1 truncate font-mono text-[#0A2A66]">
+                    {directLinksByReq[active.id]}
+                  </code>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(directLinksByReq[active.id]);
+                        setNotice('Direct signing link copied.');
+                      }}
+                    >
+                      Copy Link
+                    </Button>
+                    {whatsappPhone && (
+                      <a
+                        href={`https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
+                          `Hello ${active.authorName}, please review and sign your Astralink Publishing Agreement for "${active.bookTitle}" here (no login required): ${directLinksByReq[active.id]}`,
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-8 items-center rounded-lg bg-[#166534] px-3 text-xs font-semibold text-white hover:bg-[#14532D]"
+                      >
+                        Send on WhatsApp
+                      </a>
+                    )}
+                    {active.authorEmail && (
+                      <a
+                        href={`mailto:${encodeURIComponent(active.authorEmail)}?subject=${encodeURIComponent(
+                          `Publishing Agreement for "${active.bookTitle}" — Astralink Publishing`,
+                        )}&body=${encodeURIComponent(
+                          `Hello ${active.authorName},
+
+Please review the PDF and sign your Astralink Publishing Agreement for "${active.bookTitle}" using this direct link (no sign-in required):
+
+${directLinksByReq[active.id]}
+
+Regards,
+Astralink Publishing`,
+                        )}`}
+                        className="inline-flex min-h-8 items-center rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#EEF3FB]"
+                      >
+                        Email Link
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 

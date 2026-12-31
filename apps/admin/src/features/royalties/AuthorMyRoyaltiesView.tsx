@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { BookOpen, Calendar, Download, FileText } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
+import { BookOpen, Calendar, Download, Eye, EyeOff, FileText, X } from 'lucide-react';
 import { money } from '../../domain/workspace';
-import { formatPeriodLabel } from './royaltyModel';
+import { CHANNEL_DISPLAY_NAMES, formatPeriodLabel } from './royaltyModel';
+import type { Channel } from './royaltyModel';
 import type { AuthorEarningsRow } from '../portal/authorPortalModel';
 import { buildAuthorEarningsCsv } from '../portal/authorPortalModel';
 import {
@@ -81,6 +82,8 @@ export default function AuthorMyRoyaltiesView({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [bookFilter, setBookFilter] = useState('');
+  const [statementPreviewOpen, setStatementPreviewOpen] = useState(false);
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
   const bookCatalog = useMemo(() => {
     const map = new Map<
@@ -147,7 +150,6 @@ export default function AuthorMyRoyaltiesView({
     [statements, selectedBook],
   );
 
-  // Calendar years & months capped strictly at current IST month (future months blocked)
   const years = useMemo(() => {
     let minYear = istNow.year - 1;
     if (accountStartPeriod && /^\d{4}-\d{2}$/.test(accountStartPeriod)) {
@@ -193,6 +195,20 @@ export default function AuthorMyRoyaltiesView({
     [rows, mode, selectedYear, selectedMonth],
   );
   const isNilExport = selectedRows.length === 0;
+
+  const selectedTotals = useMemo(
+    () =>
+      selectedRows.reduce(
+        (acc, r) => ({
+          earned: acc.earned + r.amount,
+          paid: acc.paid + (r.status === 'Paid' ? r.amount : 0),
+          pending: acc.pending + (r.status === 'Paid' ? 0 : r.amount),
+          units: acc.units + r.units,
+        }),
+        { earned: 0, paid: 0, pending: 0, units: 0 },
+      ),
+    [selectedRows],
+  );
 
   const total = useMemo(
     () =>
@@ -312,6 +328,7 @@ export default function AuthorMyRoyaltiesView({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const brandLogoSrc = `${import.meta.env.BASE_URL || '/'}brand/astralink-horizontal.svg`;
   const cardClass =
     'overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]';
 
@@ -493,99 +510,309 @@ export default function AuthorMyRoyaltiesView({
         </section>
       </div>
 
-      {/* 2. Clean Always-On Monthly / Yearly Statement Download */}
-      {!readOnlyPreview && (
-        <section aria-label="Download royalty statement" className={cardClass}>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-              <Calendar className="size-4 text-[#0A2A66]" aria-hidden="true" />
-              <span>Royalty Statement</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {isProvisional && <Status tone="info" label="Provisional" />}
-              {isNilExport && <Status tone="neutral" label="Nil · ₹0" />}
-            </div>
+      {/* 2. Monthly / Yearly Statement Selector + In-App View Statement + PDF/CSV */}
+      <section aria-label="Royalty statement viewer and download" className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+            <Calendar className="size-4 text-[#0A2A66]" aria-hidden="true" />
+            <span>Royalty Statement</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isProvisional && <Status tone="info" label="Provisional" />}
+            {isNilExport && <Status tone="neutral" label="Nil · ₹0" />}
+          </div>
+        </div>
+
+        <div className="grid gap-3.5 p-5 sm:grid-cols-12 sm:items-end">
+          <div
+            className="flex gap-1 rounded-xl bg-[#F1F5F9] p-1 sm:col-span-3"
+            role="group"
+            aria-label="Statement period type"
+          >
+            {(['month', 'year'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={`min-h-10 flex-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  mode === m
+                    ? 'bg-[#0A2A66] text-white shadow-xs'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {m === 'month' ? 'Monthly' : 'Yearly'}
+              </button>
+            ))}
           </div>
 
-          <div className="grid gap-3.5 p-5 sm:grid-cols-12 sm:items-end">
-            <div
-              className="flex gap-1 rounded-xl bg-[#F1F5F9] p-1 sm:col-span-3"
-              role="group"
-              aria-label="Statement period type"
-            >
-              {(['month', 'year'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`min-h-10 flex-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    mode === m
-                      ? 'bg-[#0A2A66] text-white shadow-xs'
-                      : 'text-[#475569] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {m === 'month' ? 'Monthly' : 'Yearly'}
-                </button>
-              ))}
-            </div>
+          <div className={mode === 'month' ? 'sm:col-span-2' : 'sm:col-span-4'}>
+            <Select
+              className="min-h-10"
+              label="Year"
+              aria-label="Statement year"
+              value={selectedYear}
+              onValueChange={(v) => {
+                setYear(v);
+                setMonth('');
+              }}
+              options={years.map((v) => ({ value: v, label: v }))}
+            />
+          </div>
 
-            <div className={mode === 'month' ? 'sm:col-span-2' : 'sm:col-span-5'}>
+          {mode === 'month' && (
+            <div className="sm:col-span-3">
               <Select
                 className="min-h-10"
-                label="Year"
-                aria-label="Statement year"
-                value={selectedYear}
-                onValueChange={(v) => {
-                  setYear(v);
-                  setMonth('');
-                }}
-                options={years.map((v) => ({ value: v, label: v }))}
+                label="Month"
+                aria-label="Statement month"
+                value={selectedMonth}
+                onValueChange={setMonth}
+                options={months.map((v) => ({
+                  value: v,
+                  label:
+                    v === currentPeriodKey
+                      ? `${formatPeriodLabel(v)} (Current)`
+                      : formatPeriodLabel(v),
+                }))}
               />
             </div>
+          )}
 
-            {mode === 'month' && (
-              <div className="sm:col-span-3">
-                <Select
-                  className="min-h-10"
-                  label="Month"
-                  aria-label="Statement month"
-                  value={selectedMonth}
-                  onValueChange={setMonth}
-                  options={months.map((v) => ({
-                    value: v,
-                    label:
-                      v === currentPeriodKey
-                        ? `${formatPeriodLabel(v)} (Current)`
-                        : formatPeriodLabel(v),
-                  }))}
-                />
-              </div>
+          <div
+            className={cn(
+              'flex flex-wrap gap-2 sm:justify-end',
+              mode === 'month' ? 'sm:col-span-4' : 'sm:col-span-5',
             )}
+          >
+            <Button
+              type="button"
+              className="min-h-10"
+              variant={statementPreviewOpen ? 'primary' : 'secondary'}
+              aria-expanded={statementPreviewOpen}
+              leadingIcon={
+                statementPreviewOpen ? <EyeOff className="size-4" /> : <Eye className="size-4" />
+              }
+              onClick={() => setStatementPreviewOpen((v) => !v)}
+            >
+              {statementPreviewOpen ? 'Hide' : 'View Statement'}
+            </Button>
 
-            <div className="flex flex-wrap gap-2 sm:col-span-4 sm:justify-end">
-              <Button
-                className="min-h-10"
-                disabled={busy === 'pdf'}
-                leadingIcon={<Download className="size-4" />}
-                onClick={() => void exportPdf()}
-              >
-                {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}
-              </Button>
-              <Button
-                className="min-h-10"
-                variant="secondary"
-                disabled={Boolean(busy)}
-                onClick={exportCsv}
-              >
-                CSV
-              </Button>
+            {!readOnlyPreview && (
+              <>
+                <Button
+                  type="button"
+                  className="min-h-10"
+                  variant="primary"
+                  disabled={busy === 'pdf'}
+                  leadingIcon={<Download className="size-4" />}
+                  onClick={() => void exportPdf()}
+                >
+                  {busy === 'pdf' ? 'Preparing…' : 'PDF'}
+                </Button>
+                <Button
+                  type="button"
+                  className="min-h-10"
+                  variant="secondary"
+                  disabled={Boolean(busy)}
+                  onClick={exportCsv}
+                >
+                  CSV
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* IN-APP DIGITAL ROYALTY STATEMENT SHEET PREVIEW */}
+        {statementPreviewOpen && (
+          <div
+            data-testid="portal-royalty-statement-preview"
+            className="border-t border-[#DCE4EF] bg-[#F8FAFC] p-4 sm:p-6"
+          >
+            <div className="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-[0_12px_32px_-16px_rgba(10,42,102,0.22)]">
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#0A2A66] via-[#0A2A66] to-[#CE6C2F]" />
+
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
+                <div className="space-y-1">
+                  <img
+                    src={brandLogoSrc}
+                    alt="Astralink Publishing"
+                    className="h-7 w-auto object-contain"
+                  />
+                  <p className="text-[11px] text-[#64748B]">
+                    Jaipur, Rajasthan, India · astralink.in
+                  </p>
+                </div>
+
+                <div className="text-left sm:text-right">
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
+                      {isNilExport ? 'Nil Royalty Statement' : 'Royalty Statement'}
+                    </span>
+                    {isProvisional && <Status tone="info" label="Provisional" />}
+                  </div>
+                  <p className="mt-0.5 text-xs font-medium text-[#475569]">
+                    {selectedPeriodLabel} · As of {istNow.dateLabel}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-4 text-xs sm:grid-cols-2 sm:px-6">
+                <div className="space-y-1">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CE6C2F]">
+                    Author Details
+                  </div>
+                  <div className="text-sm font-bold text-[#0F172A]">{authorName}</div>
+                  <div className="text-[#475569]">
+                    {[authorId ? `ID: ${authorId}` : '', authorEmail].filter(Boolean).join(' · ')}
+                  </div>
+                  {(authorPhone || authorLocation) && (
+                    <div className="text-[#64748B]">
+                      {[authorPhone, authorLocation].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1 sm:border-l sm:border-[#E2E8F0] sm:pl-5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CE6C2F]">
+                    Title &amp; Royalty Terms
+                  </div>
+                  <div className="text-sm font-bold text-[#0F172A]">{selectedBookLabel}</div>
+                  <div className="text-[#475569]">
+                    Plan: {activeBookMeta?.planName || 'Standard'} · Royalty Share:{' '}
+                    <strong className="text-[#0A2A66]">{activeRoyaltyPctLabel}</strong>
+                  </div>
+                  <div className="text-[#64748B]">Period: {selectedPeriodLabel}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 border-b border-[#EEF2F6] px-5 py-4 tabular-nums sm:grid-cols-4 sm:px-6">
+                {[
+                  { label: 'Net Copies Sold', value: String(selectedTotals.units), tone: 'text-[#0F172A]' },
+                  { label: 'Period Royalty', value: money(selectedTotals.earned), tone: 'text-[#0A2A66]' },
+                  { label: 'Settled / Paid', value: money(selectedTotals.paid), tone: 'text-[#166534]' },
+                  { label: 'Pending Payout', value: money(selectedTotals.pending), tone: 'text-[#AD5528]' },
+                ].map((k) => (
+                  <div
+                    key={k.label}
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5"
+                  >
+                    <div className="text-[11px] font-medium text-[#64748B]">{k.label}</div>
+                    <div className={`mt-0.5 text-base font-bold ${k.tone}`}>{k.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              {isNilExport ? (
+                <div className="px-6 py-8 text-center space-y-1">
+                  <div className="text-sm font-semibold text-[#0A2A66]">
+                    Nil Statement — No sales recorded in {selectedPeriodLabel}
+                  </div>
+                  <div className="text-xs text-[#64748B] tabular-nums">
+                    Scope: {selectedBookLabel} · Net Copies: 0 · Royalty Payable: ₹0.00
+                  </div>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] bg-[#EEF3FB] text-[11px] font-semibold uppercase tracking-wider text-[#334155]">
+                        <th className="py-2.5 pl-5 pr-3">Period</th>
+                        <th className="px-3 py-2.5">Title</th>
+                        <th className="px-3 py-2.5">Platform</th>
+                        <th className="px-3 py-2.5">Copies (PB / eB)</th>
+                        <th className="px-3 py-2.5">Share</th>
+                        <th className="px-3 py-2.5 text-right">Royalty</th>
+                        <th className="py-2.5 pl-3 pr-5 text-right">Status / UTR</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EEF2F6]">
+                      {selectedRows.map((r) => {
+                        const pct = resolveBookRoyaltyPct({
+                          projectId: r.projectId,
+                          planName: r.plan,
+                          contractualTerms: r.contractualRoyaltyTerms,
+                          royaltyRateLabel: r.royaltyRateLabel,
+                          bookConfigs,
+                        });
+                        return (
+                          <tr key={r.id} className="hover:bg-[#FAFBFD]">
+                            <td className="py-3 pl-5 pr-3 font-semibold text-[#0A2A66] whitespace-nowrap">
+                              {formatPeriodLabel(r.period)}
+                            </td>
+                            <td className="px-3 py-3 font-medium text-[#0F172A]">{r.bookTitle}</td>
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              {CHANNEL_DISPLAY_NAMES[r.channel as Channel] ?? r.channel}
+                            </td>
+                            <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
+                              {r.paperbackQty === undefined && r.ebookQty === undefined
+                                ? `${r.units} copies`
+                                : `${r.units} (${r.paperbackQty ?? 0} PB / ${r.ebookQty ?? 0} eB)`}
+                            </td>
+                            <td className="px-3 py-3 font-semibold text-[#334155]">{pct}%</td>
+                            <td className="px-3 py-3 text-right font-bold text-[#0F172A] whitespace-nowrap">
+                              {money(r.amount)}
+                            </td>
+                            <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+                              <Status
+                                tone={
+                                  r.status === 'Paid'
+                                    ? 'success'
+                                    : r.status === 'Processing'
+                                      ? 'info'
+                                      : 'warning'
+                                }
+                                label={r.status}
+                              />
+                              {r.status === 'Paid' && r.utrReference && (
+                                <div className="mt-0.5 font-mono text-[10.5px] text-[#64748B]">
+                                  UTR {r.utrReference}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#FAFBFD] px-5 py-3 text-[11px] text-[#64748B] sm:px-6">
+                <span>
+                  This statement is computer-generated digitally and does not require a physical signature.
+                </span>
+                <div className="flex items-center gap-2">
+                  {!readOnlyPreview && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy === 'pdf'}
+                      leadingIcon={<Download className="size-3.5" />}
+                      onClick={() => void exportPdf()}
+                    >
+                      Download PDF
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    leadingIcon={<X className="size-3.5" />}
+                    onClick={() => setStatementPreviewOpen(false)}
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* 3. Single Unified Statements & Payouts List */}
+      {/* 3. Single Unified Statements & Payouts List (With Inline Row View) */}
       <section aria-label="Statements and payouts" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
           <h2 className="text-sm font-semibold text-[#0F172A]">Statements &amp; Payouts</h2>
@@ -606,76 +833,139 @@ export default function AuthorMyRoyaltiesView({
                 royaltyRateLabel: row.royaltyRateLabel,
                 bookConfigs,
               });
+              const rowPlan = resolveBookDisplayPlan({
+                projectId: row.projectId,
+                fallbackPlan: row.plan,
+                bookConfigs,
+              });
+              const isExpanded = expandedRowId === row.id;
+
               return (
-                <li
-                  key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-                >
-                  <div className="min-w-0 flex-1 basis-56 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-[#0A2A66]">
-                        {formatPeriodLabel(row.period)}
-                      </span>
-                      <ChannelLabel channel={row.channel} compact />
-                      <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#334155] tabular-nums">
-                        {rowPct}% Share
-                      </span>
-                      <Status
-                        tone={
-                          row.status === 'Paid'
-                            ? 'success'
-                            : row.status === 'Processing'
-                              ? 'info'
-                              : 'warning'
+                <li key={row.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-56 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-[#0A2A66]">
+                          {formatPeriodLabel(row.period)}
+                        </span>
+                        <ChannelLabel channel={row.channel} compact />
+                        <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#334155] tabular-nums">
+                          {rowPct}% Share
+                        </span>
+                        <Status
+                          tone={
+                            row.status === 'Paid'
+                              ? 'success'
+                              : row.status === 'Processing'
+                                ? 'info'
+                                : 'warning'
+                          }
+                          label={row.status}
+                        />
+                      </div>
+                      <div className="break-words text-sm font-semibold text-[#0F172A]">
+                        {row.bookTitle}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
+                        <span>
+                          {row.paperbackQty === undefined && row.ebookQty === undefined
+                            ? `${row.units} copies`
+                            : [
+                                (row.paperbackQty ?? 0) > 0 ? `Paperback: ${row.paperbackQty}` : '',
+                                (row.ebookQty ?? 0) > 0 ? `eBook: ${row.ebookQty}` : '',
+                                (row.paperbackQty ?? 0) === 0 && (row.ebookQty ?? 0) === 0
+                                  ? '0 copies'
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                        {row.status === 'Paid' && (
+                          <Fragment>
+                            {row.paymentDate && <span>· Paid {row.paymentDate.slice(0, 10)}</span>}
+                            {row.utrReference && (
+                              <span className="font-mono">· UTR ••••{row.utrReference.slice(-4)}</span>
+                            )}
+                          </Fragment>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-right">
+                      <strong className="mr-1 text-base font-bold tabular-nums text-[#0F172A]">
+                        {money(row.amount)}
+                      </strong>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-expanded={isExpanded}
+                        leadingIcon={
+                          isExpanded ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />
                         }
-                        label={row.status}
-                      />
-                    </div>
-                    <div className="break-words text-sm font-semibold text-[#0F172A]">
-                      {row.bookTitle}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
-                      <span>
-                        {row.paperbackQty === undefined && row.ebookQty === undefined
-                          ? `${row.units} copies`
-                          : [
-                              (row.paperbackQty ?? 0) > 0 ? `Paperback: ${row.paperbackQty}` : '',
-                              (row.ebookQty ?? 0) > 0 ? `eBook: ${row.ebookQty}` : '',
-                              (row.paperbackQty ?? 0) === 0 && (row.ebookQty ?? 0) === 0
-                                ? '0 copies'
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                      </span>
-                      {row.status === 'Paid' && (
-                        <>
-                          {row.paymentDate && <span>· Paid {row.paymentDate.slice(0, 10)}</span>}
-                          {row.utrReference && (
-                            <span className="font-mono">· UTR ••••{row.utrReference.slice(-4)}</span>
-                          )}
-                        </>
+                        onClick={() => setExpandedRowId(isExpanded ? null : row.id)}
+                      >
+                        {isExpanded ? 'Hide' : 'View'}
+                      </Button>
+                      {!readOnlyPreview && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={Boolean(busy)}
+                          loading={busy === row.id}
+                          leadingIcon={<FileText className="size-3.5" />}
+                          onClick={() => void voucher(row)}
+                        >
+                          {row.status === 'Paid' ? 'Voucher' : 'PDF'}
+                        </Button>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 text-right">
-                    <strong className="text-base font-bold tabular-nums text-[#0F172A]">
-                      {money(row.amount)}
-                    </strong>
-                    {!readOnlyPreview && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={Boolean(busy)}
-                        loading={busy === row.id}
-                        leadingIcon={<FileText className="size-3.5" />}
-                        onClick={() => void voucher(row)}
-                      >
-                        {row.status === 'Paid' ? 'Voucher' : 'Statement'}
-                      </Button>
-                    )}
-                  </div>
+                  {isExpanded && (
+                    <div className="mt-3.5 grid grid-cols-1 gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5 text-xs tabular-nums sm:grid-cols-3">
+                      <div>
+                        <span className="block text-[11px] text-[#64748B]">Format Breakdown</span>
+                        <span className="mt-0.5 block font-semibold text-[#0F172A]">
+                          Paperback: {row.paperbackQty ?? 0}
+                          {row.paperbackRate !== undefined ? ` (${money(row.paperbackRate)}/copy)` : ''}
+                        </span>
+                        <span className="block font-semibold text-[#0F172A]">
+                          eBook: {row.ebookQty ?? 0}
+                          {row.ebookRate !== undefined ? ` (${money(row.ebookRate)}/copy)` : ''}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[11px] text-[#64748B]">Plan &amp; Share</span>
+                        <span className="mt-0.5 block font-semibold text-[#0F172A]">
+                          {rowPlan} · {rowPct}% Author Royalty
+                        </span>
+                        <span className="block text-[#64748B]">Statement Ref: {row.id}</span>
+                      </div>
+
+                      <div>
+                        <span className="block text-[11px] text-[#64748B]">Settlement Details</span>
+                        {row.status === 'Paid' ? (
+                          <>
+                            <span className="mt-0.5 block font-semibold text-[#166534]">
+                              Paid {row.paymentDate ? `on ${row.paymentDate.slice(0, 10)}` : ''}
+                            </span>
+                            {row.utrReference && (
+                              <span className="block font-mono text-[#334155]">
+                                UTR: {row.utrReference}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="mt-0.5 block font-semibold text-[#AD5528]">
+                            Awaiting bank payout settlement
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}

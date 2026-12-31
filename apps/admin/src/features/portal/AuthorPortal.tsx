@@ -1,12 +1,7 @@
-import { PublishingTracker } from '../../../../main/src/components/publish/PublishingTracker';
 import { AstralinkLoader } from '../../../../main/src/components/common/AstralinkLoader';
-import AuthorPaymentBalance from '../commercial/components/AuthorPaymentBalance';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CommercialOperationsAdapter } from '../../backend/commercialOperations';
-import { ConnectedPayments } from '../commercial/components/ConnectedCommercial';
-import AgreementPaymentSummaryPanel from '../commercial/components/AgreementPaymentSummaryPanel';
-import AgreementFinancialRecords from '../commercial/components/AgreementFinancialRecords';
 import type {
   AgreementRequestStatus,
   AgreementReviewSummary,
@@ -14,11 +9,14 @@ import type {
 } from '../../backend/publishingOperations';
 import AuthorProfilePage from './AuthorProfilePage';
 import AuthorMyRoyaltiesView from '../royalties/AuthorMyRoyaltiesView';
-import { readPreviewBookRoyaltyConfigs } from '../royalties/royaltySplitAndExport';
+import {
+  readPreviewBookRoyaltyConfigs,
+  resolveBookRoyaltyPct,
+} from '../royalties/royaltySplitAndExport';
 import type { BookRoyaltyConfigMap } from '../royalties/royaltySplitAndExport';
 import {
   DEFAULT_CERTIFICATE_MASTER_SETTINGS,
-  buildPublicVerificationUrl,
+  extractPrimaryProjectIsbn,
   readPreviewBookCertificates,
   readPreviewCertificateMasterSettings,
 } from '../certificates/certificateModel';
@@ -43,16 +41,13 @@ import {
 } from '../projects/bookProductionPreviewStore';
 import {
   ArrowLeft,
-  ArrowRight,
   Award,
-  BookOpen,
   ChevronDown,
-  Download,
-  ExternalLink,
   FolderOpen,
   Headphones,
   LogOut,
   PanelLeftOpen,
+  Pencil,
   Plus,
   RefreshCw,
   Send,
@@ -120,10 +115,9 @@ import { ACCOUNT_PUBLISHING_PATH, publishingPlanHref, publishingSectionHref, rea
 import AuthorBookJourneyTracker, {
   computeJourneyTrackerState,
 } from './components/AuthorBookJourneyTracker';
-import PortalBookCover from './components/PortalBookCover';
-import PortalBookWorkspace from './components/PortalBookWorkspace';
-import PortalDashboardHome from './components/PortalDashboardHome';
-import PortalDocumentsView from './components/PortalDocumentsView';
+import PortalAuthorStudioBooks from './components/PortalAuthorStudioBooks';
+import type { AuthorStudioBookEntry } from './components/PortalAuthorStudioBooks';
+import PortalMinimalPaymentsDocs from './components/PortalMinimalPaymentsDocs';
 import PublishingPlansFlow from './components/PublishingPlansFlow';
 import type { PreviewPlanRequestPayload } from './components/PublishingPlansFlow';
 import {
@@ -137,11 +131,7 @@ import {
   Textarea,
 } from '@/design-system';
 import type { CommercialState } from '../commercial/types';
-import {
-  RECEIVABLE_STATUS_LABELS,
-  deriveAuthorPortalFinance,
-  formatInrPaise,
-} from '../finance/financeModel';
+import { deriveAuthorPortalFinance } from '../finance/financeModel';
 import {
   Sheet,
   SheetContent,
@@ -292,6 +282,30 @@ export default function AuthorPortal({
   const [bookCategory, setBookCategory] = useState<BookDirectoryCategory>('all');
   const [portalShellPref, setPortalShellPref] = useState<ShellPref>(() => readPortalShellPref());
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [profileModeRequest, setProfileModeRequest] = useState<{
+    mode: 'view' | 'edit';
+    tick: number;
+  }>({ mode: 'view', tick: 0 });
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     writePortalShellPref(portalShellPref);
@@ -1288,23 +1302,8 @@ export default function AuthorPortal({
     [directory, bookCategory, bookSearch],
   );
 
-  const unifiedBooks = useMemo(() => {
-    type UnifiedEntry = {
-      key: string;
-      kind: 'project' | 'request';
-      projectId?: string;
-      agreementId?: string;
-      title: string;
-      planName: string;
-      coverUrl: string | null;
-      statusLabel: string;
-      progressPercent: number;
-      isDone: boolean;
-      outstandingPaise: number;
-      paymentPartial: boolean;
-      paymentDone: boolean;
-    };
-    const entries: UnifiedEntry[] = [];
+  const unifiedBooks = useMemo<AuthorStudioBookEntry[]>(() => {
+    const entries: AuthorStudioBookEntry[] = [];
     const pairedAgreementIds = new Set<string>();
     const pairedProjectIds = new Set<string>();
     const reqById = new Map(connectedRequests.map((r) => [r.agreementId, r]));
@@ -1314,20 +1313,62 @@ export default function AuthorPortal({
       const proj = scoped.books.find((b) => b.id === card.projectId) ?? null;
       const fin = authorFinanceRecords.find((f) => f.projectId === card.projectId) ?? null;
       const matchedReq =
-        connectedRequests.find((r) => r.projectId === card.projectId) ??
-        null;
+        connectedRequests.find((r) => r.projectId === card.projectId) ?? null;
       const matchedRev = matchedReq ? revById.get(matchedReq.agreementId) ?? null : null;
       if (matchedReq) pairedAgreementIds.add(matchedReq.agreementId);
       pairedProjectIds.add(card.projectId);
+      const prod = productionByProjectId[card.projectId] ?? null;
+      const localAg = agreements.find((a) => a.projectId === card.projectId) ?? null;
       const snap = computeJourneyTrackerState({
         project: proj,
         request: matchedReq,
         reviewSummary: matchedRev,
-        activeAgreement: agreements.find((a) => a.projectId === card.projectId) ?? null,
+        activeAgreement: localAg,
         financeRecord: fin,
-        productionState: productionByProjectId[card.projectId] ?? null,
+        productionState: prod,
         ops,
       });
+
+      const storeLinks = Object.values(prod?.publishing?.platformLinks ?? {})
+        .filter((l) => l && l.status === 'live' && typeof l.url === 'string' && l.url.trim())
+        .map((l) => ({
+          platform: l.platform,
+          label: l.label || l.platform,
+          url: l.url,
+        }));
+
+      const cert = authorCertificates.find((c) => c.projectId === card.projectId) ?? null;
+      const isbn =
+        cert?.isbn ||
+        (proj ? extractPrimaryProjectIsbn(proj, prod?.isbnByEdition) : '');
+      const royaltyPct = resolveBookRoyaltyPct({
+        projectId: card.projectId,
+        planName: snap.planLabel || card.planName,
+        bookConfigs: authorBookConfigs,
+      });
+
+      let actionRequiredLabel: string | null = null;
+      if (!snap.projectDone && !proj?.manualPublication) {
+        if (matchedRev && !matchedRev.executed) {
+          actionRequiredLabel = 'Sign Agreement';
+        } else if (localAg?.status === 'approved_by_admin') {
+          actionRequiredLabel = 'Sign Agreement';
+        } else if (
+          prod?.cover?.approvalStatus === 'awaiting_selection' ||
+          prod?.cover?.approvalStatus === 'approval_needed_again'
+        ) {
+          actionRequiredLabel = 'Approve Cover';
+        } else if (
+          (prod?.draftParts ?? []).some(
+            (p) => p.status === 'awaiting_approval' || p.status === 'approval_needed_again',
+          )
+        ) {
+          actionRequiredLabel = 'Review Draft';
+        } else if (card.pendingCount > 0) {
+          actionRequiredLabel = 'Action Needed';
+        }
+      }
+
       entries.push({
         key: `proj:${card.projectId}`,
         kind: 'project',
@@ -1336,12 +1377,18 @@ export default function AuthorPortal({
         title: card.title,
         planName: snap.planLabel || card.planName,
         coverUrl: card.coverUrl,
-        statusLabel: snap.statusLabel,
-        progressPercent: snap.overallPercent,
-        isDone: snap.projectDone,
+        statusLabel: proj?.manualPublication ? 'Published' : snap.statusLabel,
+        progressPercent: proj?.manualPublication ? 100 : snap.overallPercent,
+        isDone: Boolean(snap.projectDone || proj?.manualPublication),
+        manualPublication: Boolean(proj?.manualPublication),
         outstandingPaise: snap.outstandingPaise,
         paymentPartial: snap.paymentPartial,
         paymentDone: snap.paymentDone,
+        actionRequiredLabel,
+        isbn: isbn || undefined,
+        royaltyPct,
+        storeLinks,
+        certificate: cert,
       });
     }
 
@@ -1374,6 +1421,13 @@ export default function AuthorPortal({
         outstandingPaise: snap.outstandingPaise,
         paymentPartial: snap.paymentPartial,
         paymentDone: snap.paymentDone,
+        actionRequiredLabel:
+          rev && !rev.executed
+            ? 'Review & Sign Agreement'
+            : req?.status === 'changes_requested'
+              ? 'Update Request'
+              : null,
+        storeLinks: [],
       });
     }
 
@@ -1397,6 +1451,9 @@ export default function AuthorPortal({
           outstandingPaise: 0,
           paymentPartial: false,
           paymentDone: false,
+          actionRequiredLabel:
+            ag.status === 'approved_by_admin' ? 'Sign Agreement' : null,
+          storeLinks: [],
         });
       }
     }
@@ -1413,6 +1470,8 @@ export default function AuthorPortal({
     ops,
     connected,
     standaloneNewBookAgreements,
+    authorCertificates,
+    authorBookConfigs,
   ]);
 
   const unifiedShell = import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode && typeof window !== 'undefined' && window.location.pathname === ACCOUNT_PUBLISHING_PATH;
@@ -1495,6 +1554,17 @@ export default function AuthorPortal({
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: 'auto' });
     });
+  };
+
+  const handleOpenProfileMode = (targetMode: 'view' | 'edit') => {
+    setAccountMenuOpen(false);
+    setAccountSheetOpen(false);
+    setProfileModeRequest((prev) => ({ mode: targetMode, tick: prev.tick + 1 }));
+    if (isNavAllowed('profile', eligibility)) {
+      navigatePortal('profile');
+    } else if (typeof window !== 'undefined') {
+      window.location.assign('/account?accountTab=profile');
+    }
   };
 
   const mobileAccountTrigger = (
@@ -1639,34 +1709,122 @@ export default function AuthorPortal({
                   />
                 )}
 
-                {/* Profile Avatar / Account Sheet Trigger */}
-                <button
-                  type="button"
-                  aria-label="Account menu"
-                  onClick={() => setAccountSheetOpen(true)}
-                  className="relative inline-flex h-9 min-w-[36px] items-center justify-center gap-2 rounded-full border border-[#E5E9F0] bg-white p-1 text-[13px] font-medium text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#CBD5E1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] sm:pr-3 sm:pl-1 cursor-pointer"
-                >
-                  {effectiveAuthor.photo ? (
-                    <img
-                      src={effectiveAuthor.photo}
-                      alt={effectiveAuthor.name}
-                      className="size-7 rounded-full object-cover ring-1 ring-[#E5E9F0]"
-                    />
-                  ) : (
-                    <span className="flex size-7 items-center justify-center rounded-full bg-[#0A2A66] text-[11px] font-semibold tracking-tight text-white">
-                      {initials}
+                {/* Profile Avatar Compact Floating Dropdown Menu */}
+                <div ref={accountMenuRef} className="relative">
+                  <button
+                    type="button"
+                    aria-label="Account menu"
+                    aria-haspopup="menu"
+                    aria-expanded={accountMenuOpen}
+                    onClick={() => setAccountMenuOpen((v) => !v)}
+                    className="relative inline-flex h-9 min-w-[36px] items-center justify-center gap-2 rounded-full border border-[#DCE4EF] bg-white p-1 text-[13px] font-medium text-[#0F172A] shadow-xs transition-colors hover:border-[#0A2A66]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] sm:pr-3 sm:pl-1 cursor-pointer"
+                  >
+                    {effectiveAuthor.photo ? (
+                      <img
+                        src={effectiveAuthor.photo}
+                        alt={effectiveAuthor.name}
+                        className="size-7 rounded-full object-cover ring-1 ring-[#E5E9F0]"
+                      />
+                    ) : (
+                      <span className="flex size-7 items-center justify-center rounded-full bg-[#0A2A66] text-[11px] font-semibold tracking-tight text-white">
+                        {initials}
+                      </span>
+                    )}
+                    <span className="hidden max-w-[120px] truncate text-[13px] font-medium text-[#0F172A] sm:inline">
+                      {effectiveAuthor.name.split(/\s+/)[0]}
                     </span>
+                    <ChevronDown className="hidden size-3.5 text-[#64748B] sm:inline" aria-hidden="true" />
+                    {profilePendingCount > 0 && (
+                      <span
+                        aria-label="Profile incomplete"
+                        className="absolute top-0.5 right-0.5 size-2 rounded-full bg-[var(--astral-copper)] ring-2 ring-white"
+                      />
+                    )}
+                  </button>
+
+                  {accountMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Profile options"
+                      className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_14px_34px_-10px_rgba(15,23,42,0.2)]"
+                    >
+                      <div className="border-b border-[#EEF2F6] bg-[#EEF3FB]/75 px-4 py-3">
+                        <div className="truncate text-sm font-bold text-[#0F172A]">
+                          {effectiveAuthor.name}
+                        </div>
+                        <div className="truncate text-xs text-[#64748B]">
+                          {effectiveAuthor.portalEmail || effectiveAuthor.id}
+                        </div>
+                      </div>
+
+                      <div className="space-y-0.5 p-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleOpenProfileMode('view')}
+                          className="flex min-h-9 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0F172A] transition hover:bg-[#EEF3FB] hover:text-[#0A2A66] cursor-pointer"
+                        >
+                          <User className="size-4 text-[#0A2A66]" />
+                          <span>My Profile</span>
+                        </button>
+                        {!isAdminPreview && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleOpenProfileMode('edit')}
+                            className="flex min-h-9 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0F172A] transition hover:bg-[#EEF3FB] hover:text-[#0A2A66] cursor-pointer"
+                          >
+                            <Pencil className="size-4 text-[#0A2A66]" />
+                            <span>Edit Profile</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            setAccountSheetOpen(true);
+                          }}
+                          className="hidden min-h-9 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#475569] transition hover:bg-[#F8FAFC] md:flex cursor-pointer"
+                        >
+                          <PanelLeftOpen className="size-4 text-[#64748B]" />
+                          <span>Layout &amp; Sync</span>
+                        </button>
+                        {isAdminPreview && onExitToAdmin && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              onExitToAdmin();
+                            }}
+                            className="flex min-h-9 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#334155] transition hover:bg-[#F8FAFC] cursor-pointer"
+                          >
+                            <ArrowLeft className="size-4" />
+                            <span>Return to Admin</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {onSignOut && (
+                        <div className="border-t border-[#EEF2F6] p-1.5">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              onSignOut();
+                            }}
+                            className="flex min-h-9 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#DC2626] transition hover:bg-[#FEF2F2] cursor-pointer"
+                          >
+                            <LogOut className="size-4" />
+                            <span>Sign Out</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
-                  <span className="hidden max-w-[120px] truncate text-[13px] font-medium text-[#0F172A] sm:inline">
-                    {effectiveAuthor.name.split(/\s+/)[0]}
-                  </span>
-                  {profilePendingCount > 0 && (
-                    <span
-                      aria-label="Profile incomplete"
-                      className="absolute top-0.5 right-0.5 size-2 rounded-full bg-[var(--astral-copper)] ring-2 ring-white"
-                    />
-                  )}
-                </button>
+                </div>
               </div>
             </div>
           </header>
@@ -1914,470 +2072,101 @@ export default function AuthorPortal({
                 );
               }
 
-              const filteredUnified = unifiedBooks.filter((entry) =>
-                entry.title.toLowerCase().includes(bookSearch.trim().toLowerCase()),
-              );
-
               return (
-                <div className="mx-auto w-full max-w-[960px] space-y-6" data-testid="portal-books-directory">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-baseline gap-2.5">
-                      <h1 className="text-[26px] font-semibold tracking-[-0.025em] text-[#0F172A] sm:text-[28px]">
-                        My Books
-                      </h1>
-                      <span className="text-[13px] font-medium tabular-nums text-[#64748B]">
-                        {unifiedBooks.length} {unifiedBooks.length === 1 ? 'book' : 'books'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleStartNewBook}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#0A2A66] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
-                    >
-                      <Plus className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
-                      <span>New Book</span>
-                    </button>
-                  </div>
-
-                  {unifiedBooks.length > 2 && (
-                    <input
-                      type="search"
-                      aria-label="Search my books"
-                      placeholder="Search by title"
-                      className="min-h-11 w-full max-w-md rounded-xl border border-[#E5E9F0] bg-white px-4 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none focus:ring-2 focus:ring-[#0A2A66]/15"
-                      value={bookSearch}
-                      onChange={(event) => setBookSearch(event.target.value)}
-                    />
-                  )}
-
-                  {unifiedBooks.length === 0 ? (
-                    <section className="flex flex-col items-center justify-center rounded-2xl border border-[#E5E9F0] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                      <span className="mb-4 grid size-12 place-items-center rounded-2xl bg-[#EEF3FB] text-[#0A2A66]">
-                        <BookOpen className="size-6" strokeWidth={1.75} aria-hidden="true" />
-                      </span>
-                      <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[#0F172A]">
-                        Start your first book
-                      </h2>
-                      <p className="mt-1.5 max-w-md text-[14px] text-[#64748B]">
-                        Choose a publishing plan to begin your agreement, payment, and production journey in one place.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleStartNewBook}
-                        className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#0A2A66] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#14377A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] focus-visible:ring-offset-2 cursor-pointer"
-                      >
-                        <Plus className="size-4" strokeWidth={2.2} aria-hidden="true" />
-                        <span>New Book</span>
-                      </button>
-                    </section>
-                  ) : (
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    {filteredUnified.map((entry) => (
-                      <article
-                        key={entry.key}
-                        className="relative flex min-w-0 items-center gap-3.5 rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-[#0A2A66]/40 focus-within:ring-2 focus-within:ring-[#0A2A66]"
-                      >
-                        <PortalBookCover
-                          title={entry.title}
-                          authorName={effectiveAuthor.penName || effectiveAuthor.name}
-                          coverUrl={entry.coverUrl}
-                          size="sm"
-                          className="!w-[62px] shrink-0"
-                        />
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
-                            {entry.planName && <span className="text-[#64748B]">{entry.planName}</span>}
-                            {entry.paymentPartial && entry.outstandingPaise > 0 && (
-                              <span className="rounded-full bg-[#FFF4EC] px-2 py-0.5 font-semibold text-[#AD5528] tabular-nums">
-                                {formatInrPaise(entry.outstandingPaise)} due
-                              </span>
-                            )}
-                            {entry.isDone && (
-                              <span className="rounded-full bg-[#DCF7EB] px-2 py-0.5 font-semibold text-[#116344]">
-                                100% Complete
-                              </span>
-                            )}
-                          </div>
-                          <h2 className="break-words text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#0F172A]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (entry.kind === 'project' && entry.projectId) {
-                                  handleOpenBookWorkspace(entry.projectId, 'progress');
-                                } else if (entry.agreementId) {
-                                  setOpenBookId(null);
-                                  setTrackerNewBook(false);
-                                  setOpenRequestId(entry.agreementId);
-                                  setNav('books');
-                                  window.requestAnimationFrame(() =>
-                                    window.scrollTo({ top: 0, behavior: 'auto' }),
-                                  );
-                                }
-                              }}
-                              className="text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] cursor-pointer"
-                            >
-                              {entry.title}
-                            </button>
-                          </h2>
-                          <p className="truncate text-[12.5px] font-medium text-[#0A2A66]">
-                            {entry.statusLabel}
-                          </p>
-                          <div className="flex items-center gap-2 pt-0.5">
-                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EEF2F6]">
-                              <div
-                                className={cn(
-                                  'h-full rounded-full transition-all',
-                                  entry.isDone ? 'bg-[#116344]' : 'bg-[#0A2A66]',
-                                )}
-                                style={{ width: `${entry.progressPercent}%` }}
-                              />
-                            </div>
-                            <span className="shrink-0 text-[11.5px] font-semibold tabular-nums text-[#0F172A]">
-                              {entry.progressPercent}%
-                            </span>
-                          </div>
-                        </div>
-                        <ArrowRight size={17} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
-                      </article>
-                    ))}
-
-                    <button
-                      type="button"
-                      onClick={handleStartNewBook}
-                      className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-white/70 p-5 text-[#0A2A66] transition-colors hover:border-[#0A2A66] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A2A66] cursor-pointer"
-                    >
-                      <span className="grid size-10 place-items-center rounded-full bg-[#EEF3FB]">
-                        <Plus className="size-5" aria-hidden="true" />
-                      </span>
-                      <span className="text-[14.5px] font-semibold">New Book</span>
-                    </button>
-                  </div>
-                  )}
-                </div>
+                <PortalAuthorStudioBooks
+                  entries={unifiedBooks}
+                  authorDisplayName={effectiveAuthor.penName || effectiveAuthor.name}
+                  bookSearch={bookSearch}
+                  onBookSearchChange={setBookSearch}
+                  onStartNewBook={handleStartNewBook}
+                  onOpenProject={(projectId) => handleOpenBookWorkspace(projectId, 'progress')}
+                  onOpenRequest={(agreementId) => {
+                    setOpenBookId(null);
+                    setTrackerNewBook(false);
+                    setOpenRequestId(agreementId);
+                    setNav('books');
+                    window.requestAnimationFrame(() =>
+                      window.scrollTo({ top: 0, behavior: 'auto' }),
+                    );
+                  }}
+                  onOpenRoyalties={() => navigatePortal('royalties')}
+                  downloadingId={downloadingId}
+                  isAdminPreview={isAdminPreview}
+                  onDownloadCertificate={async (cert) => {
+                    setDownloadingId(cert.certificateId);
+                    setError('');
+                    try {
+                      await downloadPublishingCertificatePdf(cert, authorCertMaster);
+                    } catch {
+                      setError('Unable to download publishing certificate PDF.');
+                    } finally {
+                      setDownloadingId('');
+                    }
+                  }}
+                />
               );
             })()}
 
 
             {/* ============================================================== */}
-            {/* PAYMENTS & DOCUMENTS — Balances, GST Invoices & Signed Files   */}
+            {/* PAYMENTS & DOCUMENTS — Minimalist Due Strip & Direct PDF Vault */}
             {/* ============================================================== */}
             {(nav === 'payments' || nav === 'documents') && (
-              <div className="mx-auto w-full max-w-[960px] space-y-6" data-testid="portal-payments-view">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
-                    Payments &amp; Documents
-                  </h1>
-                  <button
-                    type="button"
-                    className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-[#0A2A66] hover:underline cursor-pointer"
-                    onClick={() => navigatePortal('books')}
-                  >
-                    <ArrowLeft size={15} aria-hidden="true" />
-                    My Books
-                  </button>
-                </div>
-
-                {connected ? (
-                  <div className="space-y-5">
-                    {!!connectedPaymentOptions.length&&!connectedPaymentSelection&&<p role="status">This payment record is unavailable. Choose a record below.</p>}
-                    {(connectedPaymentOptions.length>1 || (connectedPaymentOptions.length===1&&!connectedPaymentSelection))&&<Select aria-label="Choose a book or agreement" value={connectedPaymentSelection??''} onValueChange={value=>{
-                      setPaymentSelection(value);
-                      if (window.location.pathname === ACCOUNT_PUBLISHING_PATH && !isAdminPreview && !isDemoMode) {
-                        setRequestedAgreement(undefined);
-                        window.history.replaceState(window.history.state,'',publishingSectionHref(window.location.pathname,'payments',undefined,value.startsWith('agreement:')?value.slice(10):undefined));
-                      }
-                    }} options={connectedPaymentOptions}/>}
-                    {selectedPaymentReview&&publishingApi?.configured&&<section key={selectedPaymentReview.agreementId} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
-                      <h2 className="text-[18px] font-semibold">{selectedPaymentReview.bookTitle}</h2>
-                      <AgreementPaymentSummaryPanel
-                        load={()=>publishingApi.getAgreementPaymentSummary(selectedPaymentReview.agreementId)}
-                        sandboxApi={publishingApi} compact
-                        renderProgress={summary => {
-                          if (summary.agreementId !== selectedPaymentReview.agreementId) return null;
-                          const book = scoped.books.find(item => item.id === summary.projectId && !item.manualPublication);
-                          const settled = summary.status === 'settled' && summary.outstandingPaise === 0;
-                          const partial = summary.status === 'outstanding' && (summary.paidPaise ?? 0) > 0;
-                          return <>
-                            <PublishingTracker current="payment" plan={selectedPaymentReview.planName}
-                              signed={selectedPaymentReview.executed}
-                              settled={settled}
-                              detail={partial ? 'Partially paid' : settled && summary.paymentMode === 'zero_due_test' ? 'Test settled' : undefined}
-                              download={unifiedShell && <a className="min-h-11 inline-flex items-center text-xs font-semibold underline"
-                                href={publishingSectionHref(ACCOUNT_PUBLISHING_PATH,'agreements',undefined,summary.agreementId)}>View agreement</a>} />
-                            {book && isNavAllowed('books', eligibility) &&
-                              <Button variant="secondary" onClick={()=>handleOpenBookWorkspace(book.id)}>Open book project →</Button>}
-                          </>;
-                        }}
-                      />
-                    </section>}
-                    {selectedConnectedPaymentBook&&commercialApi?.configured&&<section key={selectedConnectedPaymentBook.id} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5 space-y-4">
-                      <h2 className="text-[18px] font-semibold">{selectedConnectedPaymentBook.title}</h2>
-                      <PublishingTracker current="payment" />
-                      <ConnectedPayments key={selectedConnectedPaymentBook.id} api={commercialApi} projectId={selectedConnectedPaymentBook.id} publishingApi={publishingApi} author/>
-                      {isNavAllowed('books', eligibility) && <button type="button" className="min-h-11 text-sm font-semibold" onClick={()=>handleOpenBookWorkspace(selectedConnectedPaymentBook.id)}>Open book project →</button>}
-                    </section>}
-                    {!connectedPaymentOptions.length&&<p role="status" className="text-sm text-[var(--ds-text-muted)]">{publishingApi?.configured||commercialApi?.configured?'No eligible signed agreement or project payment record is available.':'Payment service unavailable.'}</p>}
-                  </div>
-                ) : authorFinanceRecords.length > 0 ? (
-                  <div className="space-y-5" data-testid="author-portal-finance">
-                    {authorFinanceRecords.length > 1 && <Select aria-label="Choose a book" value={selectedFinance?.projectId ?? ''} onValueChange={setPaymentSelection} options={authorFinanceRecords.map(f=>({value:f.projectId,label:f.bookTitle}))}/>}
-                    {authorFinanceRecords.filter(fin => fin.projectId === selectedFinance?.projectId).map((fin) => (
-                      <section
-                        key={fin.projectId}
-                        className="space-y-4 rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <h2 className="text-[18px] font-semibold text-[var(--ds-text)]">
-                              {fin.bookTitle}
-                            </h2>
-                            <div className="text-[13px] text-[var(--ds-text-muted)]">
-                              {fin.agreementRef}
-                            </div>
-                          </div>
-                          <Status
-                            tone={
-                              fin.status === 'paid'
-                                ? 'success'
-                                : fin.status === 'overdue'
-                                  ? 'danger'
-                                  : fin.status === 'partially_paid'
-                                    ? 'warning'
-                                    : 'neutral'
-                            }
-                            label={RECEIVABLE_STATUS_LABELS[fin.status]}
-                          />
-                        </div>
-
-                        <AuthorPaymentBalance agreed={fin.agreedPaise} received={fin.receivedPaise} outstanding={fin.outstandingPaise}/>
-
-                        {fin.installments.length > 0 && (
-                          <ul className="divide-y divide-[var(--ds-border-subtle)] text-[14px]">
-                            {fin.installments.map((inst) => (
-                              <li
-                                key={inst.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                              >
-                                <div>
-                                  <span className="font-medium text-[var(--ds-text)]">
-                                    {inst.label}
-                                  </span>
-                                  <span className="ml-2 text-[13px] text-[var(--ds-text-muted)]">
-                                    Due {inst.dueDate}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-2.5 tabular-nums">
-                                  <Status
-                                    tone={
-                                      inst.status === 'paid'
-                                        ? 'success'
-                                        : inst.status === 'overdue'
-                                          ? 'danger'
-                                          : inst.status === 'partial'
-                                            ? 'warning'
-                                            : 'neutral'
-                                    }
-                                    label={
-                                      inst.status === 'paid'
-                                        ? 'Paid'
-                                        : inst.status === 'overdue'
-                                          ? 'Overdue'
-                                          : inst.status === 'partial'
-                                            ? 'Partially paid'
-                                            : 'Pending'
-                                    }
-                                    inline
-                                  />
-                                  <span className="font-semibold text-[var(--ds-text)]">
-                                    {formatInrPaise(inst.amountPaise)}
-                                  </span>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-
-                        {(fin.invoiceReferences.length > 0 || fin.receiptNumbers.length > 0) && (
-                          <div className="space-y-1 border-t border-[var(--ds-border-subtle)] pt-3 text-[13px] text-[var(--ds-text-muted)]">
-                            {fin.invoiceReferences.length > 0 && (
-                              <div>Invoice ref: {fin.invoiceReferences.join(', ')}</div>
-                            )}
-                            {fin.receiptNumbers.length > 0 && (
-                              <div>Receipts: {fin.receiptNumbers.join(', ')}</div>
-                            )}
-                          </div>
-                        )}
-                      </section>
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState
-                    title="No payment schedules yet"
-                    description="Payment schedules and verified receipts appear here after agreement execution."
-                  />
-                )}
-                <section aria-label="Signed agreements and documents" className="space-y-4 border-t border-[#E5E9F0] pt-6">
-                  {unifiedShell && (
-                    <a
-                      href="/account?accountTab=documents"
-                      className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-[var(--ds-navy)] hover:underline"
-                    >
-                      All account documents &amp; GST invoices →
-                    </a>
-                  )}
-                  {(authorCertificates.length > 0 ||
-                    documentsList.some((d) =>
-                      String((d as { category?: string }).category ?? d.id)
-                        .toLowerCase()
-                        .includes('isbn'),
-                    )) && (
-                    <section
-                      aria-label="Official Publishing and ISBN Certificates"
-                      className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]"
-                    >
-                      <div className="flex items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
-                            <Award className="size-4" />
-                          </span>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">
-                            Official Certificates (Publishing &amp; ISBN)
-                          </h2>
-                        </div>
-                      </div>
-                      <ul className="divide-y divide-[#EEF2F6]">
-                        {authorCertificates.map((cert) => {
-                          const verifyHref = buildPublicVerificationUrl(
-                            authorCertMaster.verificationBaseUrl,
-                            cert.certificateId,
-                          );
-                          return (
-                            <li
-                              key={cert.certificateId}
-                              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-                            >
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <strong className="text-sm font-semibold text-[#0F172A]">
-                                    Publishing Certificate — {cert.bookDisplayTitle}
-                                  </strong>
-                                  <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0A2A66]">
-                                    {cert.certificateId}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-[#64748B]">
-                                  {[
-                                    cert.authorDisplayName,
-                                    cert.isbn ? `ISBN ${cert.isbn}` : '',
-                                    cert.formatLabel,
-                                    cert.publicationYear,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {authorCertMaster.showQrCode && (
-                                  <a
-                                    href={verifyHref}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F8FAFC]"
-                                  >
-                                    <span>Verify</span>
-                                    <ExternalLink className="size-3.5" />
-                                  </a>
-                                )}
-                                {!isAdminPreview && (
-                                  <Button
-                                    size="sm"
-                                    variant="primary"
-                                    loading={downloadingId === cert.certificateId}
-                                    leadingIcon={<Download className="size-3.5" />}
-                                    onClick={async () => {
-                                      setDownloadingId(cert.certificateId);
-                                      setError('');
-                                      try {
-                                        await downloadPublishingCertificatePdf(
-                                          cert,
-                                          authorCertMaster,
-                                        );
-                                      } catch {
-                                        setError('Unable to download publishing certificate PDF.');
-                                      } finally {
-                                        setDownloadingId('');
-                                      }
-                                    }}
-                                  >
-                                    Download PDF
-                                  </Button>
-                                )}
-                              </div>
-                            </li>
-                          );
-                        })}
-
-                        {documentsList
-                          .filter((d) =>
-                            String((d as { category?: string }).category ?? d.id)
-                              .toLowerCase()
-                              .includes('isbn'),
-                          )
-                          .map((isbnDoc) => (
-                            <li
-                              key={`cert-isbn-${isbnDoc.id}`}
-                              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
-                            >
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <strong className="text-sm font-semibold text-[#0F172A]">
-                                  ISBN Certificate — {isbnDoc.title}
-                                </strong>
-                                <p className="text-xs text-[#64748B]">
-                                  {isbnDoc.subtitle || 'Official ISBN Allotment Certificate'}
-                                </p>
-                              </div>
-                              {!isAdminPreview && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  loading={downloadingId === isbnDoc.id}
-                                  leadingIcon={<Download className="size-3.5" />}
-                                  onClick={() => void handleIsbnLetterDownload(isbnDoc)}
-                                >
-                                  Download PDF
-                                </Button>
-                              )}
-                            </li>
-                          ))}
-                      </ul>
-                    </section>
-                  )}
-                  <PortalDocumentsView
-                    documents={documentsList}
-                    busyId={downloadingId}
-                    onDownloadLocalAgreement={(item) => {
-                      if (item.agreement) void handlePdfDownload(item.agreement);
-                    }}
-                    onDownloadConnectedAgreement={(id, rev) =>
-                      void handleConnectedAgreementPdf(id, rev)
-                    }
-                    onDownloadIsbnLetter={(item) => void handleIsbnLetterDownload(item)}
-                    onOpenRoyalties={() => navigatePortal('royalties')}
-                    onOpenPayments={() => navigatePortal('payments')}
-                  />
-                  {connected && publishingApi?.configured && executedConnectedReviews.length > 0 && (
-                    <section aria-label="Recorded payment documents" className="space-y-3">
-                      <h2 className="text-[18px] font-semibold">Payment acknowledgments</h2>
-                      {executedConnectedReviews.map((rev) => (
-                        <div key={rev.agreementId} className="rounded-[16px] border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-2">
-                          <h3 className="text-sm font-medium">{rev.bookTitle}</h3>
-                          <AgreementFinancialRecords api={publishingApi} agreementId={rev.agreementId} />
-                        </div>
-                      ))}
-                    </section>
-                  )}
-                </section>
-              </div>
+              <PortalMinimalPaymentsDocs
+                connected={connected}
+                isAdminPreview={isAdminPreview}
+                unifiedShell={unifiedShell}
+                publishingApi={publishingApi}
+                commercialApi={commercialApi}
+                connectedPaymentOptions={connectedPaymentOptions}
+                connectedPaymentSelection={connectedPaymentSelection}
+                onSelectPaymentTarget={(value) => {
+                  setPaymentSelection(value);
+                  if (
+                    typeof window !== 'undefined' &&
+                    window.location.pathname === ACCOUNT_PUBLISHING_PATH &&
+                    !isAdminPreview &&
+                    !isDemoMode
+                  ) {
+                    setRequestedAgreement(undefined);
+                    window.history.replaceState(
+                      window.history.state,
+                      '',
+                      publishingSectionHref(
+                        window.location.pathname,
+                        'payments',
+                        undefined,
+                        value.startsWith('agreement:') ? value.slice(10) : undefined,
+                      ),
+                    );
+                  }
+                }}
+                selectedPaymentReview={selectedPaymentReview}
+                selectedConnectedPaymentBook={selectedConnectedPaymentBook}
+                executedConnectedReviews={executedConnectedReviews}
+                authorFinanceRecords={authorFinanceRecords}
+                selectedFinance={selectedFinance}
+                documents={documentsList}
+                authorCertificates={authorCertificates}
+                authorCertMaster={authorCertMaster}
+                downloadingId={downloadingId}
+                onDownloadLocalAgreement={(ag) => void handlePdfDownload(ag)}
+                onDownloadConnectedAgreement={(id, rev) =>
+                  void handleConnectedAgreementPdf(id, rev)
+                }
+                onDownloadIsbnCertificate={(doc) => void handleIsbnLetterDownload(doc)}
+                onDownloadPublishingCertificate={async (cert) => {
+                  setDownloadingId(cert.certificateId);
+                  setError('');
+                  try {
+                    await downloadPublishingCertificatePdf(cert, authorCertMaster);
+                  } catch {
+                    setError('Unable to download publishing certificate PDF.');
+                  } finally {
+                    setDownloadingId('');
+                  }
+                }}
+              />
             )}
 
             {/* ============================================================== */}
@@ -2414,16 +2203,12 @@ export default function AuthorPortal({
             {/* SUPPORT                                                        */}
             {/* ============================================================== */}
             {nav === 'support' && (
-              <div className="space-y-6" data-testid="portal-support-view">
-                <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--ds-text)] lg:text-[28px]">
-                  Support
-                </h1>
-
+              <div className="mx-auto w-full max-w-[1040px] space-y-5" data-testid="portal-support-view">
                 {canUsePortalSupportTickets ? (
                   <div className="space-y-4">
-                    {supportCompose ? <section className="rounded-xl border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 space-y-4 sm:p-5">
-                      <Button variant="ghost" size="sm" leadingIcon={<ArrowLeft size={16}/>} onClick={()=>setSupportCompose(false)}>Your conversations</Button>
-                      <h2 className="text-lg font-semibold text-[var(--ds-navy)]">New conversation</h2>
+                    {supportCompose ? <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] space-y-4">
+                      <Button variant="ghost" size="sm" leadingIcon={<ArrowLeft size={16}/>} onClick={()=>setSupportCompose(false)}>All conversations</Button>
+                      <h2 className="text-base font-bold text-[#0F172A]">New Message</h2>
                       <form onSubmit={handleNewTicket} className="space-y-4">
                         <Input
                           label="Subject"
@@ -2472,15 +2257,43 @@ export default function AuthorPortal({
                           Send message
                         </Button>
                       </form>
-                    </section> : supportConversationId ? <Button variant="ghost" size="sm" leadingIcon={<ArrowLeft size={16}/>} onClick={()=>setSupportConversationId(null)}>Your conversations</Button> : <section className="space-y-2 border-b border-[var(--ds-border-subtle)] pb-5">
-                      <h2 className="text-xl font-semibold text-[var(--ds-navy)]">How can we help?</h2>
-                      <p className="text-sm text-[var(--ds-slate)]">Talk to your publishing team.</p>
-                      <Button variant="primary" className="min-h-11 w-full sm:w-auto" leadingIcon={<Plus size={16}/>} onClick={()=>setSupportCompose(true)}>New conversation</Button>
-                    </section>}
+                    </section> : null}
 
                     {!supportCompose && <div className="space-y-4">
-                      <section className="space-y-3" aria-label="Your conversations">
-                        {!supportConversationId && <h2 className="text-lg font-semibold text-[var(--ds-navy)]">Your conversations</h2>}
+                      <section
+                        className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]"
+                        aria-label="Your conversations"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                              <Headphones className="size-4" />
+                            </span>
+                            <h1 className="text-sm font-semibold text-[#0F172A]">
+                              Support Conversations
+                            </h1>
+                          </div>
+                          {supportConversationId ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              leadingIcon={<ArrowLeft size={15} />}
+                              onClick={() => setSupportConversationId(null)}
+                            >
+                              All Messages
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              leadingIcon={<Plus size={15} />}
+                              onClick={() => setSupportCompose(true)}
+                            >
+                              New Message
+                            </Button>
+                          )}
+                        </div>
+                        <div className="p-5">
                         {scoped.supportConversations.length === 0 ? (
                           <EmptyState
                             title="No conversations yet"
@@ -2570,6 +2383,7 @@ export default function AuthorPortal({
                           </div>
                         )}
                         {supportConversationId&&!scoped.supportConversations.some(t=>t.id===supportConversationId)&&<p className="text-sm text-[var(--ds-text-muted)]">Conversation not available. Return to your conversations.</p>}
+                        </div>
                       </section>
 
                       <PublishingTeamContactCard
@@ -2602,6 +2416,10 @@ export default function AuthorPortal({
                     author={effectiveAuthor}
                     agreements={agreements}
                     publishedBooksCount={publishedBooksCount}
+                    initialMode={profileModeRequest.mode}
+                    modeRequestTick={profileModeRequest.tick}
+                    isAdminPreview={isAdminPreview}
+                    onSignOut={onSignOut}
                     onSaveProfile={async (patch) => {
                       if (!onUpdateProfile) {
                         throw new Error(
@@ -2750,10 +2568,24 @@ export default function AuthorPortal({
 
           <div className="flex-1 space-y-5 px-5 py-4 text-[14px]">
             <div className="space-y-2">
-              <a href={import.meta.env.BASE_URL === '/author-portal/' ? '/account' : 'https://astralink.in/account'}
-                className="ds-focusable flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-[var(--ds-navy)] hover:bg-[var(--ds-surface-hover)]">
-                <User className="size-4" aria-hidden="true" /> My Account
-              </a>
+              <Button
+                variant="ghost"
+                className="w-full justify-start"
+                leadingIcon={<User className="size-4" />}
+                onClick={() => handleOpenProfileMode('view')}
+              >
+                My Profile
+              </Button>
+              {!isAdminPreview && (
+                <Button
+                  variant="ghost"
+                  className="w-full justify-start"
+                  leadingIcon={<Pencil className="size-4" />}
+                  onClick={() => handleOpenProfileMode('edit')}
+                >
+                  Edit Profile
+                </Button>
+              )}
               <div className="space-y-1 md:hidden">
                 {eligibility.canAccessDocuments && <Button variant="ghost" className="w-full justify-start" leadingIcon={<FolderOpen className="size-4" />}
                   onClick={() => { setAccountSheetOpen(false); navigatePortal('documents'); }}>Documents</Button>}

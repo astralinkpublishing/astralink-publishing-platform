@@ -19,10 +19,10 @@ env:
   # - variable: ASTRALINK_EMAIL_FROM
   #   value: "no-reply@astralink.in"
   #   availability: [RUNTIME]
-  # Brevo website enquiry email delivery (300/day free quota; falls back to Resend)
-  - variable: BREVO_API_KEY
-    secret: BREVO_API_KEY
-    availability: [RUNTIME]
+  # Brevo website enquiry email delivery (uncomment after storing BREVO_API_KEY secret and verifying domain):
+  # - variable: BREVO_API_KEY
+  #   secret: BREVO_API_KEY
+  #   availability: [RUNTIME]
   # Optional custom Brevo verified sender (defaults to "Astralink Publishing <noreply@astralink.in>"):
   # - variable: ASTRALINK_BREVO_SENDER_EMAIL
   #   value: "Astralink Publishing <noreply@astralink.in>"

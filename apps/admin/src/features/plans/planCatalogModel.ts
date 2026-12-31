@@ -1,12 +1,17 @@
 export type PlanGstMode = 'exclusive_18' | 'inclusive_18' | 'non_gst';
 export type PlanFormatSupport = 'paperback' | 'ebook' | 'both';
+export type PlanSeriesKind = 'ebook' | 'print';
 
 export interface PlanComparisonFields {
+  format?: string;
   isbn: string;
   coverDesign: string;
+  interiorFormatting?: string;
+  manuscriptTyping?: string;
   distribution: string;
   authorCopies: string;
   royalty: string;
+  socialMedia?: string;
   marketing: string;
   support: string;
 }
@@ -14,6 +19,9 @@ export interface PlanComparisonFields {
 export interface ManagedPublishingPlan {
   planId: string;
   planName: string;
+  series?: PlanSeriesKind;
+  subtitle?: string;
+  bestFor?: string;
   tagline: string;
   active: boolean;
   publicOnWebsite: boolean;
@@ -22,6 +30,7 @@ export interface ManagedPublishingPlan {
   badgeLabel: string;
   enteredPricePaise: number;
   mrpPaise: number | null;
+  discountLabel?: string;
   gstMode: PlanGstMode;
   defaultRoyaltyPct: number;
   royaltyTerms: string;
@@ -29,6 +38,7 @@ export interface ManagedPublishingPlan {
   includedAuthorCopies: number;
   publishingTimeline: string;
   includedServices: string[];
+  excludedServices?: string[];
   deliverables: string[];
   comparison: PlanComparisonFields;
   version?: string;
@@ -86,6 +96,13 @@ export interface PromoOfferRule {
   uses: number;
   maxUses: number;
   active: boolean;
+}
+
+export function resolvePlanSeries(
+  plan: Pick<ManagedPublishingPlan, 'series' | 'supportedFormats'>,
+): PlanSeriesKind {
+  if (plan.series === 'ebook' || plan.series === 'print') return plan.series;
+  return plan.supportedFormats === 'ebook' ? 'ebook' : 'print';
 }
 
 export function computePlanTaxBreakdown(
@@ -166,8 +183,13 @@ export function evaluatePromoOfferLocally(params: {
   if (offer.maxUses > 0 && offer.uses >= offer.maxUses) {
     return { ok: false, error: 'This promo code has reached its usage limit.' };
   }
-  if (offer.planId && offer.planId !== 'all' && offer.planId !== params.planId) {
-    return { ok: false, error: `This code is valid only on the ${offer.planId} plan.` };
+  if (
+    offer.planId &&
+    offer.planId !== 'all' &&
+    offer.planId !== '*' &&
+    offer.planId.toLowerCase() !== params.planId.toLowerCase()
+  ) {
+    return { ok: false, error: `This code applies only to the ${offer.planId} plan.` };
   }
   if (
     offer.email &&
@@ -197,8 +219,8 @@ export function buildSampleDesignWhatsappHref(
   const digits = (rawWhatsappNumber || '919829000000').replace(/\D/g, '');
   const normalized = digits.length === 10 ? `91${digits}` : digits || '919829000000';
   const msg = bookTitle?.trim()
-    ? `Hello Astralink Publishing, I would like to request a free sample design for my book "${bookTitle.trim()}" before choosing a publishing plan.`
-    : 'Hello Astralink Publishing, I would like to try a free sample cover/interior design for my book before selecting a publishing plan.';
+    ? `Hello Astralink Publishing, I would like to request a sample design for my book "${bookTitle.trim()}".`
+    : 'Hello Astralink Publishing, I would like to request a sample cover/interior layout before selecting a plan.';
   return `https://wa.me/${normalized}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -215,143 +237,245 @@ export function slugifyPlanId(raw: string): string {
 
 export const DEFAULT_MANAGED_PLANS: ManagedPublishingPlan[] = [
   {
-    planId: 'orbit',
-    planName: 'Orbit',
-    tagline: 'Essential print & digital release for first-time authors',
+    planId: 'starlite',
+    planName: 'Starlite',
+    series: 'ebook',
+    subtitle: 'Start Your Digital Journey',
+    bestFor: 'First-time digital authors',
+    tagline: 'Start Your Digital Journey',
     active: true,
     publicOnWebsite: true,
     displayOrder: 1,
     popular: false,
     badgeLabel: '',
-    enteredPricePaise: 799900,
-    mrpPaise: 999900,
+    enteredPricePaise: 99900,
+    mrpPaise: 145000,
+    discountLabel: 'Save 30%+',
+    gstMode: 'exclusive_18',
+    defaultRoyaltyPct: 100,
+    royaltyTerms: '100% of Net Revenue',
+    supportedFormats: 'ebook',
+    includedAuthorCopies: 0,
+    publishingTimeline: '10-15 Working Days',
+    includedServices: [
+      'eBook Publishing (Kindle & Google Play Books)',
+      'Standard Cover Design (Template-based)',
+      'eBook Formatting & Conversion',
+      'Self-publishing Support',
+      'Publishing & Platform Setup',
+      'Digital Proof for Approval',
+    ],
+    excludedServices: [],
+    deliverables: ['eBook release on Kindle & Google Play Books'],
+    comparison: {
+      format: 'eBook Only',
+      royalty: '100%',
+      isbn: '—',
+      coverDesign: 'Standard Template',
+      interiorFormatting: 'eBook Formatting',
+      manuscriptTyping: '—',
+      authorCopies: '—',
+      socialMedia: '—',
+      distribution: 'Kindle & Google Play Books',
+      marketing: '—',
+      support: 'Self-publishing Support',
+    },
+  },
+  {
+    planId: 'nova',
+    planName: 'Nova',
+    series: 'ebook',
+    subtitle: 'Complete eBook Publishing',
+    bestFor: 'Authors seeking a complete eBook release',
+    tagline: 'Complete eBook Publishing',
+    active: true,
+    publicOnWebsite: true,
+    displayOrder: 2,
+    popular: true,
+    badgeLabel: 'Recommended',
+    enteredPricePaise: 149900,
+    mrpPaise: 215000,
+    discountLabel: 'Save 30%+',
+    gstMode: 'exclusive_18',
+    defaultRoyaltyPct: 100,
+    royaltyTerms: '100% of Net Revenue',
+    supportedFormats: 'ebook',
+    includedAuthorCopies: 0,
+    publishingTimeline: '12-18 Working Days',
+    includedServices: [
+      'eBook Publishing (Kindle & Google Play Books)',
+      'Official ISBN & Barcode (Astralink Imprint)',
+      'Custom Cover Design',
+      'Professional Interior Formatting',
+      'eBook Conversion (Reflowable / Fixed)',
+      'Book Description, Keywords & Category Setup',
+      'Social Media Launch Post',
+      'Publishing & Platform Setup + Digital Proof for Approval',
+    ],
+    excludedServices: [],
+    deliverables: ['eBook release', 'Official ISBN', 'Social Media Launch Post'],
+    comparison: {
+      format: 'eBook Only',
+      royalty: '100%',
+      isbn: 'Included',
+      coverDesign: 'Custom Cover',
+      interiorFormatting: 'Interior + eBook',
+      manuscriptTyping: '—',
+      authorCopies: '—',
+      socialMedia: '1 Launch Post',
+      distribution: 'Kindle & Google Play Books',
+      marketing: '1 Launch Post',
+      support: 'Dedicated Setup Support',
+    },
+  },
+  {
+    planId: 'orbit',
+    planName: 'Orbit',
+    series: 'print',
+    subtitle: 'For Print-Ready Manuscripts',
+    bestFor: 'Authors with print-ready manuscripts',
+    tagline: 'For Print-Ready Manuscripts',
+    active: true,
+    publicOnWebsite: true,
+    displayOrder: 3,
+    popular: false,
+    badgeLabel: '',
+    enteredPricePaise: 249900,
+    mrpPaise: 360000,
+    discountLabel: 'Save 30%+',
     gstMode: 'exclusive_18',
     defaultRoyaltyPct: 75,
-    royaltyTerms: '75% Net Profit Royalty',
+    royaltyTerms: '75% of Net Profit',
     supportedFormats: 'both',
-    includedAuthorCopies: 5,
-    publishingTimeline: '25-30 Working Days',
+    includedAuthorCopies: 0,
+    publishingTimeline: '20-25 Working Days',
     includedServices: [
-      'Government of India ISBN registration (Paperback + eBook)',
-      'Standard interior typesetting & layout',
-      '2 custom cover design options',
-      'Amazon India, Flipkart & Sterling Store listing',
-      '5 complimentary author copies',
+      'Paperback Publishing (Amazon & Flipkart)',
+      'eBook Publishing (Kindle & Google Play Books)',
+      'Official ISBN & Barcode',
+      'Custom Cover Design',
+      'Dedicated Project Manager',
+      'Standard Author Support (Delivery Charges Applicable)',
     ],
-    deliverables: ['Paperback & eBook release', 'Publishing & ISBN Certificates'],
+    excludedServices: [
+      'Interior Formatting',
+      'Manuscript Typing',
+      'eBook Conversion',
+      'Author Copies',
+      'Social Media Promotion',
+    ],
+    deliverables: ['Paperback & eBook release', 'Official ISBN & Custom Cover'],
     comparison: {
-      isbn: 'Paperback + eBook',
-      coverDesign: '2 Concept Options',
-      distribution: 'India Online Stores',
-      authorCopies: '5 Copies',
-      royalty: '75% Net Profit',
-      marketing: 'Basic Launch Kit',
-      support: 'Email & Portal Support',
+      format: 'Paperback + eBook',
+      royalty: '75%',
+      isbn: 'Included',
+      coverDesign: 'Custom Cover',
+      interiorFormatting: 'Print-Ready PDF',
+      manuscriptTyping: '—',
+      authorCopies: '—',
+      socialMedia: '—',
+      distribution: 'Amazon, Flipkart, Kindle & Play Books',
+      marketing: '—',
+      support: 'Dedicated Project Manager',
     },
   },
   {
     planId: 'galaxy',
     planName: 'Galaxy',
-    tagline: 'Balanced editorial & wider distribution package',
+    series: 'print',
+    subtitle: 'Complete Publishing Support',
+    bestFor: 'Authors needing complete publishing support',
+    tagline: 'Complete Publishing Support',
     active: true,
     publicOnWebsite: true,
-    displayOrder: 2,
-    popular: false,
-    badgeLabel: '',
-    enteredPricePaise: 1299900,
-    mrpPaise: 1599900,
+    displayOrder: 4,
+    popular: true,
+    badgeLabel: 'Recommended',
+    enteredPricePaise: 399900,
+    mrpPaise: 575000,
+    discountLabel: 'Save 30%+',
     gstMode: 'exclusive_18',
-    defaultRoyaltyPct: 80,
-    royaltyTerms: '80% Net Profit Royalty',
+    defaultRoyaltyPct: 100,
+    royaltyTerms: '100% of Net Profit',
     supportedFormats: 'both',
-    includedAuthorCopies: 10,
-    publishingTimeline: '25-35 Working Days',
+    includedAuthorCopies: 5,
+    publishingTimeline: '25-30 Working Days',
     includedServices: [
-      'Government of India ISBN registration (Paperback + eBook)',
-      'Custom interior layout & basic proofreading check',
-      '3 premium cover design options',
-      'Amazon India, Flipkart, Kindle, Google Play & Sterling Store',
-      '10 complimentary author copies',
+      'Paperback Publishing (Amazon & Flipkart)',
+      'eBook Publishing (Kindle & Google Play Books)',
+      'Official ISBN & Barcode',
+      'Custom Cover Design',
+      'Professional Interior Formatting',
+      'Manuscript Typing (Up to 20,000 Words)',
+      'eBook Conversion',
+      'Dedicated Project Manager',
+      '5 Author Copies (Delivery Charges Applicable)',
+      'Social Media Launch Post',
     ],
-    deliverables: ['Paperback + Worldwide eBook', 'Publishing & ISBN Certificates'],
+    excludedServices: [],
+    deliverables: ['Paperback & eBook release', '5 Author Copies', 'Launch Post'],
     comparison: {
-      isbn: 'Paperback + eBook',
-      coverDesign: '3 Premium Options',
-      distribution: 'Pan-India + Global eBook',
-      authorCopies: '10 Copies',
-      royalty: '80% Net Profit',
-      marketing: 'Social Media Launch Creatives',
-      support: 'Dedicated Coordinator',
+      format: 'Paperback + eBook',
+      royalty: '100%',
+      isbn: 'Included',
+      coverDesign: 'Custom Cover',
+      interiorFormatting: 'Professional Formatting',
+      manuscriptTyping: 'Up to 20,000 Words',
+      authorCopies: '5 Copies',
+      socialMedia: '1 Launch Post',
+      distribution: 'Amazon, Flipkart, Kindle & Play Books',
+      marketing: '1 Launch Post',
+      support: 'Dedicated Project Manager',
     },
   },
   {
     planId: 'infinity',
     planName: 'Infinity',
-    tagline: '100% author royalty with premium design & global reach',
+    series: 'print',
+    subtitle: 'Premium Publishing Experience',
+    bestFor: 'Authors planning an extended book launch',
+    tagline: 'Premium Publishing Experience',
     active: true,
     publicOnWebsite: true,
-    displayOrder: 3,
-    popular: true,
-    badgeLabel: 'Most Popular',
-    enteredPricePaise: 1999900,
-    mrpPaise: 2499900,
-    gstMode: 'exclusive_18',
-    defaultRoyaltyPct: 100,
-    royaltyTerms: '100% Net Profit Royalty',
-    supportedFormats: 'both',
-    includedAuthorCopies: 15,
-    publishingTimeline: '20-30 Working Days',
-    includedServices: [
-      '100% Net Profit Author Royalty across all channels',
-      'Bespoke cover art direction & custom interior typography',
-      'Editorial copy-polish & pre-press quality review',
-      'Amazon, Flipkart, Kindle, Google Play & Sterling Store distribution',
-      '15 complimentary author copies + QR Verified Certificate',
-    ],
-    deliverables: ['Paperback + Global eBook', '15 Author Copies', 'QR Verified Certificate'],
-    comparison: {
-      isbn: 'Paperback + eBook',
-      coverDesign: 'Bespoke Art Direction',
-      distribution: 'India Print + Global Digital',
-      authorCopies: '15 Copies',
-      royalty: '100% Net Profit',
-      marketing: 'Amazon A+ & Launch Banner Kit',
-      support: 'Priority Publishing Manager',
-    },
-  },
-  {
-    planId: 'elite',
-    planName: 'Elite',
-    tagline: 'Signature flagship edition with complete editorial & launch care',
-    active: true,
-    publicOnWebsite: true,
-    displayOrder: 4,
+    displayOrder: 5,
     popular: false,
-    badgeLabel: 'Flagship',
-    enteredPricePaise: 3499900,
-    mrpPaise: 4199900,
+    badgeLabel: '',
+    enteredPricePaise: 999900,
+    mrpPaise: 1430000,
+    discountLabel: 'Save 30%+',
     gstMode: 'exclusive_18',
     defaultRoyaltyPct: 100,
-    royaltyTerms: '100% Net Profit Royalty',
+    royaltyTerms: '100% of Net Profit',
     supportedFormats: 'both',
-    includedAuthorCopies: 25,
-    publishingTimeline: '20-30 Working Days',
+    includedAuthorCopies: 20,
+    publishingTimeline: '25-35 Working Days',
     includedServices: [
-      '100% Net Profit Author Royalty across print & digital',
-      'Comprehensive copy-editing & bespoke interior book design',
-      'Collector-grade cover design with unlimited refinements',
-      'Global print & digital distribution + Sterling Store spotlight',
-      '25 complimentary author copies + Press & Launch Kit',
+      'Paperback Publishing (Amazon & Flipkart)',
+      'eBook Publishing (Kindle & Google Play Books)',
+      'Official ISBN & Barcode',
+      'Custom Cover Design',
+      'Professional Interior Formatting & Custom Drop-Caps',
+      'Manuscript Typing (Up to 40,000 Words)',
+      'eBook Conversion',
+      'Dedicated Senior Project Manager',
+      '20 Author Copies + Free Delivery',
+      '3 Social Media Promotion Posts',
+      'Priority Author Support',
     ],
-    deliverables: ['Flagship Edition', '25 Author Copies', 'Complete Launch & Press Kit'],
+    excludedServices: [],
+    deliverables: ['Paperback & eBook release', '20 Author Copies + Free Delivery', '3 Promotion Posts'],
     comparison: {
-      isbn: 'Paperback + Hardcover/eBook',
-      coverDesign: 'Collector-Grade Bespoke',
-      distribution: 'Global Print + Global eBook',
-      authorCopies: '25 Copies',
-      royalty: '100% Net Profit',
-      marketing: 'Full Launch Campaign + A+ Content',
-      support: 'Senior Executive Producer',
+      format: 'Paperback + eBook',
+      royalty: '100%',
+      isbn: 'Included',
+      coverDesign: 'Custom Cover',
+      interiorFormatting: 'Formatting + Drop-Caps',
+      manuscriptTyping: 'Up to 40,000 Words',
+      authorCopies: '20 Copies + Free Delivery',
+      socialMedia: '3 Promotion Posts',
+      distribution: 'Amazon, Flipkart, Kindle & Play Books',
+      marketing: '3 Promotion Posts',
+      support: 'Senior Project Manager',
     },
   },
 ];
@@ -362,7 +486,7 @@ export const DEFAULT_PLAN_CATALOG_CONFIG: PlanCatalogConfig = {
   enquiryNotifyEmail: 'astralink@outlook.in',
 };
 
-const PREVIEW_PLAN_CATALOG_KEY = 'astralink.plans.catalog.v1';
+const PREVIEW_PLAN_CATALOG_KEY = 'astralink.plans.catalog.v2';
 const PREVIEW_ENQUIRIES_KEY = 'astralink.website.enquiries.v1';
 const PREVIEW_PROMOS_KEY = 'astralink.plans.previewPromos.v1';
 

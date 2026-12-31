@@ -71,18 +71,35 @@ function sanitizePlanRecord(raw, idx) {
   );
   const supportedFormats = ['paperback', 'ebook', 'both'].includes(raw?.supportedFormats)
     ? raw.supportedFormats
-    : 'both';
+    : raw?.series === 'ebook'
+      ? 'ebook'
+      : 'both';
+  const series =
+    raw?.series === 'ebook' || raw?.series === 'print'
+      ? raw.series
+      : supportedFormats === 'ebook'
+        ? 'ebook'
+        : 'print';
   const includedServices = Array.isArray(raw?.includedServices)
     ? raw.includedServices.map((s) => str(s, 220)).filter(Boolean).slice(0, 24)
+    : [];
+  const excludedServices = Array.isArray(raw?.excludedServices)
+    ? raw.excludedServices.map((s) => str(s, 220)).filter(Boolean).slice(0, 20)
     : [];
   const deliverables = Array.isArray(raw?.deliverables)
     ? raw.deliverables.map((s) => str(s, 180)).filter(Boolean).slice(0, 16)
     : [];
+  const subtitle = str(raw?.subtitle || raw?.tagline, 180);
+  const tagline = str(raw?.tagline || subtitle, 180);
+  const defaultFormatLabel = series === 'ebook' ? 'eBook Only' : 'Paperback + eBook';
 
   return {
     planId,
     planName,
-    tagline: str(raw?.tagline, 180),
+    series,
+    subtitle,
+    bestFor: str(raw?.bestFor, 180),
+    tagline,
     active: raw?.active !== false,
     publicOnWebsite: raw?.publicOnWebsite !== false,
     displayOrder: Number.isFinite(Number(raw?.displayOrder)) ? Number(raw.displayOrder) : idx + 1,
@@ -90,22 +107,32 @@ function sanitizePlanRecord(raw, idx) {
     badgeLabel: str(raw?.badgeLabel, 40),
     enteredPricePaise,
     mrpPaise,
+    discountLabel: str(raw?.discountLabel, 40),
     gstMode,
     defaultRoyaltyPct,
-    royaltyTerms: str(raw?.royaltyTerms, 120) || `${defaultRoyaltyPct}% Net Profit Royalty`,
+    royaltyTerms:
+      str(raw?.royaltyTerms, 120) ||
+      `${defaultRoyaltyPct}% of ${series === 'ebook' ? 'Net Revenue' : 'Net Profit'}`,
     supportedFormats,
     includedAuthorCopies,
-    publishingTimeline: str(raw?.publishingTimeline, 100) || '25-35 Working Days',
+    publishingTimeline: str(raw?.publishingTimeline, 100) || '20-30 Working Days',
     includedServices,
+    excludedServices,
     deliverables,
     comparison: {
-      isbn: str(raw?.comparison?.isbn || 'Paperback + eBook', 80),
+      format: str(raw?.comparison?.format || defaultFormatLabel, 80),
+      royalty: str(raw?.comparison?.royalty, 60) || `${defaultRoyaltyPct}%`,
+      isbn: str(raw?.comparison?.isbn || 'Included', 80),
       coverDesign: str(raw?.comparison?.coverDesign || 'Custom Cover', 80),
+      interiorFormatting: str(raw?.comparison?.interiorFormatting || 'Included', 80),
+      manuscriptTyping: str(raw?.comparison?.manuscriptTyping || '—', 80),
+      authorCopies:
+        str(raw?.comparison?.authorCopies, 60) ||
+        (includedAuthorCopies > 0 ? `${includedAuthorCopies} Copies` : '—'),
+      socialMedia: str(raw?.comparison?.socialMedia || raw?.comparison?.marketing || '—', 80),
       distribution: str(raw?.comparison?.distribution || 'India + Global', 80),
-      authorCopies: str(raw?.comparison?.authorCopies, 60) || `${includedAuthorCopies} Copies`,
-      royalty: str(raw?.comparison?.royalty, 60) || `${defaultRoyaltyPct}% Net Profit`,
-      marketing: str(raw?.comparison?.marketing || 'Launch Kit', 80),
-      support: str(raw?.comparison?.support || 'Dedicated Coordinator', 80),
+      marketing: str(raw?.comparison?.marketing || raw?.comparison?.socialMedia || '—', 80),
+      support: str(raw?.comparison?.support || 'Dedicated Project Manager', 80),
     },
   };
 }
@@ -129,12 +156,18 @@ export function buildRuntimePlanCatalogMap(plans = [], existingZeroTestPlan = nu
       taxableBasePaise: tax.taxableBasePaise,
       gstAmountPaise: tax.gstAmountPaise,
       payableTotalPaise: tax.payableTotalPaise,
+      series: plan.series || (plan.supportedFormats === 'ebook' ? 'ebook' : 'print'),
+      supportedFormats: plan.supportedFormats || (plan.series === 'ebook' ? 'ebook' : 'both'),
+      subtitle: plan.subtitle || plan.tagline || '',
+      bestFor: plan.bestFor || '',
+      discountLabel: plan.discountLabel || '',
       defaultRoyaltyPct: plan.defaultRoyaltyPct,
       royaltyTerms: sanitizeCurrency(plan.royaltyTerms),
-      tagline: plan.tagline || '',
+      tagline: plan.tagline || plan.subtitle || '',
       popular: Boolean(plan.popular),
       badgeLabel: plan.badgeLabel || '',
       includedServices: (plan.includedServices ?? []).map(sanitizeCurrency),
+      excludedServices: (plan.excludedServices ?? []).map(sanitizeCurrency),
       deliverables: (plan.deliverables ?? []).map(sanitizeCurrency),
       publishingTimeline: plan.publishingTimeline || '',
       includedAuthorCopies: Number(plan.includedAuthorCopies) || 0,
@@ -539,7 +572,8 @@ export function createPlansAndEnquiriesService({
         .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
         .map((p) => ({
           ...p,
-          version: runtimeMap[p.planId]?.version || 'v1',
+          version:
+            planCatalogRef?.[p.planId]?.version || runtimeMap[p.planId]?.version || 'v1',
         }));
       return {
         plans: publicPlans,

@@ -20,19 +20,18 @@ vi.mock('../../src/hooks/usePublishingPlans', () => ({
 }));
 
 describe('Publish With Us minimalist experience', () => {
-  it('renders PublishWithUsTrustExperience with Start Online / Free Consultation toggle, 3 trust pillars, promo code apply, and 4 FAQs', () => {
+  it('renders minimalist PublishWithUsTrustExperience with Start Online / Free Consultation toggle, plan dropdown, basic details, compare button, promo code apply, and 4 FAQs', () => {
     const html = renderToStaticMarkup(
       React.createElement(PublishWithUsPage, { onNavigate: vi.fn() }),
     );
     expect(html).toContain('Publish With Astralink');
     expect(html).toContain('Start Online');
     expect(html).toContain('Free Consultation');
-    expect(html).toContain('₹0 Payment Before Agreement');
-    expect(html).toContain('Try Sample Design First');
-    expect(html).toContain('Get Free Sample on WhatsApp');
-    expect(html).toContain('15-Day 100% Money-Back');
-    expect(html).toContain('Apply Promo Code');
-    expect(html).toContain('Request Custom Agreement — ₹0 Today');
+    expect(html).toContain('Select Publishing Plan');
+    expect(html).toContain('Compare all plans');
+    expect(html).toContain('Promo Code');
+    expect(html).toContain('Continue to Agreement');
+    expect(html).toContain('Sample design on WhatsApp');
     expect(html).toContain('Already started?');
     expect(html).toContain('Continue');
     // 4 compact FAQs

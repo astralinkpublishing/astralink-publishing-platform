@@ -6,16 +6,14 @@ import {
   CheckCircle2,
   ExternalLink,
   MessageCircle,
-  RotateCcw,
   Send,
-  ShieldCheck,
-  Sparkles,
   Tag,
 } from 'lucide-react';
 import {
   DEFAULT_PLAN_CATALOG_CONFIG,
   buildSampleDesignWhatsappHref,
   computePlanTaxBreakdown,
+  resolvePlanSeries,
 } from '../../../../admin/src/features/plans/planCatalogModel';
 import type {
   ManagedPublishingPlan,
@@ -28,6 +26,8 @@ function inr(paise: number): string {
 
 export interface PublishWithUsTrustExperienceProps {
   initialMode?: 'online' | 'consultation';
+  initialSelectedPlanId?: string;
+  onComparePlans?: () => void;
   onProceedToOnlineAgreement?: (selection: {
     planId: string;
     promoCode?: string;
@@ -36,6 +36,8 @@ export interface PublishWithUsTrustExperienceProps {
 
 export default function PublishWithUsTrustExperience({
   initialMode = 'online',
+  initialSelectedPlanId,
+  onComparePlans,
   onProceedToOnlineAgreement,
 }: PublishWithUsTrustExperienceProps) {
   const [mode, setMode] = useState<'online' | 'consultation'>(initialMode);
@@ -45,7 +47,10 @@ export default function PublishWithUsTrustExperience({
   const [sampleWhatsapp, setSampleWhatsapp] = useState(
     DEFAULT_PLAN_CATALOG_CONFIG.sampleDesignWhatsapp,
   );
-  const [selectedPlanId, setSelectedPlanId] = useState('infinity');
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(() => {
+    const clean = initialSelectedPlanId?.trim().toLowerCase();
+    return clean && clean !== 'unsure' ? clean : 'galaxy';
+  });
 
   const [promoCode, setPromoCode] = useState('');
   const [promoDiscountPaise, setPromoDiscountPaise] = useState(0);
@@ -67,6 +72,13 @@ export default function PublishWithUsTrustExperience({
   }, [initialMode]);
 
   useEffect(() => {
+    const clean = initialSelectedPlanId?.trim().toLowerCase();
+    if (clean && clean !== 'unsure') {
+      setSelectedPlanId(clean);
+    }
+  }, [initialSelectedPlanId]);
+
+  useEffect(() => {
     let alive = true;
     fetch('/api/v1/public/publishing-plans', { headers: { Accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null))
@@ -77,7 +89,8 @@ export default function PublishWithUsTrustExperience({
           setSelectedPlanId((prev) =>
             data.plans.some((p: ManagedPublishingPlan) => p.planId === prev)
               ? prev
-              : data.plans[0].planId,
+              : (data.plans.find((p: ManagedPublishingPlan) => p.popular)?.planId ??
+                  data.plans[0].planId),
           );
         }
         if (typeof data.sampleDesignWhatsapp === 'string' && data.sampleDesignWhatsapp.trim()) {
@@ -126,7 +139,7 @@ export default function PublishWithUsTrustExperience({
       setAppliedCode(body.code || promoCode.trim().toUpperCase());
       setPromoStatus({
         ok: true,
-        msg: `${body.code} applied — Saving ${inr(discount)}`,
+        msg: `${body.code} applied (-${inr(discount)})`,
       });
     } catch (err) {
       setPromoDiscountPaise(0);
@@ -155,7 +168,11 @@ export default function PublishWithUsTrustExperience({
           phone: cPhone.trim(),
           whatsapp: cPhone.trim(),
           bookGenre: cBookMeta.trim(),
-          message: cNote.trim() || 'Requested free publishing callback.',
+          message:
+            cNote.trim() ||
+            (activePlan
+              ? `Callback requested (Interested in ${activePlan.planName} plan).`
+              : 'Callback requested.'),
           companyWebsite: cWebsiteTrap,
         }),
       });
@@ -177,13 +194,9 @@ export default function PublishWithUsTrustExperience({
 
   return (
     <section className="bg-[#F7F9FC] text-[#0F172A]">
-      <div className="sticky top-0 z-20 border-b border-[#DCE4EF] bg-[#0A2A66] px-3 py-2 text-center text-[11px] font-semibold text-white md:hidden">
-        ₹0 Before Agreement · Try Sample on WhatsApp · 15-Day 100% Money-Back
-      </div>
-
-      <div className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6 lg:py-14">
-        <div className="mx-auto max-w-2xl text-center space-y-4">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#0F172A] sm:text-4xl">
+      <div className="mx-auto max-w-2xl space-y-6 px-4 py-10 sm:px-6 lg:py-12">
+        <div className="text-center space-y-3">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#0A2A66] sm:text-4xl">
             Publish With Astralink
           </h1>
 
@@ -197,7 +210,7 @@ export default function PublishWithUsTrustExperience({
               role="tab"
               aria-selected={mode === 'online'}
               onClick={() => setMode('online')}
-              className={`min-h-11 rounded-xl px-5 py-2 text-sm font-bold transition cursor-pointer ${
+              className={`min-h-10 rounded-xl px-5 py-2 text-sm font-semibold transition cursor-pointer ${
                 mode === 'online'
                   ? 'bg-[#0A2A66] text-white shadow-xs'
                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -210,7 +223,7 @@ export default function PublishWithUsTrustExperience({
               role="tab"
               aria-selected={mode === 'consultation'}
               onClick={() => setMode('consultation')}
-              className={`min-h-11 rounded-xl px-5 py-2 text-sm font-bold transition cursor-pointer ${
+              className={`min-h-10 rounded-xl px-5 py-2 text-sm font-semibold transition cursor-pointer ${
                 mode === 'consultation'
                   ? 'bg-[#0A2A66] text-white shadow-xs'
                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -221,183 +234,143 @@ export default function PublishWithUsTrustExperience({
           </div>
         </div>
 
-        {/* 3-Pillar Interactive Trust Charter */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-[#DCE4EF] bg-white p-5 shadow-[0_4px_16px_-8px_rgba(10,42,102,0.1)]">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-xl bg-[#ECFDF5] text-[#166534]">
-                <ShieldCheck className="size-5" />
-              </span>
-              <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#0A2A66]">
-                ₹0 Payment Before Agreement
-              </h2>
-            </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
-              Select your plan, review your personalized publishing contract, and request clause adjustments before paying a single rupee.
-            </p>
-          </div>
-
-          <div className="flex flex-col justify-between rounded-2xl border-2 border-[#CE6C2F]/45 bg-white p-5 shadow-[0_4px_16px_-8px_rgba(206,108,47,0.18)]">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-9 place-items-center rounded-xl bg-[#FFF4EC] text-[#CE6C2F]">
-                  <MessageCircle className="size-5" />
-                </span>
-                <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#0F172A]">
-                  Try Sample Design First
-                </h2>
-              </div>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
-                Experience a sample cover &amp; interior page layout for your manuscript on WhatsApp before purchasing any package.
-              </p>
-            </div>
-            <a
-              href={sampleWaHref}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3.5 inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-[#ECFDF5] px-3.5 py-2 text-xs font-bold text-[#166534] ring-1 ring-[#BBF7D0] transition hover:bg-[#DCFCE7]"
-            >
-              <span>Get Free Sample on WhatsApp</span>
-              <ExternalLink className="size-3.5" />
-            </a>
-          </div>
-
-          <div className="rounded-2xl border border-[#DCE4EF] bg-white p-5 shadow-[0_4px_16px_-8px_rgba(10,42,102,0.1)]">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 place-items-center rounded-xl bg-[#EEF3FB] text-[#0A2A66]">
-                <RotateCcw className="size-5" />
-              </span>
-              <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#0A2A66]">
-                15-Day 100% Money-Back
-              </h2>
-            </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-[#475569]">
-              Protected by a straightforward 15-day 100% refund commitment from onboarding if you decide not to continue.
-            </p>
-          </div>
-        </div>
-
         {mode === 'online' ? (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#DCE4EF] bg-white p-3 text-xs font-semibold sm:grid-cols-3">
-              <div className="flex items-center gap-2.5 rounded-xl bg-[#EEF3FB] px-3.5 py-2.5 text-[#0A2A66]">
-                <span className="grid size-6 place-items-center rounded-full bg-[#0A2A66] text-[11px] font-bold text-white">
-                  1
-                </span>
-                <span>Choose Plan &amp; Apply Promo</span>
-              </div>
-              <div className="flex items-center gap-2.5 px-3.5 py-2.5 text-[#334155]">
-                <span className="grid size-6 place-items-center rounded-full bg-[#E2E8F0] text-[11px] font-bold text-[#0F172A]">
-                  2
-                </span>
-                <span>Review Custom Agreement (₹0 Due)</span>
-              </div>
-              <div className="flex items-center gap-2.5 px-3.5 py-2.5 text-[#334155]">
-                <span className="grid size-6 place-items-center rounded-full bg-[#E2E8F0] text-[11px] font-bold text-[#0F172A]">
-                  3
-                </span>
-                <span>Sign &amp; Begin Production</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {plans.map((plan) => {
-                const selected = activePlan?.planId === plan.planId;
-                const pTax = computePlanTaxBreakdown(plan.enteredPricePaise, plan.gstMode);
-                return (
-                  <div
-                    key={plan.planId}
-                    onClick={() => {
-                      setSelectedPlanId(plan.planId);
-                      setPromoDiscountPaise(0);
-                      setAppliedCode('');
-                      setPromoStatus(null);
-                    }}
-                    className={`flex flex-col justify-between rounded-2xl border bg-white p-5 transition cursor-pointer ${
-                      selected
-                        ? 'border-2 border-[#0A2A66] shadow-lg ring-4 ring-[#0A2A66]/10'
-                        : 'border-[#DCE4EF] hover:border-[#0A2A66]/45'
-                    }`}
+          <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_4px_18px_-8px_rgba(10,42,102,0.1)]">
+            <div className="space-y-3 border-b border-[#EEF2F6] bg-[#FAFBFD] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="publish-plan-select"
+                  className="text-xs font-semibold uppercase tracking-wider text-[#53647C]"
+                >
+                  Select Publishing Plan
+                </label>
+                {onComparePlans ? (
+                  <button
+                    type="button"
+                    onClick={onComparePlans}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A2A66] hover:underline cursor-pointer"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-lg font-extrabold text-[#0F172A]">{plan.planName}</h3>
-                        {plan.badgeLabel && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#0A2A66] px-2.5 py-0.5 text-[10.5px] font-bold text-white">
-                            <Sparkles className="size-2.5 text-[#FBBF24]" />
-                            {plan.badgeLabel}
-                          </span>
-                        )}
-                      </div>
+                    <span>Compare all plans</span>
+                    <ExternalLink className="size-3.5" />
+                  </button>
+                ) : (
+                  <a
+                    href="/plans#compare-plans"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A2A66] hover:underline"
+                  >
+                    <span>Compare all plans</span>
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                )}
+              </div>
 
-                      {plan.tagline && <p className="text-xs text-[#64748B]">{plan.tagline}</p>}
-
-                      <div className="border-y border-[#EEF2F6] py-3 tabular-nums">
-                        {plan.mrpPaise && plan.mrpPaise > plan.enteredPricePaise && (
-                          <div className="text-xs text-[#94A3B8] line-through">
-                            {inr(plan.mrpPaise)}
-                          </div>
-                        )}
-                        <span className="text-3xl font-extrabold text-[#0A2A66]">
-                          {inr(plan.enteredPricePaise)}
-                        </span>
-                        <span className="ml-1.5 text-xs font-semibold text-[#64748B]">
-                          {pTax.priceSuffixLabel}
-                        </span>
-                      </div>
-
-                      <div className="text-xs font-bold text-[#334155]">
-                        {plan.royaltyTerms} · {plan.includedAuthorCopies} Author Copies
-                      </div>
-
-                      <ul className="space-y-2 text-xs text-[#475569]">
-                        {plan.includedServices.slice(0, 5).map((feat) => (
-                          <li key={feat} className="flex items-start gap-2">
-                            <Check className="mt-0.5 size-3.5 shrink-0 text-[#166534]" />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      className={`mt-5 w-full rounded-xl py-2.5 text-xs font-bold transition cursor-pointer ${
-                        selected
-                          ? 'bg-[#0A2A66] text-white'
-                          : 'bg-[#EEF3FB] text-[#0A2A66] hover:bg-[#DCE7F9]'
-                      }`}
-                    >
-                      {selected ? 'Selected Plan ✓' : `Choose ${plan.planName}`}
-                    </button>
-                  </div>
-                );
-              })}
+              <select
+                id="publish-plan-select"
+                aria-label="Select publishing plan"
+                value={activePlan?.planId ?? ''}
+                onChange={(e) => {
+                  setSelectedPlanId(e.target.value);
+                  setPromoDiscountPaise(0);
+                  setAppliedCode('');
+                  setPromoStatus(null);
+                }}
+                className="h-12 w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-semibold text-[#0F172A] focus:border-[#0A2A66] focus:outline-none"
+              >
+                {plans.map((p) => {
+                  const pTax = computePlanTaxBreakdown(p.enteredPricePaise, p.gstMode);
+                  const formatTag =
+                    resolvePlanSeries(p) === 'ebook' ? 'eBook Only' : 'Paperback + eBook';
+                  return (
+                    <option key={p.planId} value={p.planId}>
+                      {p.planName} — {inr(p.enteredPricePaise)} ({pTax.priceSuffixLabel}) · {formatTag}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
 
             {activePlan && breakdown && (
-              <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#DCE4EF] bg-white p-5 shadow-sm lg:flex-row lg:items-center">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
-                    <Tag className="size-4 text-[#0A2A66]" />
-                    <span>Apply Promo Code on {activePlan.planName}</span>
+              <div className="space-y-5 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-serif text-2xl font-semibold text-[#0A2A66]">
+                        {activePlan.planName}
+                      </h2>
+                      <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 text-xs font-medium text-[#0A2A66]">
+                        {resolvePlanSeries(activePlan) === 'ebook'
+                          ? 'eBook Only'
+                          : 'Paperback + eBook'}
+                      </span>
+                      {activePlan.badgeLabel && (
+                        <span className="rounded-full bg-[#FAF4EC] px-2.5 py-0.5 text-xs font-medium text-[#AD5528]">
+                          {activePlan.badgeLabel}
+                        </span>
+                      )}
+                    </div>
+                    {(activePlan.subtitle || activePlan.tagline) && (
+                      <p className="mt-0.5 text-xs text-[#53647C]">
+                        {activePlan.subtitle || activePlan.tagline}
+                      </p>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Enter promo code"
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                      className="h-10 w-48 rounded-xl border border-[#CBD5E1] px-3 font-mono text-xs font-bold uppercase text-[#0F172A] focus:border-[#0A2A66] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={promoLoading}
-                      onClick={() => void handleApplyPublicPromo()}
-                      className="h-10 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 text-xs font-bold text-[#0A2A66] hover:bg-[#EEF3FB] cursor-pointer"
-                    >
-                      {promoLoading ? 'Checking…' : 'Apply'}
-                    </button>
+
+                  <div className="text-left sm:text-right tabular-nums">
+                    <div className="flex items-baseline gap-2 sm:justify-end">
+                      {activePlan.mrpPaise &&
+                        activePlan.mrpPaise > activePlan.enteredPricePaise && (
+                          <span className="text-xs text-[#94A3B8] line-through">
+                            {inr(activePlan.mrpPaise)}
+                          </span>
+                        )}
+                      <span className="text-2xl font-bold text-[#0A2A66]">
+                        {inr(breakdown.netEnteredPaise)}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-[#64748B]">
+                      {breakdown.priceSuffixLabel} · Total {inr(breakdown.payableTotalPaise)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E2EAF5] bg-[#F8FAFC] p-3 text-xs sm:grid-cols-3">
+                  <div>
+                    <span className="text-[#64748B]">Author Royalty</span>
+                    <div className="mt-0.5 font-semibold text-[#0F172A]">
+                      {activePlan.royaltyTerms}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B]">Author Copies</span>
+                    <div className="mt-0.5 font-semibold text-[#0F172A]">
+                      {activePlan.includedAuthorCopies > 0
+                        ? `${activePlan.includedAuthorCopies} Copies`
+                        : 'Digital Edition'}
+                    </div>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1">
+                    <span className="text-[#64748B]">Timeline</span>
+                    <div className="mt-0.5 font-semibold text-[#0F172A]">
+                      {activePlan.publishingTimeline || '20-30 Working Days'}
+                    </div>
+                  </div>
+                </div>
+
+                <ul className="grid grid-cols-1 gap-2 text-xs text-[#1D1D1F] sm:grid-cols-2">
+                  {activePlan.includedServices.slice(0, 6).map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-[#AD5528]" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="rounded-xl border border-[#E2EAF5] bg-[#FAFBFD] p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155]">
+                      <Tag className="size-3.5 text-[#0A2A66]" />
+                      <span>Promo Code (Optional)</span>
+                    </span>
                     {promoStatus && (
                       <span
                         className={`text-xs font-semibold ${
@@ -408,21 +381,43 @@ export default function PublishWithUsTrustExperience({
                       </span>
                     )}
                   </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      aria-label="Promo code"
+                      placeholder="Enter code"
+                      value={promoCode}
+                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-xs font-bold uppercase text-[#0F172A] focus:border-[#0A2A66] focus:outline-none"
+                    />
+                    {appliedCode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCode('');
+                          setPromoCode('');
+                          setPromoDiscountPaise(0);
+                          setPromoStatus(null);
+                        }}
+                        className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={promoLoading || !promoCode.trim()}
+                        onClick={() => void handleApplyPublicPromo()}
+                        className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0A2A66] hover:bg-[#EEF3FB] disabled:opacity-50 cursor-pointer"
+                      >
+                        {promoLoading ? 'Checking…' : 'Apply'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-5">
-                  <div className="text-left lg:text-right tabular-nums">
-                    <div className="text-xs text-[#64748B]">
-                      Package Total ({breakdown.priceSuffixLabel}):{' '}
-                      <strong className="text-[#0F172A]">
-                        {inr(breakdown.payableTotalPaise)}
-                      </strong>
-                    </div>
-                    <div className="text-sm font-extrabold text-[#166534]">
-                      Payable Today: ₹0 (Before Agreement)
-                    </div>
-                  </div>
-
+                <div className="space-y-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -437,22 +432,35 @@ export default function PublishWithUsTrustExperience({
                           plan: activePlan.planId,
                           ...(appliedCode ? { promo: appliedCode } : {}),
                         });
-                        window.location.assign(`/account/publishing?${q.toString()}`);
+                        window.location.assign(`/account/publishing/?${q.toString()}`);
                       }
                     }}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#0A2A66] px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#14377A] cursor-pointer"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0A2A66] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#14377A] cursor-pointer"
                   >
-                    <span>Request Custom Agreement — ₹0 Today</span>
+                    <span>Continue to Agreement</span>
                     <ArrowRight className="size-4" />
                   </button>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                    <span>₹0 payable today — pay after reviewing your agreement.</span>
+                    <a
+                      href={sampleWaHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#166534] hover:underline"
+                    >
+                      <MessageCircle className="size-3.5" />
+                      <span>Sample design on WhatsApp</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             )}
           </div>
         ) : (
-          <div className="mx-auto max-w-xl overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-md">
+          <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_4px_18px_-8px_rgba(10,42,102,0.1)]">
             <div className="border-b border-[#DCE4EF] bg-[#EEF3FB] px-6 py-4">
-              <h2 className="text-base font-bold text-[#0F172A]">
+              <h2 className="text-base font-semibold text-[#0F172A]">
                 Request a Publishing Callback
               </h2>
             </div>
@@ -472,7 +480,7 @@ export default function PublishWithUsTrustExperience({
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#ECFDF5] px-4 py-2 text-xs font-bold text-[#166534] ring-1 ring-[#BBF7D0]"
                   >
                     <MessageCircle className="size-4" />
-                    <span>Request Sample Design on WhatsApp</span>
+                    <span>Sample Design on WhatsApp</span>
                   </a>
                   <button
                     type="button"
@@ -555,16 +563,16 @@ export default function PublishWithUsTrustExperience({
                     href={sampleWaHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#166534] hover:underline"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] hover:underline"
                   >
                     <MessageCircle className="size-4" />
-                    <span>Or get sample design on WhatsApp</span>
+                    <span>Sample design on WhatsApp</span>
                   </a>
 
                   <button
                     type="submit"
                     disabled={cSubmitting}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A2A66] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#14377A] cursor-pointer"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0A2A66] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#14377A] cursor-pointer"
                   >
                     <Send className="size-4" />
                     <span>{cSubmitting ? 'Sending…' : 'Request Callback'}</span>

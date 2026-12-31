@@ -11,7 +11,6 @@ import AuthorProfilePage from './AuthorProfilePage';
 import AuthorMyRoyaltiesView from '../royalties/AuthorMyRoyaltiesView';
 import {
   readPreviewBookRoyaltyConfigs,
-  resolveBookRoyaltyPct,
 } from '../royalties/royaltySplitAndExport';
 import type { BookRoyaltyConfigMap } from '../royalties/royaltySplitAndExport';
 import {
@@ -42,7 +41,9 @@ import {
 import {
   ArrowLeft,
   Award,
+  Check,
   ChevronDown,
+  ExternalLink,
   FolderOpen,
   Headphones,
   LogOut,
@@ -54,6 +55,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import PortalBookCover from './components/PortalBookCover';
 import { AstralIcon } from '@/components/icons';
 import {
   SIDEBAR_MODE_OPTIONS,
@@ -171,6 +173,7 @@ export type PortalTab =
   | 'overview'
   | 'agreements'
   | 'projects'
+  | 'challenges'
   | 'royalties'
   | 'payments'
   | 'documents'
@@ -230,7 +233,9 @@ function mapInitialPortalTab(initialTab: PortalTab): {
   bookSection: BookWorkspaceSectionId;
 } {
   if (initialTab === 'agreements') return { nav: 'books', bookSection: 'agreement' };
-  if (initialTab === 'projects') return { nav: 'books', bookSection: 'progress' };
+  if (initialTab === 'projects' || initialTab === 'challenges') {
+    return { nav: 'books', bookSection: 'progress' };
+  }
   if (initialTab === 'payments') return { nav: 'payments', bookSection: 'progress' };
   if (initialTab === 'royalties') return { nav: 'royalties', bookSection: 'progress' };
   if (initialTab === 'documents') return { nav: 'documents', bookSection: 'progress' };
@@ -397,6 +402,7 @@ export default function AuthorPortal({
     readPreviewChallenges().filter((c) => c.status === 'open'),
   );
   const [challengesModeExplicit, setChallengesModeExplicit] = useState<boolean | null>(() => {
+    if (initialTab === 'challenges') return true;
     if (typeof window === 'undefined') return null;
     const sec = new URLSearchParams(window.location.search).get('section');
     return sec === 'challenges' ? true : null;
@@ -1114,7 +1120,7 @@ export default function AuthorPortal({
   const navigatePortal = useCallback(
     (nextNav: PortalNavId, opts?: { projectId?: string | null; section?: BookWorkspaceSectionId }) => {
       if (!isNavAllowed(nextNav, eligibility)) return;
-      if(nextNav==='home'&&import.meta.env.BASE_URL==='/author-portal/'&&connected===true&&!isAdminPreview&&!isDemoMode&&window.location.pathname===ACCOUNT_PUBLISHING_PATH){window.location.assign('/account');return;}
+      // Stay inside unified Author Studio instead of bouncing to legacy /account
       pendingInitialLink.current = null;
       if (nextNav !== 'plans') {
         setIncomingPlanId(undefined);
@@ -1665,11 +1671,6 @@ export default function AuthorPortal({
       const isbn =
         cert?.isbn ||
         (proj ? extractPrimaryProjectIsbn(proj, prod?.isbnByEdition) : '');
-      const royaltyPct = resolveBookRoyaltyPct({
-        projectId: card.projectId,
-        planName: snap.planLabel || card.planName,
-        bookConfigs: authorBookConfigs,
-      });
 
       let actionRequiredLabel: string | null = null;
       if (!snap.projectDone && !proj?.manualPublication) {
@@ -1710,7 +1711,6 @@ export default function AuthorPortal({
         paymentDone: snap.paymentDone,
         actionRequiredLabel,
         isbn: isbn || undefined,
-        royaltyPct,
         storeLinks,
         certificate: cert,
       });
@@ -1795,10 +1795,16 @@ export default function AuthorPortal({
     connected,
     standaloneNewBookAgreements,
     authorCertificates,
-    authorBookConfigs,
   ]);
 
   const unifiedShell = import.meta.env.BASE_URL === '/author-portal/' && !isAdminPreview && connected === true && !isDemoMode && typeof window !== 'undefined' && window.location.pathname === ACCOUNT_PUBLISHING_PATH;
+  const isChallengesSectionActive =
+    (nav === 'home' || nav === 'books') &&
+    (challengesModeExplicit === true ||
+      (challengesModeExplicit === null &&
+        unifiedBooks.length === 0 &&
+        myChallengeEntries.length > 0));
+
   const accountItems: AccountMenuItem[] = [
     {
       id: 'books',
@@ -1809,8 +1815,38 @@ export default function AuthorPortal({
         setOpenRequestId(null);
         setTrackerNewBook(false);
         navigatePortal('books');
+        setChallengesModeExplicit(false);
       },
     },
+    ...(myChallengeEntries.length > 0 || challengesModeExplicit === true
+      ? [
+          {
+            id: 'challenges' as const,
+            href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'challenges'),
+            badge: myChallengeEntries.length || undefined,
+            onSelect: () => {
+              setOpenBookId(null);
+              setOpenRequestId(null);
+              setTrackerNewBook(false);
+              setNav('books');
+              setChallengesModeExplicit(true);
+              if (
+                import.meta.env.BASE_URL === '/author-portal/' &&
+                connected &&
+                !isAdminPreview &&
+                !isDemoMode &&
+                window.location.pathname === ACCOUNT_PUBLISHING_PATH
+              ) {
+                window.history.replaceState(
+                  window.history.state,
+                  '',
+                  publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'challenges'),
+                );
+              }
+            },
+          },
+        ]
+      : []),
     {
       id: 'payments',
       href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'payments'),
@@ -1824,8 +1860,9 @@ export default function AuthorPortal({
     },
     {
       id: 'profile',
-      href: '/account?accountTab=profile',
+      href: publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'profile'),
       badge: profilePendingCount || undefined,
+      onSelect: () => navigatePortal('profile'),
     },
     {
       id: 'support',
@@ -1941,7 +1978,7 @@ export default function AuthorPortal({
         {unifiedShell ? (
           <UnifiedAccountSidebar
             items={accountItems}
-            active={nav === 'plans' ? 'home' : nav}
+            active={isChallengesSectionActive ? 'challenges' : nav === 'plans' ? 'home' : nav}
             logoSrc={import.meta.env.BASE_URL + 'brand/astralink-horizontal.svg'}
             newBookHref={publishingPlanHref()}
             onNewBook={handleStartNewBook}
@@ -2298,13 +2335,17 @@ export default function AuthorPortal({
               if (openBookProject?.manualPublication) {
                 const manualBookCert =
                   authorCertificates.find((c) => c.projectId === openBookProject.id) ?? null;
+                const manualEntry =
+                  unifiedBooks.find((u) => u.projectId === openBookProject.id) ?? null;
                 return (
-                  <section className="space-y-4">
+                  <section className="mx-auto w-full max-w-[1040px] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Button variant="ghost" onClick={handleBackToBooks}>← All Books</Button>
+                      <Button variant="ghost" size="sm" onClick={handleBackToBooks}>
+                        ← All Books
+                      </Button>
                       {manualBookCert && !isAdminPreview && (
                         <Button
-                          variant="secondary"
+                          variant="primary"
                           size="sm"
                           loading={downloadingId === manualBookCert.certificateId}
                           leadingIcon={<Award className="size-4" />}
@@ -2324,29 +2365,64 @@ export default function AuthorPortal({
                         </Button>
                       )}
                     </div>
-                    <h1 className="text-2xl font-semibold">{openBookProject.title}</h1>
-                    <p>Published · {openBookProject.editions.map((e) => e.format + ' (' + e.language + ')').join(' · ')}</p>
-                    <AuthorMyRoyaltiesView
-                      key={openBookProject.id}
-                      authorName={effectiveAuthor.name}
-                      authorId={effectiveAuthor.id}
-                      authorEmail={effectiveAuthor.portalEmail}
-                      authorPhone={effectiveAuthor.mobileNumber || effectiveAuthor.whatsappNumber}
-                      authorLocation={
-                        [effectiveAuthor.city, effectiveAuthor.state].filter(Boolean).join(', ') ||
-                        effectiveAuthor.location
-                      }
-                      readOnlyPreview={isAdminPreview}
-                      statements={mergedPortalRoyaltyStatements.filter((row) => row.projectId === openBookProject.id)}
-                      books={[
-                        {
-                          id: openBookProject.id,
-                          title: openBookProject.title,
-                          planName: openBookProject.plan?.name,
-                        },
-                      ]}
-                      bookConfigs={authorBookConfigs}
-                    />
+
+                    <div className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-6">
+                      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                        <PortalBookCover
+                          title={openBookProject.title}
+                          authorName={effectiveAuthor.penName || effectiveAuthor.name}
+                          coverUrl={manualEntry?.coverUrl ?? null}
+                          size="md"
+                          className="!w-[96px] shrink-0 shadow-[0_8px_18px_-8px_rgba(10,42,102,0.28)]"
+                        />
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            {openBookProject.plan?.name && (
+                              <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 font-semibold text-[#0A2A66]">
+                                {openBookProject.plan.name}
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-semibold text-[#166534]">
+                              <Check className="size-3" strokeWidth={2.6} />
+                              <span>Published</span>
+                            </span>
+                            {(manualBookCert?.isbn || manualEntry?.isbn) && (
+                              <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#334155]">
+                                ISBN {manualBookCert?.isbn || manualEntry?.isbn}
+                              </span>
+                            )}
+                          </div>
+
+                          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
+                            {openBookProject.title}
+                          </h1>
+
+                          <p className="text-sm text-[#475569]">
+                            {openBookProject.editions
+                              .map((e) => `${e.format} (${e.language})`)
+                              .join(' · ') || 'Published Edition'}
+                          </p>
+
+                          {manualEntry && manualEntry.storeLinks.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2 border-t border-[#EEF2F6] pt-3 text-xs">
+                              <span className="font-medium text-[#64748B]">Live on:</span>
+                              {manualEntry.storeLinks.map((link) => (
+                                <a
+                                  key={link.platform + link.url}
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCE4EF] bg-[#FAFBFD] px-2.5 py-1 font-semibold text-[#0A2A66] hover:border-[#0A2A66] hover:bg-[#EEF3FB]"
+                                >
+                                  <span>{link.label}</span>
+                                  <ExternalLink className="size-3" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </section>
                 );
               }
@@ -2444,7 +2520,6 @@ export default function AuthorPortal({
                     onSignAgreement={onSignAgreement}
                     onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
                     onOpenPaymentsAndDocs={() => navigatePortal('payments')}
-                    onOpenRoyalties={() => navigatePortal('royalties')}
                     onProductionLoaded={handleProductionLoaded}
                     onError={setError}
                     onNotice={setNotice}
@@ -2492,7 +2567,6 @@ export default function AuthorPortal({
                       window.scrollTo({ top: 0, behavior: 'auto' }),
                     );
                   }}
-                  onOpenRoyalties={() => navigatePortal('royalties')}
                   downloadingId={downloadingId}
                   isAdminPreview={isAdminPreview}
                   onDownloadCertificate={async (cert) => {
@@ -2831,7 +2905,6 @@ export default function AuthorPortal({
             {(nav === 'profile' || profileOpened) && isNavAllowed('profile', eligibility) &&
               <div hidden={nav !== 'profile'}>
                 <div className="space-y-6">
-                  {unifiedShell && <a href="/account?accountTab=profile" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[var(--ds-navy)]"><ArrowLeft size={16} aria-hidden="true"/> Account details &amp; security</a>}
                   <AuthorProfilePage
                     author={effectiveAuthor}
                     agreements={agreements}

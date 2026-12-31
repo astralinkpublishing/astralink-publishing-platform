@@ -237,16 +237,32 @@ function AccountWorkspace({ navigate, selectedPlanId, plans, continuePublishing 
 
   const authorPortalHref = authorWorkspaceUrl;
 
-  useEffect(() => {
-    if (authReady && portalNextUrl && user) {
-      window.location.replace(portalNextUrl);
-    }
-  }, [authReady, user, portalNextUrl]);
+  const unifiedStudioRedirect = (() => {
+    if (portalNextUrl) return portalNextUrl;
+    if (!authorPortalHref.startsWith('/')) return null;
+    if (activeTab === 'profile') return publishingSectionHref(authorPortalHref, 'profile');
+    if (activeTab === 'documents') return publishingSectionHref(authorPortalHref, 'payments');
+    if (activeTab === 'agreements') return publishingSectionHref(authorPortalHref, 'agreements');
+    return publishingSectionHref(
+      authorPortalHref,
+      'projects',
+      recordsTarget?.projectId || undefined,
+    );
+  })();
 
-  if (!authReady || (user && portalNextUrl)) {
+  useEffect(() => {
+    if (authReady && user && unifiedStudioRedirect) {
+      window.location.replace(unifiedStudioRedirect);
+    }
+  }, [authReady, user, unifiedStudioRedirect]);
+
+  if (!authReady || (user && unifiedStudioRedirect)) {
     return (
       <section className="flex flex-1 items-center justify-center bg-white px-4 py-16">
-        <AstralinkLoader variant="full" label={user && portalNextUrl ? 'Opening Author Portal…' : 'Loading account…'} />
+        <AstralinkLoader
+          variant="full"
+          label={user ? 'Opening Author Studio…' : 'Loading account…'}
+        />
       </section>
     );
   }

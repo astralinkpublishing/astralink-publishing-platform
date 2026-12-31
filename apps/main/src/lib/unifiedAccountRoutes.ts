@@ -2,7 +2,7 @@
 export const ACCOUNT_PUBLISHING_PATH = '/account/publishing/';
 export const LEGACY_PUBLISHING_PATH = '/author-portal/';
 
-export const publishingTabs = ['overview', 'agreements', 'projects', 'payments', 'royalties', 'documents', 'plans', 'support', 'profile'] as const;
+export const publishingTabs = ['overview', 'agreements', 'projects', 'challenges', 'payments', 'royalties', 'documents', 'plans', 'support', 'profile'] as const;
 export type PublishingTab = typeof publishingTabs[number];
 
 export function resolvePublishingBase(configured?: string | null, origin = typeof window === 'undefined' ? '' : window.location.origin): string {

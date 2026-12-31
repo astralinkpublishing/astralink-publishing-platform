@@ -64,7 +64,7 @@ import type { ModuleId } from '../domain/workspace';
 import Dashboard from '../features/dashboard/Dashboard';
 import TodayOverview from '../features/dashboard/TodayOverview';
 import { createDemoCrm } from '../features/authors/crmModel';
-import type { CrmState } from '../features/authors/crmModel';
+import type { Author, CrmState } from '../features/authors/crmModel';
 import {
   activateAuthorProfileFromAgreement,
   applyAuthorPortalProfileUpdate,
@@ -748,7 +748,9 @@ export default function App() {
     isAdmin,
     adminChecked,
     authorProfile,
+    accountProfile,
     authorChecked,
+    refreshIdentity,
     authError,
     sessionExpiredNotice,
     signingIn,
@@ -1848,7 +1850,7 @@ export default function App() {
         >
           <AuthorPortal
             key={`onboarding:${user.uid}`}
-            author={null}
+            author={accountProfile}
             signedInUser={{
               uid: user.uid,
               displayName: user.displayName,
@@ -1862,12 +1864,28 @@ export default function App() {
             support={[]}
             publishingApi={publishingApi}
             connected
+            onRefresh={refreshIdentity}
             onSignOut={() => void signOutUser()}
             onConfirmAgreement={() => undefined}
             onSignAgreement={() => undefined}
             onProofDecision={() => undefined}
             onCreateTicket={() => undefined}
             onReplyTicket={() => undefined}
+            onUpdateProfile={async (patch) => {
+              const fallbackAuthor: Author = {
+                id: `USER-${user.uid.slice(0, 8)}`,
+                name: user.displayName?.trim() || user.email?.split('@')[0] || 'Astralink Author',
+                title: '',
+                status: 'Demo author',
+                portalEmail: user.email ?? undefined,
+              };
+              const res = await updateAuthorProfileViaApi(
+                patch as Record<string, unknown>,
+                () => user.getIdToken(),
+                accountProfile ?? fallbackAuthor,
+              );
+              return { bankVerificationInvalidated: res.bankVerificationInvalidated };
+            }}
           />
         </Suspense>
       );
@@ -1907,6 +1925,7 @@ export default function App() {
       'overview',
       'agreements',
       'projects',
+      'challenges',
       'payments',
       'royalties',
       'documents',

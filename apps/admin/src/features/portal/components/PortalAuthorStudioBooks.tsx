@@ -8,7 +8,6 @@ import {
   Plus,
   Search,
   Sparkles,
-  Wallet,
 } from 'lucide-react';
 import PortalBookCover from './PortalBookCover';
 import { formatInrPaise } from '../../finance/financeModel';
@@ -39,7 +38,6 @@ export interface AuthorStudioBookEntry {
   paymentDone: boolean;
   actionRequiredLabel?: string | null;
   isbn?: string;
-  royaltyPct?: number;
   storeLinks: AuthorStudioStoreLink[];
   certificate?: BookCertificateRecord | null;
 }
@@ -75,7 +73,6 @@ export interface PortalAuthorStudioBooksProps {
   onStartNewBook: () => void;
   onOpenProject: (projectId: string) => void;
   onOpenRequest: (agreementId: string) => void;
-  onOpenRoyalties: () => void;
   onDownloadCertificate?: (cert: BookCertificateRecord) => void;
   downloadingId?: string;
   isAdminPreview?: boolean;
@@ -89,7 +86,6 @@ export default function PortalAuthorStudioBooks({
   onStartNewBook,
   onOpenProject,
   onOpenRequest,
-  onOpenRoyalties,
   onDownloadCertificate,
   downloadingId = '',
   isAdminPreview = false,
@@ -130,87 +126,90 @@ export default function PortalAuthorStudioBooks({
 
   return (
     <div className="mx-auto w-full max-w-[1040px] space-y-5" data-testid="portal-books-directory">
-      {/* 1. Uniform Filled-Pill Strip (All Books | In Production | Published + New Book) */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5">
-        <div role="tablist" aria-label="Filter books" className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'all', label: 'All Books', count: counts.all },
-              { id: 'in_production', label: 'In Production', count: counts.in_production },
-              { id: 'published', label: 'Published', count: counts.published },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setFilter(tab.id)}
-                className={cn(
-                  'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer sm:text-sm',
-                  active
-                    ? 'bg-[#0A2A66] text-white shadow-xs'
-                    : 'text-[#334155] hover:bg-white',
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
+      {entries.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5">
+          <div role="tablist" aria-label="Filter books" className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'All Books', count: counts.all },
+                { id: 'in_production', label: 'In Production', count: counts.in_production },
+                { id: 'published', label: 'Published', count: counts.published },
+              ] as const
+            ).map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(tab.id)}
                   className={cn(
-                    'rounded-full px-2 py-0.5 text-xs tabular-nums',
-                    active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#475569]',
+                    'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer sm:text-sm',
+                    active
+                      ? 'bg-[#0A2A66] text-white shadow-xs'
+                      : 'text-[#334155] hover:bg-white',
                   )}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+                  <span>{tab.label}</span>
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-xs tabular-nums',
+                      active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#475569]',
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {entries.length > 2 && (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  aria-label="Search my books"
+                  placeholder="Search title or ISBN…"
+                  value={bookSearch}
+                  onChange={(e) => onBookSearchChange(e.target.value)}
+                  className="h-10 w-48 rounded-xl border border-[#CBD5E1] bg-white pl-8 pr-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none sm:w-56"
+                />
+              </div>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              className="min-h-10 rounded-xl"
+              leadingIcon={<Plus className="size-4" />}
+              onClick={onStartNewBook}
+            >
+              New Book
+            </Button>
+          </div>
         </div>
+      )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {entries.length > 2 && (
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[#64748B]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                aria-label="Search my books"
-                placeholder="Search title or ISBN…"
-                value={bookSearch}
-                onChange={(e) => onBookSearchChange(e.target.value)}
-                className="h-10 w-48 rounded-xl border border-[#CBD5E1] bg-white pl-8 pr-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0A2A66] focus:outline-none sm:w-56"
-              />
-            </div>
-          )}
-
-          <Button
-            type="button"
-            size="sm"
-            variant="primary"
-            className="min-h-10 rounded-xl"
-            leadingIcon={<Plus className="size-4" />}
-            onClick={onStartNewBook}
-          >
-            New Book
-          </Button>
-        </div>
-      </div>
-
-      {/* 2. Empty State or Rich Author Studio Book Cards */}
       {entries.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-2xl border border-[#DCE4EF] bg-white px-6 py-12 text-center shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-[#DCE4EF] bg-white px-6 py-14 text-center shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
           <span className="mb-3.5 grid size-12 place-items-center rounded-2xl bg-[#EEF3FB] text-[#0A2A66]">
             <BookOpen className="size-6" aria-hidden="true" />
           </span>
-          <h2 className="text-lg font-semibold text-[#0F172A]">No books yet</h2>
+          <h2 className="text-lg font-bold text-[#0F172A]">No book projects yet</h2>
+          <p className="mt-1 max-w-sm text-xs text-[#64748B]">
+            Choose a publishing plan to start your new book project.
+          </p>
           <Button
             type="button"
             variant="primary"
-            className="mt-4 min-h-11 rounded-xl"
+            className="mt-5 min-h-11 rounded-xl px-5"
             leadingIcon={<Plus className="size-4" />}
             onClick={onStartNewBook}
           >
@@ -236,7 +235,6 @@ export default function PortalAuthorStudioBooks({
                 )}
               >
                 <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
-                  {/* Larger 94px Studio Book Cover */}
                   <button
                     type="button"
                     onClick={() => openEntry(entry)}
@@ -252,7 +250,6 @@ export default function PortalAuthorStudioBooks({
                     />
                   </button>
 
-                  {/* Center Metadata + Visual Milestone Track or Published Store Bar */}
                   <div className="min-w-0 flex-1 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
@@ -285,12 +282,6 @@ export default function PortalAuthorStudioBooks({
                               ISBN {entry.isbn}
                             </span>
                           )}
-
-                          {isPublished && typeof entry.royaltyPct === 'number' && (
-                            <span className="rounded-full border border-[#C7D7F5] bg-white px-2.5 py-0.5 font-semibold text-[#0A2A66] tabular-nums">
-                              {entry.royaltyPct}% Royalty
-                            </span>
-                          )}
                         </div>
 
                         <h2 className="break-words text-lg font-bold tracking-tight text-[#0F172A] sm:text-[19px]">
@@ -304,7 +295,6 @@ export default function PortalAuthorStudioBooks({
                         </h2>
                       </div>
 
-                      {/* Primary Open / Action CTA */}
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {isPublished &&
                           entry.certificate &&
@@ -321,17 +311,6 @@ export default function PortalAuthorStudioBooks({
                               Certificate PDF
                             </Button>
                           )}
-                        {isPublished && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            leadingIcon={<Wallet className="size-3.5" />}
-                            onClick={onOpenRoyalties}
-                          >
-                            Royalties
-                          </Button>
-                        )}
                         <Button
                           type="button"
                           size="sm"
@@ -339,12 +318,11 @@ export default function PortalAuthorStudioBooks({
                           trailingIcon={<ArrowRight className="size-3.5" />}
                           onClick={() => openEntry(entry)}
                         >
-                          {entry.actionRequiredLabel || (isPublished ? 'Details' : 'Open')}
+                          {entry.actionRequiredLabel || (isPublished ? 'Book Details' : 'Open Project')}
                         </Button>
                       </div>
                     </div>
 
-                    {/* Bottom Strip: 5-Step Track for In-Production OR Live Store Links for Published */}
                     {isPublished ? (
                       <div className="flex flex-wrap items-center gap-2 border-t border-[#EEF2F6] pt-2.5 text-xs">
                         {entry.storeLinks.length > 0 ? (

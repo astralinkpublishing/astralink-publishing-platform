@@ -4,7 +4,6 @@ import {
   Camera,
   CheckCircle2,
   ExternalLink,
-  FileSignature,
   Globe,
   Landmark,
   LogOut,
@@ -78,83 +77,91 @@ export default function AuthorProfilePage({
   isAdminPreview = false,
   onSignOut,
   onSaveProfile,
-  onOpenAgreements,
 }: AuthorProfilePageProps) {
   const [mode, setMode] = useState<'view' | 'edit'>(initialMode);
   const [editTab, setEditTab] = useState<EditSectionTab>('personal');
+  const [displayAuthor, setDisplayAuthor] = useState<Author>(author);
+
+  useEffect(() => {
+    setDisplayAuthor(author);
+  }, [author]);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode, modeRequestTick]);
 
   const safeRecord = useMemo(
-    () => toSafeAuthorDirectoryRecord(author, agreements, publishedBooksCount),
-    [author, agreements, publishedBooksCount],
+    () => toSafeAuthorDirectoryRecord(displayAuthor, agreements, publishedBooksCount),
+    [displayAuthor, agreements, publishedBooksCount],
   );
-  const bankStatus = useMemo(() => resolveBankVerificationStatus(author), [author]);
-  const hasBank = hasBankDetailsProvided(author.bankDetails);
-  const canEdit = !isAdminPreview && safeRecord.completion.unlocked;
+  const bankStatus = useMemo(() => resolveBankVerificationStatus(displayAuthor), [displayAuthor]);
+  const hasBank = hasBankDetailsProvided(displayAuthor.bankDetails);
+  const canEdit = !isAdminPreview;
 
-  const [name, setName] = useState(author.name || '');
-  const [penName, setPenName] = useState(author.penName || '');
-  const [roleTitle, setRoleTitle] = useState(author.title || author.role || '');
-  const [mobileNumber, setMobileNumber] = useState(author.mobileNumber || '');
-  const [whatsappNumber, setWhatsappNumber] = useState(author.whatsappNumber || '');
-  const [addressLine, setAddressLine] = useState(author.addressLine || author.address || '');
-  const [city, setCity] = useState(author.city || '');
-  const [district, setDistrict] = useState(author.district || '');
-  const [stateName, setStateName] = useState(author.state || '');
-  const [pinCode, setPinCode] = useState(author.pinCode || '');
-  const [panNumber, setPanNumber] = useState(author.panNumber || '');
-  const [photo, setPhoto] = useState<string | null>(author.photo ?? null);
-  const [bio, setBio] = useState(author.bio || '');
-  const [website, setWebsite] = useState(author.socialLinks?.website || '');
-  const [instagram, setInstagram] = useState(author.socialLinks?.instagram || '');
-  const [goodreads, setGoodreads] = useState(author.socialLinks?.goodreads || '');
-  const [linkedin, setLinkedin] = useState(author.socialLinks?.linkedin || '');
+  const [name, setName] = useState(displayAuthor.name || '');
+  const [penName, setPenName] = useState(displayAuthor.penName || '');
+  const [roleTitle, setRoleTitle] = useState(displayAuthor.title || displayAuthor.role || '');
+  const [mobileNumber, setMobileNumber] = useState(displayAuthor.mobileNumber || '');
+  const [whatsappNumber, setWhatsappNumber] = useState(displayAuthor.whatsappNumber || '');
+  const [addressLine, setAddressLine] = useState(
+    displayAuthor.addressLine || displayAuthor.address || '',
+  );
+  const [city, setCity] = useState(displayAuthor.city || '');
+  const [district, setDistrict] = useState(displayAuthor.district || '');
+  const [stateName, setStateName] = useState(displayAuthor.state || '');
+  const [pinCode, setPinCode] = useState(displayAuthor.pinCode || '');
+  const [panNumber, setPanNumber] = useState(displayAuthor.panNumber || '');
+  const [photo, setPhoto] = useState<string | null>(displayAuthor.photo ?? null);
+  const [bio, setBio] = useState(displayAuthor.bio || '');
+  const [website, setWebsite] = useState(displayAuthor.socialLinks?.website || '');
+  const [instagram, setInstagram] = useState(displayAuthor.socialLinks?.instagram || '');
+  const [linkedin, setLinkedin] = useState(displayAuthor.socialLinks?.linkedin || '');
+  const [goodreads, setGoodreads] = useState(displayAuthor.socialLinks?.goodreads || '');
 
   const [accountHolderName, setAccountHolderName] = useState(
-    author.bankDetails?.accountHolderName || author.name || '',
+    displayAuthor.bankDetails?.accountHolderName || displayAuthor.name || '',
   );
-  const [accountNumber, setAccountNumber] = useState(author.bankDetails?.accountNumber || '');
-  const [ifscCode, setIfscCode] = useState(author.bankDetails?.ifscCode || '');
-  const [bankName, setBankName] = useState(author.bankDetails?.bankName || '');
-  const [branchName, setBranchName] = useState(author.bankDetails?.branchName || '');
-  const [upiId, setUpiId] = useState(author.bankDetails?.upiId || '');
+  const [accountNumber, setAccountNumber] = useState(
+    displayAuthor.bankDetails?.accountNumber || '',
+  );
+  const [ifscCode, setIfscCode] = useState(displayAuthor.bankDetails?.ifscCode || '');
+  const [bankName, setBankName] = useState(displayAuthor.bankDetails?.bankName || '');
+  const [branchName, setBranchName] = useState(displayAuthor.bankDetails?.branchName || '');
+  const [upiId, setUpiId] = useState(displayAuthor.bankDetails?.upiId || '');
   const [ifscLookingUp, setIfscLookingUp] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  function resetDraftFromAuthor() {
-    setName(author.name || '');
-    setPenName(author.penName || '');
-    setRoleTitle(author.title || author.role || '');
-    setMobileNumber(author.mobileNumber || '');
-    setWhatsappNumber(author.whatsappNumber || '');
-    setAddressLine(author.addressLine || author.address || '');
-    setCity(author.city || '');
-    setDistrict(author.district || '');
-    setStateName(author.state || '');
-    setPinCode(author.pinCode || '');
-    setPanNumber(author.panNumber || '');
-    setPhoto(author.photo ?? null);
-    setBio(author.bio || '');
-    setWebsite(author.socialLinks?.website || '');
-    setInstagram(author.socialLinks?.instagram || '');
-    setGoodreads(author.socialLinks?.goodreads || '');
-    setLinkedin(author.socialLinks?.linkedin || '');
-    setAccountHolderName(author.bankDetails?.accountHolderName || author.name || '');
-    setAccountNumber(author.bankDetails?.accountNumber || '');
-    setIfscCode(author.bankDetails?.ifscCode || '');
-    setBankName(author.bankDetails?.bankName || '');
-    setBranchName(author.bankDetails?.branchName || '');
-    setUpiId(author.bankDetails?.upiId || '');
+  function resetDraftFromAuthor(source: Author = displayAuthor) {
+    setName(source.name || '');
+    setPenName(source.penName || '');
+    setRoleTitle(source.title || source.role || '');
+    setMobileNumber(source.mobileNumber || '');
+    setWhatsappNumber(source.whatsappNumber || '');
+    setAddressLine(source.addressLine || source.address || '');
+    setCity(source.city || '');
+    setDistrict(source.district || '');
+    setStateName(source.state || '');
+    setPinCode(source.pinCode || '');
+    setPanNumber(source.panNumber || '');
+    setPhoto(source.photo ?? null);
+    setBio(source.bio || '');
+    setWebsite(source.socialLinks?.website || '');
+    setInstagram(source.socialLinks?.instagram || '');
+    setLinkedin(source.socialLinks?.linkedin || '');
+    setGoodreads(source.socialLinks?.goodreads || '');
+    setAccountHolderName(source.bankDetails?.accountHolderName || source.name || '');
+    setAccountNumber(source.bankDetails?.accountNumber || '');
+    setIfscCode(source.bankDetails?.ifscCode || '');
+    setBankName(source.bankDetails?.bankName || '');
+    setBranchName(source.bankDetails?.branchName || '');
+    setUpiId(source.bankDetails?.upiId || '');
   }
 
   useEffect(() => {
-    resetDraftFromAuthor();
+    resetDraftFromAuthor(author);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [author.id]);
 
@@ -201,8 +208,11 @@ export default function AuthorProfilePage({
     setSaving(true);
     try {
       const formattedLocation = [city.trim(), stateName.trim()].filter(Boolean).join(', ');
+      const nextAddress = [addressLine.trim(), city.trim(), stateName.trim(), pinCode.trim()]
+        .filter(Boolean)
+        .join(', ');
       const payload = {
-        name: name.trim() || author.name,
+        name: name.trim() || displayAuthor.name,
         penName: penName.trim(),
         title: roleTitle.trim(),
         role: roleTitle.trim(),
@@ -213,22 +223,20 @@ export default function AuthorProfilePage({
         district: district.trim(),
         state: stateName.trim(),
         pinCode: pinCode.trim(),
-        address: [addressLine.trim(), city.trim(), stateName.trim(), pinCode.trim()]
-          .filter(Boolean)
-          .join(', '),
-        location: formattedLocation || author.location || '',
+        address: nextAddress,
+        location: formattedLocation || displayAuthor.location || '',
         panNumber: panNumber.trim().toUpperCase(),
         photo,
         bio: bio.trim(),
         socialLinks: {
-          ...author.socialLinks,
+          ...displayAuthor.socialLinks,
           website: website.trim(),
           instagram: instagram.trim(),
-          goodreads: goodreads.trim(),
           linkedin: linkedin.trim(),
+          goodreads: goodreads.trim(),
         },
         bankDetails: {
-          ...author.bankDetails,
+          ...displayAuthor.bankDetails,
           accountHolderName: accountHolderName.trim(),
           accountNumber: accountNumber.trim(),
           ifscCode: ifscCode.trim().toUpperCase(),
@@ -238,6 +246,11 @@ export default function AuthorProfilePage({
         },
       };
       const result = await onSaveProfile(payload as unknown as AuthorPortalProfilePatch);
+      setDisplayAuthor((prev) => ({
+        ...prev,
+        ...payload,
+        photo: photo ?? undefined,
+      }));
       setNotice(
         result.bankVerificationInvalidated
           ? 'Profile updated. Updated bank details queued for verification.'
@@ -251,22 +264,30 @@ export default function AuthorProfilePage({
     }
   }
 
-  const initials = (author.name || 'A')
+  const initials = (displayAuthor.name || 'A')
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
   const fullAddress =
-    [author.addressLine || author.address, author.city, author.district, author.state, author.pinCode]
+    [
+      displayAuthor.addressLine || displayAuthor.address,
+      displayAuthor.city,
+      displayAuthor.district,
+      displayAuthor.state,
+      displayAuthor.pinCode,
+    ]
       .filter(Boolean)
-      .join(', ') || author.location || '—';
+      .join(', ') ||
+    displayAuthor.location ||
+    '—';
 
   const socialItems = [
-    { label: 'Website', url: author.socialLinks?.website },
-    { label: 'Instagram', url: author.socialLinks?.instagram },
-    { label: 'Goodreads', url: author.socialLinks?.goodreads },
-    { label: 'LinkedIn', url: author.socialLinks?.linkedin },
+    { label: 'Website', url: displayAuthor.socialLinks?.website },
+    { label: 'Instagram', url: displayAuthor.socialLinks?.instagram },
+    { label: 'LinkedIn', url: displayAuthor.socialLinks?.linkedin },
+    { label: 'Goodreads', url: displayAuthor.socialLinks?.goodreads },
   ].filter((item) => Boolean(item.url?.trim()));
 
   const cardClass =
@@ -293,16 +314,16 @@ export default function AuthorProfilePage({
       )}
 
       {/* ================================================================= */}
-      {/* EXECUTIVE IDENTITY HEADER CARD                                    */}
+      {/* IDENTITY HEADER CARD WITH DIRECT EDIT PROFILE & SIGN OUT          */}
       {/* ================================================================= */}
       <section className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-[#EEF3FB] via-[#F6F9FE] to-white px-5 py-5 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
             <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#CBD5E1] bg-[#0A2A66] text-lg font-bold text-white shadow-xs">
-              {(mode === 'edit' ? photo : author.photo) ? (
+              {(mode === 'edit' ? photo : displayAuthor.photo) ? (
                 <img
-                  src={(mode === 'edit' ? photo : author.photo) ?? ''}
-                  alt={author.name}
+                  src={(mode === 'edit' ? photo : displayAuthor.photo) ?? ''}
+                  alt={displayAuthor.name}
                   className="size-full object-cover"
                 />
               ) : (
@@ -313,13 +334,14 @@ export default function AuthorProfilePage({
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-xl font-bold tracking-tight text-[#0F172A]">
-                  {author.name}
+                  {displayAuthor.name}
                 </h1>
-                {!author.id.startsWith('USER-') && (
-                  <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#0A2A66] ring-1 ring-[#CBD5E1]">
-                    {author.id}
-                  </span>
-                )}
+                {!displayAuthor.id.startsWith('USER-') &&
+                  !displayAuthor.id.startsWith('AUTH-USR-') && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-[#0A2A66] ring-1 ring-[#CBD5E1]">
+                      {displayAuthor.id}
+                    </span>
+                  )}
                 <Status
                   tone={safeRecord.completion.status === 'complete' ? 'success' : 'warning'}
                   label={`${safeRecord.progressPercent}% Complete`}
@@ -327,8 +349,8 @@ export default function AuthorProfilePage({
               </div>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
-                {author.penName && <span>Pen Name: {author.penName}</span>}
-                {author.portalEmail && <span>{author.portalEmail}</span>}
+                {displayAuthor.penName && <span>Pen Name: {displayAuthor.penName}</span>}
+                {displayAuthor.portalEmail && <span>{displayAuthor.portalEmail}</span>}
                 {publishedBooksCount > 0 && (
                   <span>
                     {publishedBooksCount} Published {publishedBooksCount === 1 ? 'Book' : 'Books'}
@@ -341,7 +363,7 @@ export default function AuthorProfilePage({
           <div className="flex flex-wrap items-center gap-2">
             {mode === 'view' || !canEdit ? (
               <>
-                {canEdit ? (
+                {canEdit && (
                   <Button
                     type="button"
                     size="sm"
@@ -356,25 +378,13 @@ export default function AuthorProfilePage({
                   >
                     Edit Profile
                   </Button>
-                ) : (
-                  !isAdminPreview &&
-                  onOpenAgreements && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      leadingIcon={<FileSignature className="size-3.5" />}
-                      onClick={onOpenAgreements}
-                    >
-                      Open Agreement
-                    </Button>
-                  )
                 )}
                 {onSignOut && (
                   <Button
                     type="button"
                     size="sm"
                     variant="secondary"
+                    className="border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
                     leadingIcon={<LogOut className="size-3.5" />}
                     onClick={onSignOut}
                   >
@@ -383,18 +393,32 @@ export default function AuthorProfilePage({
                 )}
               </>
             ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  resetDraftFromAuthor();
-                  setError('');
-                  setMode('view');
-                }}
-              >
-                Cancel
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    resetDraftFromAuthor();
+                    setError('');
+                    setMode('view');
+                  }}
+                >
+                  Cancel
+                </Button>
+                {onSignOut && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-[#DC2626] hover:bg-[#FEF2F2]"
+                    leadingIcon={<LogOut className="size-3.5" />}
+                    onClick={onSignOut}
+                  >
+                    Sign Out
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -415,14 +439,14 @@ export default function AuthorProfilePage({
                 <dt className="flex items-center gap-1.5 text-[#64748B]">
                   <Mail className="size-3.5" /> Email
                 </dt>
-                <dd className="font-medium text-[#0F172A]">{author.portalEmail || '—'}</dd>
+                <dd className="font-medium text-[#0F172A]">{displayAuthor.portalEmail || '—'}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3">
                 <dt className="flex items-center gap-1.5 text-[#64748B]">
                   <Phone className="size-3.5" /> Mobile / WhatsApp
                 </dt>
                 <dd className="font-medium tabular-nums text-[#0F172A]">
-                  {[author.mobileNumber, author.whatsappNumber]
+                  {[displayAuthor.mobileNumber, displayAuthor.whatsappNumber]
                     .filter(Boolean)
                     .filter((v, i, arr) => arr.indexOf(v) === i)
                     .join(' · ') || '—'}
@@ -434,10 +458,12 @@ export default function AuthorProfilePage({
                 </dt>
                 <dd className="text-right font-medium text-[#0F172A]">{fullAddress}</dd>
               </div>
-              {author.panNumber && (
+              {displayAuthor.panNumber && (
                 <div className="flex items-center justify-between gap-3 py-3">
                   <dt className="text-[#64748B]">PAN</dt>
-                  <dd className="font-mono font-semibold text-[#0F172A]">{author.panNumber}</dd>
+                  <dd className="font-mono font-semibold text-[#0F172A]">
+                    {displayAuthor.panNumber}
+                  </dd>
                 </div>
               )}
             </dl>
@@ -454,37 +480,37 @@ export default function AuthorProfilePage({
 
             {hasBank ? (
               <dl className="divide-y divide-[#EEF2F6] px-5 py-2 text-xs sm:text-[13px]">
-                {author.bankDetails?.accountHolderName && (
+                {displayAuthor.bankDetails?.accountHolderName && (
                   <div className="flex items-center justify-between gap-3 py-3">
                     <dt className="text-[#64748B]">Account Holder</dt>
                     <dd className="font-semibold text-[#0F172A]">
-                      {author.bankDetails.accountHolderName}
+                      {displayAuthor.bankDetails.accountHolderName}
                     </dd>
                   </div>
                 )}
-                {author.bankDetails?.accountNumber && (
+                {displayAuthor.bankDetails?.accountNumber && (
                   <div className="flex items-center justify-between gap-3 py-3">
                     <dt className="text-[#64748B]">Account Number</dt>
                     <dd className="font-mono font-semibold text-[#0F172A]">
-                      {maskAccountNumber(author.bankDetails.accountNumber)}
+                      {maskAccountNumber(displayAuthor.bankDetails.accountNumber)}
                     </dd>
                   </div>
                 )}
-                {author.bankDetails?.ifscCode && (
+                {displayAuthor.bankDetails?.ifscCode && (
                   <div className="flex items-center justify-between gap-3 py-3">
                     <dt className="text-[#64748B]">Bank &amp; IFSC</dt>
                     <dd className="text-right font-medium text-[#0F172A]">
-                      {[author.bankDetails.bankName, author.bankDetails.ifscCode]
+                      {[displayAuthor.bankDetails.bankName, displayAuthor.bankDetails.ifscCode]
                         .filter(Boolean)
                         .join(' · ')}
                     </dd>
                   </div>
                 )}
-                {author.bankDetails?.upiId && (
+                {displayAuthor.bankDetails?.upiId && (
                   <div className="flex items-center justify-between gap-3 py-3">
                     <dt className="text-[#64748B]">UPI ID</dt>
                     <dd className="font-mono font-medium text-[#0F172A]">
-                      {author.bankDetails.upiId}
+                      {displayAuthor.bankDetails.upiId}
                     </dd>
                   </div>
                 )}
@@ -517,7 +543,7 @@ export default function AuthorProfilePage({
             </div>
             <div className="space-y-4 p-5">
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#334155]">
-                {author.bio?.trim() || 'No author bio added yet.'}
+                {displayAuthor.bio?.trim() || 'No author bio added yet.'}
               </p>
 
               {socialItems.length > 0 && (
@@ -692,16 +718,16 @@ export default function AuthorProfilePage({
                     onChange={(e) => setInstagram(e.target.value)}
                   />
                   <Input
-                    label="Goodreads"
-                    placeholder="https://goodreads.com/..."
-                    value={goodreads}
-                    onChange={(e) => setGoodreads(e.target.value)}
-                  />
-                  <Input
                     label="LinkedIn"
                     placeholder="https://linkedin.com/in/..."
                     value={linkedin}
                     onChange={(e) => setLinkedin(e.target.value)}
+                  />
+                  <Input
+                    label="Goodreads"
+                    placeholder="https://goodreads.com/author/..."
+                    value={goodreads}
+                    onChange={(e) => setGoodreads(e.target.value)}
                   />
                 </div>
               </div>

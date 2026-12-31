@@ -1,8 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
-import { BookOpen, Calendar, Download, Eye, EyeOff, FileText, X } from 'lucide-react';
+import { BookOpen, ChevronDown, Download, FileText } from 'lucide-react';
 import { money } from '../../domain/workspace';
-import { CHANNEL_DISPLAY_NAMES, formatPeriodLabel } from './royaltyModel';
-import type { Channel } from './royaltyModel';
+import { formatPeriodLabel } from './royaltyModel';
 import type { AuthorEarningsRow } from '../portal/authorPortalModel';
 import { buildAuthorEarningsCsv } from '../portal/authorPortalModel';
 import {
@@ -76,13 +75,12 @@ export default function AuthorMyRoyaltiesView({
   const istNow = useMemo(() => getIstYearMonth(), []);
   const currentPeriodKey = `${istNow.year}-${String(istNow.month).padStart(2, '0')}`;
 
-  const [mode, setMode] = useState<'month' | 'year'>('month');
+  const [mode, setMode] = useState<'all' | 'month' | 'year'>('all');
   const [year, setYear] = useState(String(istNow.year));
   const [month, setMonth] = useState(currentPeriodKey);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [bookFilter, setBookFilter] = useState('');
-  const [statementPreviewOpen, setStatementPreviewOpen] = useState(false);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
 
   const bookCatalog = useMemo(() => {
@@ -179,36 +177,33 @@ export default function AuthorMyRoyaltiesView({
   }, [selectedYear, istNow.year, istNow.month]);
 
   const selectedMonth = months.includes(month) ? month : months[0];
-  const selectedPeriodKey = mode === 'year' ? selectedYear : selectedMonth;
-  const selectedPeriodLabel =
-    mode === 'year' ? `Full Year ${selectedYear}` : formatPeriodLabel(selectedMonth);
+  const exportPeriodKey =
+    mode === 'year' ? selectedYear : mode === 'month' ? selectedMonth : currentPeriodKey;
+  const exportPeriodLabel =
+    mode === 'year'
+      ? `Full Year ${selectedYear}`
+      : mode === 'month'
+        ? formatPeriodLabel(selectedMonth)
+        : `All Periods (up to ${istNow.dateLabel})`;
   const isProvisional =
     mode === 'year'
       ? Number(selectedYear) === istNow.year
-      : selectedMonth === currentPeriodKey;
+      : mode === 'month'
+        ? selectedMonth === currentPeriodKey
+        : false;
 
-  const selectedRows = useMemo(
+  const visibleRows = useMemo(
     () =>
-      rows.filter((r) =>
-        mode === 'year' ? r.period.startsWith(`${selectedYear}-`) : r.period === selectedMonth,
-      ),
+      mode === 'all'
+        ? rows
+        : rows.filter((r) =>
+            mode === 'year'
+              ? r.period.startsWith(`${selectedYear}-`)
+              : r.period === selectedMonth,
+          ),
     [rows, mode, selectedYear, selectedMonth],
   );
-  const isNilExport = selectedRows.length === 0;
-
-  const selectedTotals = useMemo(
-    () =>
-      selectedRows.reduce(
-        (acc, r) => ({
-          earned: acc.earned + r.amount,
-          paid: acc.paid + (r.status === 'Paid' ? r.amount : 0),
-          pending: acc.pending + (r.status === 'Paid' ? 0 : r.amount),
-          units: acc.units + r.units,
-        }),
-        { earned: 0, paid: 0, pending: 0, units: 0 },
-      ),
-    [selectedRows],
-  );
+  const isNilExport = visibleRows.length === 0;
 
   const total = useMemo(
     () =>
@@ -300,11 +295,11 @@ export default function AuthorMyRoyaltiesView({
         bookLabel: selectedBookLabel,
         planLabel: activeBookMeta?.planName,
         royaltyPctLabel: activeRoyaltyPctLabel,
-        periodKey: selectedPeriodKey,
-        periodLabel: selectedPeriodLabel,
+        periodKey: exportPeriodKey,
+        periodLabel: exportPeriodLabel,
         asOfDate: istNow.dateLabel,
         provisional: isProvisional,
-        rows: selectedRows,
+        rows: visibleRows,
         bookConfigs,
       });
     } catch {
@@ -317,105 +312,104 @@ export default function AuthorMyRoyaltiesView({
   function exportCsv() {
     setError('');
     const csvContent = isNilExport
-      ? buildNilCsv(authorName, selectedPeriodLabel, selectedBookLabel, activeRoyaltyPctLabel)
-      : buildAuthorEarningsCsv(authorName, selectedRows);
+      ? buildNilCsv(authorName, exportPeriodLabel, selectedBookLabel, activeRoyaltyPctLabel)
+      : buildAuthorEarningsCsv(authorName, visibleRows);
     const prefix = isNilExport ? 'astralink-nil-royalty-' : 'astralink-royalty-';
     const url = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${prefix}${selectedPeriodKey}.csv`;
+    link.download = `${prefix}${exportPeriodKey}.csv`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const brandLogoSrc = `${import.meta.env.BASE_URL || '/'}brand/astralink-horizontal.svg`;
   const cardClass =
     'overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]';
 
   return (
     <div className="space-y-4">
-      {/* Multi-Book Switcher: 2-4 Books -> Interactive Filled-Pill Bar | 5+ Books -> Rich Dropdown */}
-      {bookCatalog.length >= 2 && bookCatalog.length <= 4 && (
-        <div
-          role="tablist"
-          aria-label="Filter royalties by book"
-          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!selectedBook}
-            onClick={() => {
-              setBookFilter('');
-              setError('');
-            }}
-            className={cn(
-              'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer',
-              !selectedBook
-                ? 'bg-[#0A2A66] text-white shadow-xs'
-                : 'text-[#334155] hover:bg-white',
-            )}
-          >
-            <BookOpen className="size-3.5" aria-hidden="true" />
-            <span>All Books ({bookCatalog.length})</span>
-          </button>
-          {bookCatalog.map((book) => {
-            const active = selectedBook === book.id;
-            return (
+      {bookCatalog.length >= 2 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {bookCatalog.length <= 4 && (
+            <div
+              role="tablist"
+              aria-label="Filter royalties by book"
+              className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DCE4EF] bg-[#F1F5F9] p-1.5"
+            >
               <button
-                key={book.id}
                 type="button"
                 role="tab"
-                aria-selected={active}
+                aria-selected={!selectedBook}
                 onClick={() => {
-                  setBookFilter(book.id);
+                  setBookFilter('');
                   setError('');
                 }}
                 className={cn(
-                  'inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer',
-                  active
+                  'inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer',
+                  !selectedBook
                     ? 'bg-[#0A2A66] text-white shadow-xs'
                     : 'text-[#334155] hover:bg-white',
                 )}
               >
-                <span className="max-w-[200px] truncate">{book.title}</span>
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-[11px] tabular-nums',
-                    active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#0A2A66]',
-                  )}
-                >
-                  {book.royaltyPct}%
-                </span>
+                <BookOpen className="size-3.5" aria-hidden="true" />
+                <span>All Books ({bookCatalog.length})</span>
               </button>
-            );
-          })}
+              {bookCatalog.map((book) => {
+                const active = selectedBook === book.id;
+                return (
+                  <button
+                    key={book.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setBookFilter(book.id);
+                      setError('');
+                    }}
+                    className={cn(
+                      'inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer',
+                      active
+                        ? 'bg-[#0A2A66] text-white shadow-xs'
+                        : 'text-[#334155] hover:bg-white',
+                    )}
+                  >
+                    <span className="max-w-[200px] truncate">{book.title}</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-[11px] tabular-nums',
+                        active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#0A2A66]',
+                      )}
+                    >
+                      {book.royaltyPct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="w-64">
+            <Select
+              className="min-h-10"
+              aria-label="Filter royalty statements by title"
+              value={selectedBook || '__all__'}
+              onValueChange={(value) => {
+                setBookFilter(value === '__all__' ? '' : value);
+                setError('');
+              }}
+              options={[
+                { value: '__all__', label: `All Titles (${bookCatalog.length})` },
+                ...bookCatalog.map((b) => ({
+                  value: b.id,
+                  label: `${b.title} (${b.royaltyPct}%)`,
+                })),
+              ]}
+            />
+          </div>
         </div>
       )}
 
-      {bookCatalog.length >= 5 && (
-        <div className="max-w-md">
-          <Select
-            className="min-h-11"
-            label="Book"
-            aria-label="Filter royalty statements by title"
-            value={selectedBook || '__all__'}
-            onValueChange={(value) => {
-              setBookFilter(value === '__all__' ? '' : value);
-              setError('');
-            }}
-            options={[
-              { value: '__all__', label: `All Books (${bookCatalog.length})` },
-              ...bookCatalog.map((b) => ({
-                value: b.id,
-                label: `${b.title} · ${b.royaltyPct}% Royalty`,
-              })),
-            ]}
-          />
-        </div>
-      )}
-
-      {/* 1. Minimalist Earnings & Copies Summary Card */}
+      {/* 1. Earnings & Copies Summary Card */}
       <div className={`${cardClass} grid gap-5 p-5 sm:p-6 lg:grid-cols-2 lg:gap-6`}>
         <section aria-label="Royalty earnings" className="min-w-0 space-y-4 tabular-nums">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -423,12 +417,12 @@ export default function AuthorMyRoyaltiesView({
             <div className="flex flex-wrap items-center gap-1.5">
               {activeBookMeta && (
                 <span className="inline-flex items-center rounded-full border border-[#C7D7F5] bg-[#EEF3FB] px-2.5 py-0.5 text-xs font-semibold text-[#0A2A66]">
-                  Royalty Share: {activeBookMeta.royaltyPct}%
+                  {activeBookMeta.royaltyPct}% Share
                 </span>
               )}
               <Status
-                tone={rows.length === 0 ? 'warning' : total.pending > 0 ? 'warning' : 'success'}
-                label={rows.length === 0 ? 'Pending' : total.pending > 0 ? 'Active' : 'All Paid'}
+                tone={rows.length === 0 ? 'neutral' : total.pending > 0 ? 'warning' : 'success'}
+                label={rows.length === 0 ? '₹0' : total.pending > 0 ? 'Active' : 'All Paid'}
               />
             </div>
           </div>
@@ -437,17 +431,10 @@ export default function AuthorMyRoyaltiesView({
             {money(total.earned)}
           </div>
 
-          {activeBookMeta && bookCatalog.length === 1 && (
-            <div className="text-xs font-medium text-[#64748B]">
-              {activeBookMeta.title}
-              {activeBookMeta.planName ? ` · ${activeBookMeta.planName}` : ''}
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-4 border-t border-[#EEF2F6] pt-3.5">
             <div>
               <div className="text-xs text-[#64748B]">Paid</div>
-              <div className="mt-1 text-xl font-semibold text-[#0A2A66]">{money(total.paid)}</div>
+              <div className="mt-1 text-xl font-semibold text-[#166534]">{money(total.paid)}</div>
             </div>
             <div>
               <div className="text-xs text-[#64748B]">Pending payout</div>
@@ -456,20 +443,6 @@ export default function AuthorMyRoyaltiesView({
               </div>
             </div>
           </div>
-
-          {total.earned > 0 && (
-            <div
-              role="img"
-              aria-label={`Paid ${money(total.paid)}; pending ${money(total.pending)}`}
-              className="flex h-2 overflow-hidden rounded-full bg-[#EEF2F6]"
-            >
-              <span
-                className="bg-[#0A2A66]"
-                style={{ width: `${Math.min(100, (total.paid / total.earned) * 100)}%` }}
-              />
-              <span className="flex-1 bg-[#E6B38F]" />
-            </div>
-          )}
         </section>
 
         <section className="min-w-0 space-y-4 border-t border-[#EEF2F6] pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
@@ -486,7 +459,7 @@ export default function AuthorMyRoyaltiesView({
                     {format === 'paperback' ? 'Paperback' : 'eBook'}
                   </span>
                   <div className="text-right text-sm tabular-nums">
-                    <strong>{s.count === null ? 'Not available' : `${s.count} copies`}</strong>
+                    <strong>{s.count === null ? '—' : `${s.count} copies`}</strong>
                     {s.amount !== null && (
                       <span className="ml-2 text-xs text-[#64748B]">{money(s.amount)}</span>
                     )}
@@ -510,109 +483,89 @@ export default function AuthorMyRoyaltiesView({
         </section>
       </div>
 
-      {/* 2. Monthly / Yearly Statement Selector + In-App View Statement + PDF/CSV */}
-      <section aria-label="Royalty statement viewer and download" className={cardClass}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-            <Calendar className="size-4 text-[#0A2A66]" aria-hidden="true" />
-            <span>Royalty Statement</span>
+      {/* 2. Single Clean Royalty Records Section (No On-Screen Letterhead Box) */}
+      <section aria-label="Royalty records" className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-[#0F172A]">Royalty Records</h2>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0A2A66] ring-1 ring-[#CBD5E1]">
+              {visibleRows.length}
+            </span>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
-            {isProvisional && <Status tone="info" label="Provisional" />}
-            {isNilExport && <Status tone="neutral" label="Nil · ₹0" />}
-          </div>
-        </div>
-
-        <div className="grid gap-3.5 p-5 sm:grid-cols-12 sm:items-end">
-          <div
-            className="flex gap-1 rounded-xl bg-[#F1F5F9] p-1 sm:col-span-3"
-            role="group"
-            aria-label="Statement period type"
-          >
-            {(['month', 'year'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-                className={`min-h-10 flex-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  mode === m
-                    ? 'bg-[#0A2A66] text-white shadow-xs'
-                    : 'text-[#475569] hover:text-[#0F172A]'
-                }`}
-              >
-                {m === 'month' ? 'Monthly' : 'Yearly'}
-              </button>
-            ))}
-          </div>
-
-          <div className={mode === 'month' ? 'sm:col-span-2' : 'sm:col-span-4'}>
-            <Select
-              className="min-h-10"
-              label="Year"
-              aria-label="Statement year"
-              value={selectedYear}
-              onValueChange={(v) => {
-                setYear(v);
-                setMonth('');
-              }}
-              options={years.map((v) => ({ value: v, label: v }))}
-            />
-          </div>
-
-          {mode === 'month' && (
-            <div className="sm:col-span-3">
-              <Select
-                className="min-h-10"
-                label="Month"
-                aria-label="Statement month"
-                value={selectedMonth}
-                onValueChange={setMonth}
-                options={months.map((v) => ({
-                  value: v,
-                  label:
-                    v === currentPeriodKey
-                      ? `${formatPeriodLabel(v)} (Current)`
-                      : formatPeriodLabel(v),
-                }))}
-              />
-            </div>
-          )}
-
-          <div
-            className={cn(
-              'flex flex-wrap gap-2 sm:justify-end',
-              mode === 'month' ? 'sm:col-span-4' : 'sm:col-span-5',
-            )}
-          >
-            <Button
-              type="button"
-              className="min-h-10"
-              variant={statementPreviewOpen ? 'primary' : 'secondary'}
-              aria-expanded={statementPreviewOpen}
-              leadingIcon={
-                statementPreviewOpen ? <EyeOff className="size-4" /> : <Eye className="size-4" />
-              }
-              onClick={() => setStatementPreviewOpen((v) => !v)}
+            <div
+              className="inline-flex gap-1 rounded-xl bg-white p-1 ring-1 ring-[#DCE4EF]"
+              role="group"
+              aria-label="Statement period filter"
             >
-              {statementPreviewOpen ? 'Hide' : 'View Statement'}
-            </Button>
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'month', label: 'Monthly' },
+                  { id: 'year', label: 'Yearly' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-pressed={mode === m.id}
+                  onClick={() => setMode(m.id)}
+                  className={cn(
+                    'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition cursor-pointer',
+                    mode === m.id
+                      ? 'bg-[#0A2A66] text-white'
+                      : 'text-[#475569] hover:text-[#0F172A]',
+                  )}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {mode !== 'all' && (
+              <div className="w-28">
+                <Select
+                  aria-label="Statement year"
+                  value={selectedYear}
+                  onValueChange={(v) => {
+                    setYear(v);
+                    setMonth('');
+                  }}
+                  options={years.map((v) => ({ value: v, label: v }))}
+                />
+              </div>
+            )}
+
+            {mode === 'month' && (
+              <div className="w-40">
+                <Select
+                  aria-label="Statement month"
+                  value={selectedMonth}
+                  onValueChange={setMonth}
+                  options={months.map((v) => ({
+                    value: v,
+                    label: formatPeriodLabel(v),
+                  }))}
+                />
+              </div>
+            )}
 
             {!readOnlyPreview && (
               <>
                 <Button
                   type="button"
-                  className="min-h-10"
+                  size="sm"
                   variant="primary"
                   disabled={busy === 'pdf'}
-                  leadingIcon={<Download className="size-4" />}
+                  leadingIcon={<Download className="size-3.5" />}
                   onClick={() => void exportPdf()}
                 >
-                  {busy === 'pdf' ? 'Preparing…' : 'PDF'}
+                  {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}
                 </Button>
                 <Button
                   type="button"
-                  className="min-h-10"
+                  size="sm"
                   variant="secondary"
                   disabled={Boolean(busy)}
                   onClick={exportCsv}
@@ -624,208 +577,18 @@ export default function AuthorMyRoyaltiesView({
           </div>
         </div>
 
-        {/* IN-APP DIGITAL ROYALTY STATEMENT SHEET PREVIEW */}
-        {statementPreviewOpen && (
-          <div
-            data-testid="portal-royalty-statement-preview"
-            className="border-t border-[#DCE4EF] bg-[#F8FAFC] p-4 sm:p-6"
-          >
-            <div className="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-[0_12px_32px_-16px_rgba(10,42,102,0.22)]">
-              <div className="h-1.5 w-full bg-gradient-to-r from-[#0A2A66] via-[#0A2A66] to-[#CE6C2F]" />
-
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
-                <div className="space-y-1">
-                  <img
-                    src={brandLogoSrc}
-                    alt="Astralink Publishing"
-                    className="h-7 w-auto object-contain"
-                  />
-                  <p className="text-[11px] text-[#64748B]">
-                    Jaipur, Rajasthan, India · astralink.in
-                  </p>
-                </div>
-
-                <div className="text-left sm:text-right">
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
-                      {isNilExport ? 'Nil Royalty Statement' : 'Royalty Statement'}
-                    </span>
-                    {isProvisional && <Status tone="info" label="Provisional" />}
-                  </div>
-                  <p className="mt-0.5 text-xs font-medium text-[#475569]">
-                    {selectedPeriodLabel} · As of {istNow.dateLabel}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-4 text-xs sm:grid-cols-2 sm:px-6">
-                <div className="space-y-1">
-                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CE6C2F]">
-                    Author Details
-                  </div>
-                  <div className="text-sm font-bold text-[#0F172A]">{authorName}</div>
-                  <div className="text-[#475569]">
-                    {[authorId ? `ID: ${authorId}` : '', authorEmail].filter(Boolean).join(' · ')}
-                  </div>
-                  {(authorPhone || authorLocation) && (
-                    <div className="text-[#64748B]">
-                      {[authorPhone, authorLocation].filter(Boolean).join(' · ')}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1 sm:border-l sm:border-[#E2E8F0] sm:pl-5">
-                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CE6C2F]">
-                    Title &amp; Royalty Terms
-                  </div>
-                  <div className="text-sm font-bold text-[#0F172A]">{selectedBookLabel}</div>
-                  <div className="text-[#475569]">
-                    Plan: {activeBookMeta?.planName || 'Standard'} · Royalty Share:{' '}
-                    <strong className="text-[#0A2A66]">{activeRoyaltyPctLabel}</strong>
-                  </div>
-                  <div className="text-[#64748B]">Period: {selectedPeriodLabel}</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 border-b border-[#EEF2F6] px-5 py-4 tabular-nums sm:grid-cols-4 sm:px-6">
-                {[
-                  { label: 'Net Copies Sold', value: String(selectedTotals.units), tone: 'text-[#0F172A]' },
-                  { label: 'Period Royalty', value: money(selectedTotals.earned), tone: 'text-[#0A2A66]' },
-                  { label: 'Settled / Paid', value: money(selectedTotals.paid), tone: 'text-[#166534]' },
-                  { label: 'Pending Payout', value: money(selectedTotals.pending), tone: 'text-[#AD5528]' },
-                ].map((k) => (
-                  <div
-                    key={k.label}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5"
-                  >
-                    <div className="text-[11px] font-medium text-[#64748B]">{k.label}</div>
-                    <div className={`mt-0.5 text-base font-bold ${k.tone}`}>{k.value}</div>
-                  </div>
-                ))}
-              </div>
-
-              {isNilExport ? (
-                <div className="px-6 py-8 text-center space-y-1">
-                  <div className="text-sm font-semibold text-[#0A2A66]">
-                    Nil Statement — No sales recorded in {selectedPeriodLabel}
-                  </div>
-                  <div className="text-xs text-[#64748B] tabular-nums">
-                    Scope: {selectedBookLabel} · Net Copies: 0 · Royalty Payable: ₹0.00
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-xs tabular-nums">
-                    <thead>
-                      <tr className="border-b border-[#E2E8F0] bg-[#EEF3FB] text-[11px] font-semibold uppercase tracking-wider text-[#334155]">
-                        <th className="py-2.5 pl-5 pr-3">Period</th>
-                        <th className="px-3 py-2.5">Title</th>
-                        <th className="px-3 py-2.5">Platform</th>
-                        <th className="px-3 py-2.5">Copies (PB / eB)</th>
-                        <th className="px-3 py-2.5">Share</th>
-                        <th className="px-3 py-2.5 text-right">Royalty</th>
-                        <th className="py-2.5 pl-3 pr-5 text-right">Status / UTR</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EEF2F6]">
-                      {selectedRows.map((r) => {
-                        const pct = resolveBookRoyaltyPct({
-                          projectId: r.projectId,
-                          planName: r.plan,
-                          contractualTerms: r.contractualRoyaltyTerms,
-                          royaltyRateLabel: r.royaltyRateLabel,
-                          bookConfigs,
-                        });
-                        return (
-                          <tr key={r.id} className="hover:bg-[#FAFBFD]">
-                            <td className="py-3 pl-5 pr-3 font-semibold text-[#0A2A66] whitespace-nowrap">
-                              {formatPeriodLabel(r.period)}
-                            </td>
-                            <td className="px-3 py-3 font-medium text-[#0F172A]">{r.bookTitle}</td>
-                            <td className="px-3 py-3 whitespace-nowrap">
-                              {CHANNEL_DISPLAY_NAMES[r.channel as Channel] ?? r.channel}
-                            </td>
-                            <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
-                              {r.paperbackQty === undefined && r.ebookQty === undefined
-                                ? `${r.units} copies`
-                                : `${r.units} (${r.paperbackQty ?? 0} PB / ${r.ebookQty ?? 0} eB)`}
-                            </td>
-                            <td className="px-3 py-3 font-semibold text-[#334155]">{pct}%</td>
-                            <td className="px-3 py-3 text-right font-bold text-[#0F172A] whitespace-nowrap">
-                              {money(r.amount)}
-                            </td>
-                            <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
-                              <Status
-                                tone={
-                                  r.status === 'Paid'
-                                    ? 'success'
-                                    : r.status === 'Processing'
-                                      ? 'info'
-                                      : 'warning'
-                                }
-                                label={r.status}
-                              />
-                              {r.status === 'Paid' && r.utrReference && (
-                                <div className="mt-0.5 font-mono text-[10.5px] text-[#64748B]">
-                                  UTR {r.utrReference}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#FAFBFD] px-5 py-3 text-[11px] text-[#64748B] sm:px-6">
-                <span>
-                  This statement is computer-generated digitally and does not require a physical signature.
-                </span>
-                <div className="flex items-center gap-2">
-                  {!readOnlyPreview && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy === 'pdf'}
-                      leadingIcon={<Download className="size-3.5" />}
-                      onClick={() => void exportPdf()}
-                    >
-                      Download PDF
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    leadingIcon={<X className="size-3.5" />}
-                    onClick={() => setStatementPreviewOpen(false)}
-                  >
-                    Close
-                  </Button>
-                </div>
-              </div>
-            </div>
+        {visibleRows.length === 0 ? (
+          <div className="p-8 text-center space-y-1">
+            <h3 className="text-sm font-semibold text-[#0F172A]">No statements yet</h3>
+            <p className="text-xs text-[#64748B]">
+              {mode === 'all'
+                ? 'Published royalty records appear here once sales are recorded.'
+                : `No sales recorded for ${exportPeriodLabel}. Click Download PDF above if you need an official Nil statement.`}
+            </p>
           </div>
-        )}
-      </section>
-
-      {/* 3. Single Unified Statements & Payouts List (With Inline Row View) */}
-      <section aria-label="Statements and payouts" className={cardClass}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3">
-          <h2 className="text-sm font-semibold text-[#0F172A]">Statements &amp; Payouts</h2>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#0A2A66] ring-1 ring-[#CBD5E1]">
-            {rows.length}
-          </span>
-        </div>
-
-        {rows.length === 0 ? (
-          <div className="p-6 text-center text-sm text-[#64748B]">No statements recorded yet.</div>
         ) : (
           <ul className="divide-y divide-[#EEF2F6]">
-            {rows.map((row) => {
+            {visibleRows.map((row) => {
               const rowPct = resolveBookRoyaltyPct({
                 projectId: row.projectId,
                 planName: row.plan,
@@ -841,7 +604,7 @@ export default function AuthorMyRoyaltiesView({
               const isExpanded = expandedRowId === row.id;
 
               return (
-                <li key={row.id} className="px-5 py-4">
+                <li key={row.id} className="px-5 py-4 hover:bg-[#FAFBFD]">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 basis-56 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -850,7 +613,7 @@ export default function AuthorMyRoyaltiesView({
                         </span>
                         <ChannelLabel channel={row.channel} compact />
                         <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#334155] tabular-nums">
-                          {rowPct}% Share
+                          {rowPct}%
                         </span>
                         <Status
                           tone={
@@ -900,12 +663,14 @@ export default function AuthorMyRoyaltiesView({
                         variant="ghost"
                         size="sm"
                         aria-expanded={isExpanded}
-                        leadingIcon={
-                          isExpanded ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />
+                        trailingIcon={
+                          <ChevronDown
+                            className={cn('size-3.5 transition', isExpanded && 'rotate-180')}
+                          />
                         }
                         onClick={() => setExpandedRowId(isExpanded ? null : row.id)}
                       >
-                        {isExpanded ? 'Hide' : 'View'}
+                        {isExpanded ? 'Hide' : 'Details'}
                       </Button>
                       {!readOnlyPreview && (
                         <Button
@@ -917,14 +682,14 @@ export default function AuthorMyRoyaltiesView({
                           leadingIcon={<FileText className="size-3.5" />}
                           onClick={() => void voucher(row)}
                         >
-                          {row.status === 'Paid' ? 'Voucher' : 'PDF'}
+                          {row.status === 'Paid' ? 'Voucher PDF' : 'PDF'}
                         </Button>
                       )}
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="mt-3.5 grid grid-cols-1 gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5 text-xs tabular-nums sm:grid-cols-3">
+                    <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5 text-xs tabular-nums sm:grid-cols-3">
                       <div>
                         <span className="block text-[11px] text-[#64748B]">Format Breakdown</span>
                         <span className="mt-0.5 block font-semibold text-[#0F172A]">
@@ -942,11 +707,11 @@ export default function AuthorMyRoyaltiesView({
                         <span className="mt-0.5 block font-semibold text-[#0F172A]">
                           {rowPlan} · {rowPct}% Author Royalty
                         </span>
-                        <span className="block text-[#64748B]">Statement Ref: {row.id}</span>
+                        <span className="block text-[#64748B]">Ref: {row.id}</span>
                       </div>
 
                       <div>
-                        <span className="block text-[11px] text-[#64748B]">Settlement Details</span>
+                        <span className="block text-[11px] text-[#64748B]">Settlement</span>
                         {row.status === 'Paid' ? (
                           <>
                             <span className="mt-0.5 block font-semibold text-[#166534]">
@@ -960,7 +725,7 @@ export default function AuthorMyRoyaltiesView({
                           </>
                         ) : (
                           <span className="mt-0.5 block font-semibold text-[#AD5528]">
-                            Awaiting bank payout settlement
+                            Awaiting payout settlement
                           </span>
                         )}
                       </div>

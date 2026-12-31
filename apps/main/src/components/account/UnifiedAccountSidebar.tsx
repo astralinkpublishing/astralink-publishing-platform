@@ -9,7 +9,6 @@ import {
   FileSignature,
   FileText,
   Headphones,
-  House,
   LayoutGrid,
   Plus,
   Sparkles,
@@ -24,6 +23,7 @@ export type AccountMenuId =
   | 'plans'
   | 'agreement'
   | 'books'
+  | 'challenges'
   | 'payments'
   | 'royalties'
   | 'documents'
@@ -40,6 +40,7 @@ export interface AccountMenuItem {
 const menu = {
   home: { label: 'My Books', shortLabel: 'Books', icon: BookOpen },
   books: { label: 'My Books', shortLabel: 'Books', icon: BookOpen },
+  challenges: { label: 'Writing Challenges', shortLabel: 'Challenges', icon: Sparkles },
   agreement: { label: 'Agreements', shortLabel: 'Agreements', icon: FileSignature },
   plans: { label: 'Publishing Plans', shortLabel: 'Plans', icon: Sparkles },
   payments: { label: 'Payments & Documents', shortLabel: 'Payments', icon: Wallet },
@@ -49,7 +50,7 @@ const menu = {
   support: { label: 'Support', shortLabel: 'Support', icon: Headphones },
 } as const;
 
-const desktopIds: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile', 'support'];
+const desktopIds: AccountMenuId[] = ['books', 'challenges', 'payments', 'royalties', 'profile', 'support'];
 
 const MOBILE_PRIMARY_IDS: AccountMenuId[] = ['books', 'payments', 'royalties', 'profile'];
 

@@ -77,9 +77,10 @@ export function mountedPublishingStart(target: {apiUrl:string;authorPortalUrl:st
     return publishingPlanHref(planId);
   } catch { return null; }
 }
-export function publishingPlanHref(planId?: string): string {
+export function publishingPlanHref(planId?: string, promoCode?: string): string {
   const params = new URLSearchParams({section:'plans'});
   if (planId && /^[A-Za-z0-9_-]{1,128}$/.test(planId)) params.set('plan',planId);
+  if (promoCode && /^[A-Z0-9][A-Z0-9_-]{2,31}$/i.test(promoCode.trim())) params.set('promo',promoCode.trim().toUpperCase());
   return ACCOUNT_PUBLISHING_PATH + '?' + params;
 }
 export function readPublishingPlan(search:string):string|undefined {

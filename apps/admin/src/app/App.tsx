@@ -38,6 +38,7 @@ import {
   FileSignature,
   FolderKanban,
   Headphones,
+  Inbox,
   IndianRupee,
   LogIn,
   LogOut,
@@ -46,7 +47,9 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Store,
+  Tag,
   Users,
   Wallet,
   Zap,
@@ -146,14 +149,56 @@ const ReceivablesPanel = lazy(
   () => import('../features/commercial/components/ReceivablesPanel'),
 );
 const FinanceWorkspace = lazy(() => import('../features/finance/FinanceWorkspace'));
-const FinanceRoyaltyIncomePanel = lazy(
-  () => import('../features/finance/FinanceRoyaltyIncomePanel'),
+const FinanceHubWorkspace = lazy(
+  () => import('../features/finance/FinanceHubWorkspace'),
 );
+import {
+  createLocalFinanceTransactionAndInvoice,
+  readPreviewFinanceLedger,
+  writePreviewFinanceLedger,
+} from '../features/finance/financeBillingModel';
+import type {
+  FinanceGstInvoiceRecord,
+  FinanceInvoiceSettings,
+  FinanceLedgerPayload,
+  PaymentChannelMethod,
+} from '../features/finance/financeBillingModel';
 const CertificateMasterSetupLazy = lazy(() =>
   import('../features/certificates/CertificateStudio').then((m) => ({
     default: m.CertificateMasterSetupView,
   })),
 );
+const PlansAndOffersWorkspace = lazy(
+  () => import('../features/plans/PlansAndOffersWorkspace'),
+);
+const EnquiriesWorkspace = lazy(
+  () => import('../features/enquiries/EnquiriesWorkspace'),
+);
+const ChallengesWorkspace = lazy(
+  () => import('../features/challenges/ChallengesWorkspace'),
+);
+import {
+  readPreviewChallengeEntries,
+  readPreviewChallenges,
+  writePreviewChallengeEntries,
+  writePreviewChallenges,
+} from '../features/challenges/challengeModel';
+import type {
+  ChallengeParticipantEntry,
+  ChallengeSubmissionState,
+  WritingChallengeRecord,
+} from '../features/challenges/challengeModel';
+import {
+  readPreviewEnquiries,
+  readPreviewPlanCatalog,
+  writePreviewEnquiries,
+  writePreviewPlanCatalog,
+} from '../features/plans/planCatalogModel';
+import type {
+  EnquiryStatus,
+  PlanCatalogConfig,
+  WebsiteEnquiryRecord,
+} from '../features/plans/planCatalogModel';
 import {
   DEFAULT_CERTIFICATE_MASTER_SETTINGS,
   readPreviewBookCertificates,
@@ -166,7 +211,6 @@ import type {
   CertificateMasterSettings,
 } from '../features/certificates/certificateModel';
 import {
-  deriveStatementFinancialSplit,
   readPreviewBookRoyaltyConfigs,
   writePreviewBookRoyaltyConfigs,
 } from '../features/royalties/royaltySplitAndExport';
@@ -174,7 +218,6 @@ import type {
   BookRoyaltyConfig,
   BookRoyaltyConfigMap,
 } from '../features/royalties/royaltySplitAndExport';
-import { money } from '../domain/workspace';
 const ModuleSubmenuViews = lazy(() => import('../features/workspace/ModuleSubmenuViews'));
 import {
   buildFinanceRecordHash,
@@ -772,6 +815,21 @@ export default function App() {
   const [bookCertificates, setBookCertificates] = useState<Record<string, BookCertificateRecord>>(
     () => readPreviewBookCertificates(),
   );
+  const [planCatalogConfig, setPlanCatalogConfig] = useState<PlanCatalogConfig>(() =>
+    readPreviewPlanCatalog(),
+  );
+  const [websiteEnquiries, setWebsiteEnquiries] = useState<WebsiteEnquiryRecord[]>(() =>
+    readPreviewEnquiries(),
+  );
+  const [financeLedger, setFinanceLedger] = useState<FinanceLedgerPayload>(() =>
+    readPreviewFinanceLedger(),
+  );
+  const [writingChallenges, setWritingChallenges] = useState<WritingChallengeRecord[]>(() =>
+    readPreviewChallenges(),
+  );
+  const [challengeEntries, setChallengeEntries] = useState<ChallengeParticipantEntry[]>(() =>
+    readPreviewChallengeEntries(),
+  );
   const [support, setSupport] = useState<SupportState>([]);
   const [submissions, setSubmissions] = useState<AuthorSubmissionsState>(
     createEmptySubmissionsState,
@@ -1208,6 +1266,355 @@ export default function App() {
     setCertMasterSettings({ ...DEFAULT_CERTIFICATE_MASTER_SETTINGS, ...saved.settings });
   };
 
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setPlanCatalogConfig(readPreviewPlanCatalog());
+        setWebsiteEnquiries(readPreviewEnquiries());
+      }
+      return;
+    }
+    let alive = true;
+    void Promise.all([
+      publishingApi.getStaffPlanCatalog().catch(() => null),
+      publishingApi.listStaffEnquiries().catch(() => ({ items: [] })),
+    ]).then(([catRes, enqRes]) => {
+      if (!alive) return;
+      if (catRes && Array.isArray(catRes.plans) && catRes.plans.length > 0) {
+        setPlanCatalogConfig(catRes);
+      }
+      if (Array.isArray(enqRes?.items)) {
+        setWebsiteEnquiries(enqRes.items);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setFinanceLedger(readPreviewFinanceLedger());
+      }
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .getStaffFinanceLedger()
+      .then((res) => {
+        if (alive && res) setFinanceLedger(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSaveFinanceInvoiceSettings = async (next: FinanceInvoiceSettings) => {
+    if (isPreviewMode) {
+      setFinanceLedger((prev) => {
+        const updated = { ...prev, settings: next };
+        writePreviewFinanceLedger(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.saveStaffFinanceInvoiceSettings(next);
+    setFinanceLedger((prev) => ({ ...prev, settings: res.settings }));
+  };
+
+  const handleRecordFinanceOfflinePayment = async (input: {
+    projectId: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+    method: PaymentChannelMethod;
+    referenceId: string;
+    paidAt: string;
+    buyerGstin?: string;
+    notes?: string;
+  }): Promise<FinanceGstInvoiceRecord | void> => {
+    if (isPreviewMode) {
+      const proj = projects.find((p) => p.id === input.projectId);
+      if (!proj) throw new Error('Book project not found.');
+      const author = crm.authors.find((a) => a.id === proj.authorId) ?? null;
+      const planCfg = planCatalogConfig.plans.find(
+        (p) =>
+          p.planName.toLowerCase() === String(proj.plan?.name || '').toLowerCase() ||
+          p.planId.toLowerCase() === String(proj.plan?.name || '').toLowerCase(),
+      );
+      const outcome = createLocalFinanceTransactionAndInvoice({
+        ledger: financeLedger,
+        project: proj,
+        author,
+        gstMode: planCfg?.gstMode ?? financeLedger.settings.defaultGstMode,
+        amountPaise: input.amountPaise,
+        packageAgreedPaise: input.packageAgreedPaise,
+        method: input.method,
+        referenceId: input.referenceId,
+        paidAt: input.paidAt,
+        buyerGstin: input.buyerGstin,
+        notes: input.notes,
+        recordedBy: user?.email || 'Admin',
+      });
+      setFinanceLedger(outcome.nextLedger);
+      writePreviewFinanceLedger(outcome.nextLedger);
+      return outcome.invoice;
+    }
+
+    const saved = await publishingApi.recordStaffOfflinePayment(input);
+    setFinanceLedger((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        nextSequence: (prev.settings.nextSequence || 1) + 1,
+      },
+      packageOverridesPaise: {
+        ...prev.packageOverridesPaise,
+        [input.projectId]: saved.invoice.packageAgreedPaise,
+      },
+      transactions: [saved.transaction, ...prev.transactions],
+      invoices: [saved.invoice, ...prev.invoices],
+    }));
+    return saved.invoice;
+  };
+
+  const handleAddMiscOtherIncome = async (input: {
+    title: string;
+    category: string;
+    amountPaise: number;
+    receivedDate: string;
+    reference?: string;
+  }) => {
+    if (isPreviewMode) {
+      const entry = {
+        id: `INC-${Date.now().toString(36).toUpperCase()}`,
+        ...input,
+      };
+      setFinanceLedger((prev) => {
+        const updated = { ...prev, miscOtherIncome: [entry, ...prev.miscOtherIncome] };
+        writePreviewFinanceLedger(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.addStaffMiscOtherIncome(input);
+    setFinanceLedger((prev) => ({
+      ...prev,
+      miscOtherIncome: [res.entry, ...prev.miscOtherIncome],
+    }));
+  };
+
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setWritingChallenges(readPreviewChallenges());
+        setChallengeEntries(readPreviewChallengeEntries());
+      }
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listStaffChallenges()
+      .then((res) => {
+        if (!alive || !res) return;
+        if (Array.isArray(res.challenges)) setWritingChallenges(res.challenges);
+        if (Array.isArray(res.entries)) setChallengeEntries(res.entries);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSaveWritingChallenge = async (
+    next: WritingChallengeRecord,
+  ): Promise<WritingChallengeRecord | void> => {
+    if (isPreviewMode) {
+      setWritingChallenges((prev) => {
+        const exists = prev.some((c) => c.id === next.id);
+        const updated = exists
+          ? prev.map((c) => (c.id === next.id ? next : c))
+          : [next, ...prev];
+        writePreviewChallenges(updated);
+        return updated;
+      });
+      return next;
+    }
+    const res = await publishingApi.saveStaffChallenge(next);
+    setWritingChallenges((prev) => {
+      const exists = prev.some((c) => c.id === res.challenge.id);
+      return exists
+        ? prev.map((c) => (c.id === res.challenge.id ? res.challenge : c))
+        : [res.challenge, ...prev];
+    });
+    return res.challenge;
+  };
+
+  const handleAddChallengeOfflineEntry = async (
+    challengeId: string,
+    input: {
+      authorName: string;
+      penName?: string;
+      email?: string;
+      phone: string;
+      state?: string;
+      shippingAddress?: string;
+      amountPaidPaise: number;
+      paymentReference: string;
+    },
+  ) => {
+    if (isPreviewMode) {
+      const ch = writingChallenges.find((c) => c.id === challengeId);
+      const nowAt = new Date().toISOString();
+      const newEntry: ChallengeParticipantEntry = {
+        id: `CHE-${Date.now().toString(36).toUpperCase()}`,
+        challengeId,
+        challengeSlug: ch?.slug || challengeId,
+        challengeTitle: ch?.title || 'Writing Challenge',
+        authorName: input.authorName,
+        penName: input.penName || '',
+        email: input.email || '',
+        phone: input.phone,
+        state: input.state || 'Rajasthan',
+        shippingAddress: input.shippingAddress || '',
+        paymentStatus: input.amountPaidPaise > 0 ? 'paid' : 'free',
+        amountPaidPaise: input.amountPaidPaise,
+        paymentMethod: 'offline_upi',
+        paymentReference: input.paymentReference,
+        writeupTitle: '',
+        writeupBody: '',
+        authorShortBio: '',
+        wordCount: 0,
+        submissionState: 'awaiting_submission',
+        expectedPublicationDate: ch?.expectedPublicationDate,
+        joinedAt: nowAt,
+        updatedAt: nowAt,
+      };
+      setChallengeEntries((prev) => {
+        const updated = [newEntry, ...prev];
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.addStaffChallengeOfflineEntry(challengeId, input);
+    setChallengeEntries((prev) => [res.entry, ...prev]);
+  };
+
+  const handleReviewChallengeEntry = async (
+    entryId: string,
+    patch: {
+      submissionState?: ChallengeSubmissionState;
+      editorialNote?: string;
+      courierName?: string;
+      trackingNumber?: string;
+      issueCertificate?: boolean;
+    },
+  ) => {
+    if (isPreviewMode) {
+      const year = new Date().getFullYear();
+      setChallengeEntries((prev) => {
+        const updated = prev.map((e) => {
+          if (e.id !== entryId) return e;
+          const certId =
+            patch.issueCertificate && !e.certificateId
+              ? `AST-CHCERT-${year}-${e.id.slice(-5).toUpperCase()}`
+              : e.certificateId;
+          return {
+            ...e,
+            ...(patch.submissionState ? { submissionState: patch.submissionState } : {}),
+            ...(patch.editorialNote !== undefined ? { editorialNote: patch.editorialNote } : {}),
+            ...(patch.courierName !== undefined ? { courierName: patch.courierName } : {}),
+            ...(patch.trackingNumber !== undefined ? { trackingNumber: patch.trackingNumber } : {}),
+            ...(certId
+              ? {
+                  certificateId: certId,
+                  certificateIssuedAt: e.certificateIssuedAt || new Date().toISOString(),
+                }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.reviewStaffChallengeEntry(entryId, patch);
+    setChallengeEntries((prev) => prev.map((e) => (e.id === entryId ? res.entry : e)));
+  };
+
+  const handleBulkIssueChallengeCertificates = async (
+    challengeId: string,
+  ): Promise<{ issuedCount: number } | void> => {
+    if (isPreviewMode) {
+      const year = new Date().getFullYear();
+      let issuedCount = 0;
+      setChallengeEntries((prev) => {
+        const updated = prev.map((e) => {
+          if (
+            e.challengeId !== challengeId ||
+            e.submissionState !== 'approved' ||
+            e.certificateId
+          ) {
+            return e;
+          }
+          issuedCount += 1;
+          return {
+            ...e,
+            certificateId: `AST-CHCERT-${year}-${e.id.slice(-5).toUpperCase()}`,
+            certificateIssuedAt: new Date().toISOString(),
+          };
+        });
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return { issuedCount };
+    }
+    const res = await publishingApi.bulkIssueStaffChallengeCertificates(challengeId);
+    const refreshed = await publishingApi.listStaffChallenges();
+    if (Array.isArray(refreshed?.entries)) setChallengeEntries(refreshed.entries);
+    return res;
+  };
+
+  const handleSavePlanCatalog = async (next: PlanCatalogConfig) => {
+    if (isPreviewMode) {
+      setPlanCatalogConfig(next);
+      writePreviewPlanCatalog(next);
+      return;
+    }
+    const saved = await publishingApi.saveStaffPlanCatalog(next);
+    setPlanCatalogConfig(saved);
+  };
+
+  const handleUpdateWebsiteEnquiry = async (
+    enquiryId: string,
+    patch: { status?: EnquiryStatus; staffNotes?: string },
+  ) => {
+    if (isPreviewMode) {
+      setWebsiteEnquiries((prev) => {
+        const next = prev.map((e) =>
+          e.id === enquiryId
+            ? {
+                ...e,
+                ...(patch.status ? { status: patch.status } : {}),
+                ...(patch.staffNotes !== undefined ? { staffNotes: patch.staffNotes } : {}),
+                updatedAt: new Date().toISOString(),
+              }
+            : e,
+        );
+        writePreviewEnquiries(next);
+        return next;
+      });
+      return;
+    }
+    const res = await publishingApi.updateStaffEnquiry(enquiryId, patch);
+    setWebsiteEnquiries((prev) =>
+      prev.map((e) => (e.id === enquiryId ? res.enquiry : e)),
+    );
+  };
+
   const handleSaveBookCertificate = async (
     next: BookCertificateRecord,
   ): Promise<BookCertificateRecord> => {
@@ -1269,10 +1676,31 @@ export default function App() {
   const searchItems = useMemo<WorkspaceSearchItem[]>(() => {
     const items: WorkspaceSearchItem[] = [
       {
-        id: 'sub:finance:royalty-income',
-        label: 'Finance — Royalty Income',
-        context: 'Astralink publisher share from book royalties',
-        href: '#/finance/royalty-income',
+        id: 'sub:finance:other-income',
+        label: 'Finance — Other Income & Royalty Share',
+        context: 'Astralink publisher share from book royalties & ancillary revenue',
+        href: '#/finance/other-income',
+        group: 'Subviews',
+      },
+      {
+        id: 'sub:plans:promo-codes',
+        label: 'Plans & Offers — Promo Codes',
+        context: 'Discount coupons for Website & Author Portal',
+        href: '#/plans/promo-codes',
+        group: 'Subviews',
+      },
+      {
+        id: 'sub:enquiries:inbox',
+        label: 'Enquiries — Website Consultations & Contact Forms',
+        context: 'First-party form inbox with instant email routing',
+        href: '#/enquiries',
+        group: 'Subviews',
+      },
+      {
+        id: 'sub:challenges:participants',
+        label: 'Challenges — Co-Author Submissions & Compilation',
+        context: 'Multi-author writing challenges, homepage flyer, and bulk QR certificates',
+        href: '#/challenges/participants',
         group: 'Subviews',
       },
     ];
@@ -1337,16 +1765,9 @@ export default function App() {
     return items;
   }, [crm.authors, projects, agreements, commercial.paymentPlans, commercial.requests, support]);
 
-  const financeRoyaltyIncomeTotalPaise = useMemo(
-    () =>
-      royalties.statements
-        .filter((s) => s.publishedToAuthor === true)
-        .reduce(
-          (sum, s) =>
-            sum + deriveStatementFinancialSplit(s, royaltyBookConfigs).publisherIncomePaise,
-          0,
-        ),
-    [royalties.statements, royaltyBookConfigs],
+  const unreadEnquiriesCount = useMemo(
+    () => websiteEnquiries.filter((e) => e.status === 'new').length,
+    [websiteEnquiries],
   );
 
   if (galleryMode && designSystemGalleryEnabled) {
@@ -1715,8 +2136,21 @@ export default function App() {
     );
   }
 
-  const isFinanceRoyaltyIncome = /^#\/?(?:finance|commercial)\/royalty-income(?:\/|$)/i.test(rawHash);
-  const isFinanceMode = financeRoute.isFinance || isFinanceRoyaltyIncome;
+  const isPlansMode = /^#\/?plans(?:\/|$)/i.test(rawHash);
+  const isEnquiriesMode = /^#\/?enquiries(?:\/|$)/i.test(rawHash);
+  const isChallengesMode = /^#\/?challenges(?:\/|$)/i.test(rawHash);
+  const isFinanceOtherIncome = /^#\/?(?:finance|commercial)\/(?:royalty-income|other-income)(?:\/|$)/i.test(
+    rawHash,
+  );
+  const isFinanceMode = financeRoute.isFinance || isFinanceOtherIncome;
+  const activeFinanceHubTab: 'receivables' | 'transactions' | 'invoices' | 'other-income' =
+    isFinanceOtherIncome
+      ? 'other-income'
+      : financeRoute.tab === 'transactions'
+        ? 'transactions'
+        : financeRoute.tab === 'invoices'
+          ? 'invoices'
+          : 'receivables';
   const effectiveRoute = financeRoute.redirectToAgreements ? 'agreements' : route;
   const meta = modules.find((m) => m.id === effectiveRoute)!;
   const dashboardView:
@@ -1849,11 +2283,25 @@ export default function App() {
   return (
     <AdminShell
       key={sessionKey}
-      route={isFinanceMode ? 'finance' : effectiveRoute}
+      route={
+        isPlansMode
+          ? 'plans'
+          : isEnquiriesMode
+            ? 'enquiries'
+            : isChallengesMode
+              ? 'challenges'
+              : isFinanceMode
+              ? 'finance'
+              : effectiveRoute
+      }
       selected={
-        isFinanceRoyaltyIncome
-          ? 'royalty-income'
-          : isFinanceMode
+        isPlansMode || isChallengesMode
+          ? selected
+          : isEnquiriesMode
+            ? ''
+            : isFinanceOtherIncome
+              ? 'other-income'
+              : isFinanceMode
             ? financeRoute.recordProjectId
               ? 'record'
               : financeRoute.tab === 'receivables'
@@ -1862,7 +2310,7 @@ export default function App() {
             : selected
       }
       selectedTab={
-        isFinanceRoyaltyIncome
+        isFinanceOtherIncome
           ? ''
           : isFinanceMode
             ? financeRoute.recordProjectId
@@ -1878,6 +2326,7 @@ export default function App() {
       firebaseProjectId={FIREBASE_PROJECT_ID}
       searchItems={searchItems}
       taskFeeds={adminTaskFeeds}
+      unreadEnquiriesCount={unreadEnquiriesCount}
       onRefresh={() => {
         if(effectiveRoute==='agreements')window.dispatchEvent(new Event('agreements:refresh'));
         void refreshWorkspace();
@@ -1886,15 +2335,36 @@ export default function App() {
       onSignOut={() => void signOutUser()}
       onNavigate={navigate}
       pageHeading={
-        isFinanceRoyaltyIncome ? (
+        isPlansMode ? (
           <AdminModuleHeader
-            key="finance:royalty-income"
+            key="plans"
+            title="Plans & Offers"
+            subtitle="Website publishing packages, GST pricing modes, and live promo codes."
+            icon={<Tag size={20} />}
+          />
+        ) : isEnquiriesMode ? (
+          <AdminModuleHeader
+            key="enquiries"
+            title="Enquiries"
+            subtitle="Website consultations, contact messages, and instant email notifications."
+            icon={<Inbox size={20} />}
+          />
+        ) : isChallengesMode ? (
+          <AdminModuleHeader
+            key="challenges"
+            title="Writing Challenges"
+            subtitle="Multi-author anthologies, homepage flyer spotlight, write-up compilation, and co-author QR certificates."
+            icon={<Sparkles size={20} />}
+          />
+        ) : isFinanceMode && !financeRoute.recordProjectId ? (
+          <AdminModuleHeader
+            key="finance"
             title="Finance"
-            subtitle="Publishing receivables, payment transactions, GST invoices, and royalty income."
+            subtitle="Published books output, Razorpay & offline receivables, 18% GST invoices, and other income."
             icon={<IndianRupee size={20} />}
           />
         ) : (effectiveRoute === 'dashboard' && dashboardView === 'queue' && !isFinanceMode) ||
-          isFinanceMode ||
+          (isFinanceMode && Boolean(financeRoute.recordProjectId)) ||
           isSingleRecordOpen
           ? undefined
           : moduleHeaderMeta
@@ -1942,92 +2412,88 @@ export default function App() {
           </DsButton>
         </div>
       )}
-      {isFinanceMode ? (
+      {isPlansMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Plans & Offers…" />}>
+          <PlansAndOffersWorkspace
+            selectedSubTab={selected}
+            onSelectSubTab={(sub) => {
+              location.hash = sub ? `/plans/${sub}` : '/plans';
+            }}
+            catalog={planCatalogConfig}
+            onSaveCatalog={handleSavePlanCatalog}
+            isConnectedAdmin={isConnectedAdmin}
+            previewMode={isPreviewMode}
+            publishingApi={isConnectedAdmin ? publishingApi : undefined}
+          />
+        </Suspense>
+      ) : isEnquiriesMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Enquiries…" />}>
+          <EnquiriesWorkspace
+            enquiries={websiteEnquiries}
+            catalog={planCatalogConfig}
+            onSaveCatalogSettings={handleSavePlanCatalog}
+            onUpdateEnquiry={handleUpdateWebsiteEnquiry}
+          />
+        </Suspense>
+      ) : isChallengesMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Writing Challenges…" />}>
+          <ChallengesWorkspace
+            selectedSubTab={selected}
+            onSelectSubTab={(sub) => {
+              location.hash = sub ? `/challenges/${sub}` : '/challenges';
+            }}
+            challenges={writingChallenges}
+            entries={challengeEntries}
+            certificateMasterSettings={certMasterSettings}
+            onSaveChallenge={handleSaveWritingChallenge}
+            onAddOfflineEntry={handleAddChallengeOfflineEntry}
+            onReviewEntry={handleReviewChallengeEntry}
+            onBulkIssueCertificates={handleBulkIssueChallengeCertificates}
+          />
+        </Suspense>
+      ) : isFinanceMode ? (
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading Finance…" />}>
-          {isFinanceRoyaltyIncome ? (
-            <div className="space-y-5">
-              <AdminModuleStrip
-                ariaLabel="Finance sections"
-                tabs={[
-                  {
-                    id: 'receivables',
-                    label: '1. Receivables',
-                    active: false,
-                    onSelect: () => {
-                      location.hash = '/finance';
-                    },
-                  },
-                  {
-                    id: 'transactions',
-                    label: '2. Transactions',
-                    active: false,
-                    onSelect: () => {
-                      location.hash = '/finance/transactions';
-                    },
-                  },
-                  {
-                    id: 'invoices',
-                    label: '3. Invoices',
-                    active: false,
-                    onSelect: () => {
-                      location.hash = '/finance/invoices';
-                    },
-                  },
-                  {
-                    id: 'royalty-income',
-                    label: '4. Royalty Income',
-                    active: true,
-                    onSelect: () => {
-                      location.hash = '/finance/royalty-income';
-                    },
-                  },
-                ]}
-              />
-              <FinanceRoyaltyIncomePanel
-                royalties={royalties}
-                authors={crm.authors}
-                bookConfigs={royaltyBookConfigs}
-              />
-            </div>
+          {financeRoute.recordProjectId ? (
+            <FinanceWorkspace
+              tab={financeRoute.tab}
+              recordProjectId={financeRoute.recordProjectId}
+              commercial={commercial}
+              onCommercialChange={handleCommercialChange}
+              projects={projects}
+              crm={crm}
+              agreements={agreements}
+              externalTools={externalTools}
+              isConnectedAdmin={isConnectedAdmin}
+              previewMode={isPreviewMode}
+              commercialApi={isConnectedAdmin ? commercialApi : undefined}
+              publishingApi={isConnectedAdmin ? publishingApi : undefined}
+              defaultActor={user?.displayName || user?.email || 'Coordinator'}
+            />
           ) : (
-            <div className="space-y-4">
-              {!financeRoute.recordProjectId && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE4EF] bg-[#EEF3FB] px-4 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
-                    <span className="font-semibold text-[#0F172A]">
-                      Astralink Royalty Income:
-                    </span>
-                    <strong className="font-bold tabular-nums text-[#166534]">
-                      {money(financeRoyaltyIncomeTotalPaise)}
-                    </strong>
-                    <span className="text-xs text-[#64748B]">
-                      (Publisher share from published book royalties)
-                    </span>
-                  </div>
-                  <a
-                    href="#/finance/royalty-income"
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0A2A66] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#14377A]"
-                  >
-                    <span>4. Royalty Income</span>
-                  </a>
-                </div>
-              )}
-              <FinanceWorkspace
-                tab={financeRoute.tab}
-                recordProjectId={financeRoute.recordProjectId}
-                commercial={commercial}
-                onCommercialChange={handleCommercialChange}
-                projects={projects}
-                crm={crm}
-                agreements={agreements}
-                externalTools={externalTools}
-                isConnectedAdmin={isConnectedAdmin}
-                previewMode={isPreviewMode}
-                commercialApi={isConnectedAdmin ? commercialApi : undefined}
-                publishingApi={isConnectedAdmin ? publishingApi : undefined}
-                defaultActor={user?.displayName || user?.email || 'Coordinator'}
-              />
-            </div>
+            <FinanceHubWorkspace
+              activeTab={activeFinanceHubTab}
+              onSelectTab={(nextTab) => {
+                location.hash =
+                  nextTab === 'receivables'
+                    ? '/finance'
+                    : nextTab === 'other-income'
+                      ? '/finance/other-income'
+                      : `/finance/${nextTab}`;
+              }}
+              projects={projects}
+              authors={crm.authors}
+              agreements={agreements}
+              royalties={royalties}
+              royaltyBookConfigs={royaltyBookConfigs}
+              planCatalog={planCatalogConfig}
+              ledger={financeLedger}
+              onSaveInvoiceSettings={handleSaveFinanceInvoiceSettings}
+              onRecordOfflinePayment={handleRecordFinanceOfflinePayment}
+              onAddMiscOtherIncome={handleAddMiscOtherIncome}
+              onOpenProjectFinanceRecord={(projectId) => {
+                location.hash = buildFinanceRecordHash(projectId).replace(/^#/, '');
+              }}
+            />
           )}
         </Suspense>
       ) : route === 'dashboard' ? (

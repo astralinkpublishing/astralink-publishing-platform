@@ -9,14 +9,13 @@ import { buildContactInquiryPayload, validateContactForm, submitContactInquiry, 
 
 const draft: ContactFormDraft = { name: 'Test Reader', topic: 'Plans & pricing', message: 'Test inquiry', replyMethod: 'whatsapp', whatsappNumber: '9876543210', phoneNumber: '', emailAddress: '' };
 describe('Editorial contact page', () => {
-  it('keeps all channels and accessible form controls in a restrained layout', () => {
+  it('keeps all channels and first-party contact form controls in a restrained layout', () => {
     const html = renderToStaticMarkup(React.createElement(ContactPage));
-    for (const text of ['Contact Us', 'Send us a message', 'Good to know', 'Helpful resources', 'Business hours', 'Postal address', 'Preferred reply method', 'Privacy policy']) expect(html).toContain(text);
+    for (const text of ['Contact Us', 'Send us a message', 'Good to know', 'Helpful resources', 'Business hours', 'Postal address', 'Your Name *', 'Mobile / WhatsApp *', 'Send Message', 'Privacy policy']) expect(html).toContain(text);
     for (const href of ['https://wa.me/', 'tel:', 'mailto:', '/plans', '/process', '/faq', '/privacy']) expect(html).toContain('href="' + href);
-    expect(html.match(/type="radio"/g)).toHaveLength(3);
     expect(html).not.toContain('bg-celestial-aura');
     expect(html).not.toContain('bg-copper-metallic');
-    expect(html).not.toContain('id="contact-reply-detail"');
+    expect(html).not.toContain('web3forms');
   });
   it('preserves validation and conditional contact payload for all methods', () => {
     for (const method of ['whatsapp', 'phone', 'email'] as const) {

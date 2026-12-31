@@ -343,6 +343,8 @@ export class PublishingOperationsAdapter {
       manuscriptSummary?: string;
       planCustomizationComment?: string;
       agreementCustomizationComment?: string;
+      promoCode?: string;
+      promoRevision?: number;
     },
     key: string = crypto.randomUUID(),
   ) {
@@ -728,5 +730,215 @@ export class PublishingOperationsAdapter {
       items: import('../features/certificates/certificateModel').BookCertificateRecord[];
       masterSettings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
     }>('/author-portal/certificates');
+  }
+
+  quoteWebsitePromoCode(input: {
+    planId: string;
+    planVersion?: string;
+    promoCode: string;
+  }) {
+    return this.request<{
+      code: string;
+      revision?: number;
+      discountPaise: number;
+      payablePaise?: number;
+      finalPricePaise?: number;
+      originalPaise?: number;
+      test?: boolean;
+    }>('/website-promo-quote', 'POST', {
+      planId: input.planId,
+      planVersion: input.planVersion,
+      promoCode: input.promoCode,
+    });
+  }
+
+  getStaffPlanCatalog() {
+    return this.request<import('../features/plans/planCatalogModel').PlanCatalogConfig>(
+      '/admin/plan-catalog',
+    );
+  }
+
+  saveStaffPlanCatalog(payload: import('../features/plans/planCatalogModel').PlanCatalogConfig) {
+    return this.request<import('../features/plans/planCatalogModel').PlanCatalogConfig>(
+      '/admin/plan-catalog',
+      'PUT',
+      payload,
+    );
+  }
+
+  listStaffEnquiries() {
+    return this.request<{
+      items: import('../features/plans/planCatalogModel').WebsiteEnquiryRecord[];
+    }>('/enquiries');
+  }
+
+  updateStaffEnquiry(
+    enquiryId: string,
+    patch: {
+      status?: import('../features/plans/planCatalogModel').EnquiryStatus;
+      staffNotes?: string;
+    },
+  ) {
+    return this.request<{
+      enquiry: import('../features/plans/planCatalogModel').WebsiteEnquiryRecord;
+    }>(`/enquiries/${encodeURIComponent(enquiryId)}`, 'PATCH', patch);
+  }
+
+  getStaffFinanceLedger() {
+    return this.request<import('../features/finance/financeBillingModel').FinanceLedgerPayload>(
+      '/finance/ledger',
+    );
+  }
+
+  saveStaffFinanceInvoiceSettings(
+    settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings,
+  ) {
+    return this.request<{
+      settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings;
+    }>('/finance/invoice-settings', 'PUT', settings);
+  }
+
+  recordStaffOfflinePayment(input: {
+    projectId: string;
+    agreementId?: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+    method: import('../features/finance/financeBillingModel').PaymentChannelMethod;
+    referenceId: string;
+    paidAt: string;
+    buyerGstin?: string;
+    notes?: string;
+  }) {
+    return this.request<{
+      transaction: import('../features/finance/financeBillingModel').FinancePaymentTransaction;
+      invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
+    }>('/finance/offline-payments', 'POST', input);
+  }
+
+  addStaffMiscOtherIncome(input: {
+    title: string;
+    category: string;
+    amountPaise: number;
+    receivedDate: string;
+    reference?: string;
+  }) {
+    return this.request<{
+      entry: import('../features/finance/financeBillingModel').MiscOtherIncomeEntry;
+    }>('/finance/other-income', 'POST', input);
+  }
+
+  listMyAuthorInvoices() {
+    return this.request<{
+      invoices: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord[];
+      transactions: import('../features/finance/financeBillingModel').FinancePaymentTransaction[];
+      settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings;
+      packageOverridesPaise: Record<string, number>;
+      razorpayConfigured: boolean;
+    }>('/author-portal/invoices');
+  }
+
+  createMyRazorpayOrder(input: {
+    projectId: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+  }) {
+    return this.request<{
+      keyId: string;
+      orderId: string;
+      amountPaise: number;
+      currency: 'INR';
+      bookTitle: string;
+    }>('/author-portal/payments/create-order', 'POST', input);
+  }
+
+  verifyMyRazorpayPayment(input: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) {
+    return this.request<{
+      transaction: import('../features/finance/financeBillingModel').FinancePaymentTransaction;
+      invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
+    }>('/author-portal/payments/verify', 'POST', input);
+  }
+
+  listStaffChallenges() {
+    return this.request<{
+      challenges: import('../features/challenges/challengeModel').WritingChallengeRecord[];
+      entries: import('../features/challenges/challengeModel').ChallengeParticipantEntry[];
+    }>('/admin/challenges');
+  }
+
+  saveStaffChallenge(
+    payload: import('../features/challenges/challengeModel').WritingChallengeRecord,
+  ) {
+    return this.request<{
+      challenge: import('../features/challenges/challengeModel').WritingChallengeRecord;
+    }>('/admin/challenges', 'PUT', payload);
+  }
+
+  addStaffChallengeOfflineEntry(
+    challengeId: string,
+    input: {
+      authorName: string;
+      penName?: string;
+      email?: string;
+      phone: string;
+      state?: string;
+      shippingAddress?: string;
+      amountPaidPaise: number;
+      paymentReference: string;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/admin/challenges/${encodeURIComponent(challengeId)}/offline-entry`, 'POST', input);
+  }
+
+  reviewStaffChallengeEntry(
+    entryId: string,
+    patch: {
+      submissionState?: import('../features/challenges/challengeModel').ChallengeSubmissionState;
+      editorialNote?: string;
+      courierName?: string;
+      trackingNumber?: string;
+      issueCertificate?: boolean;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/admin/challenge-entries/${encodeURIComponent(entryId)}`, 'PATCH', patch);
+  }
+
+  bulkIssueStaffChallengeCertificates(challengeId: string) {
+    return this.request<{ issuedCount: number }>(
+      `/admin/challenges/${encodeURIComponent(challengeId)}/bulk-certificates`,
+      'POST',
+      {},
+    );
+  }
+
+  listMyChallenges() {
+    return this.request<{
+      entries: import('../features/challenges/challengeModel').ChallengeParticipantEntry[];
+      openChallenges: import('../features/challenges/challengeModel').WritingChallengeRecord[];
+      invoices: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord[];
+      invoiceSettings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings | null;
+      certificateMasterSettings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
+    }>('/author-portal/challenges');
+  }
+
+  submitMyChallengeWriteup(
+    entryId: string,
+    payload: {
+      penName: string;
+      writeupTitle: string;
+      writeupBody: string;
+      authorShortBio: string;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/author-portal/challenges/${encodeURIComponent(entryId)}/writeup`, 'PUT', payload);
   }
 }

@@ -20,28 +20,26 @@ vi.mock('../../src/hooks/usePublishingPlans', () => ({
 }));
 
 describe('Publish With Us minimalist experience', () => {
-  it('renders Our Plans-aligned typography, Start Online / Free Consultation pill toggle, 4-step journey starting with Author Account, and 4 FAQs', () => {
+  it('renders PublishWithUsTrustExperience with Start Online / Free Consultation toggle, 3 trust pillars, promo code apply, and 4 FAQs', () => {
     const html = renderToStaticMarkup(
       React.createElement(PublishWithUsPage, { onNavigate: vi.fn() }),
     );
-    expect(html).toContain('Let’s bring your book to life.');
-    expect(html).toContain('font-semibold text-[#0A2A66]');
-    expect(html).toContain('bg-[#E2EAF5]');
+    expect(html).toContain('Publish With Astralink');
     expect(html).toContain('Start Online');
     expect(html).toContain('Free Consultation');
-    expect(html).toContain('100% copyright yours');
-    expect(html).toMatch(/1\.\s*Author Account[\s\S]*2\.\s*Choose Plan[\s\S]*3\.\s*Sign Agreement[\s\S]*4\.\s*Publish &amp; Track/);
-    expect(html).toContain('Start Publishing Online');
+    expect(html).toContain('₹0 Payment Before Agreement');
+    expect(html).toContain('Try Sample Design First');
+    expect(html).toContain('Get Free Sample on WhatsApp');
+    expect(html).toContain('15-Day 100% Money-Back');
+    expect(html).toContain('Apply Promo Code');
+    expect(html).toContain('Request Custom Agreement — ₹0 Today');
     expect(html).toContain('Already started?');
     expect(html).toContain('Continue');
-    expect(html).toContain('Book a free callback');
-    expect(html).toContain('Chat on WhatsApp');
     // 4 compact FAQs
     expect(html).toContain('How much does publishing cost?');
     expect(html).toContain('Can I publish if my manuscript is incomplete?');
     expect(html).toContain('When do I need to pay?');
     expect(html).toContain('Will I retain my copyright?');
-    expect(html).not.toContain('₹1,499');
   });
 
   it('supports standalone Consultation Booking form with preferred language and IST call time slots', () => {

@@ -51,6 +51,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { AstralIcon } from '@/components/icons';
@@ -118,6 +119,31 @@ import AuthorBookJourneyTracker, {
 import PortalAuthorStudioBooks from './components/PortalAuthorStudioBooks';
 import type { AuthorStudioBookEntry } from './components/PortalAuthorStudioBooks';
 import PortalMinimalPaymentsDocs from './components/PortalMinimalPaymentsDocs';
+import PortalNewBookPlanStudio from './components/PortalNewBookPlanStudio';
+import PortalMyChallengesView from './components/PortalMyChallengesView';
+import {
+  countChallengeWords,
+  readPreviewChallengeEntries,
+  readPreviewChallenges,
+  writePreviewChallengeEntries,
+} from '../challenges/challengeModel';
+import type {
+  ChallengeParticipantEntry,
+  WritingChallengeRecord,
+} from '../challenges/challengeModel';
+import { readPreviewPlanCatalog } from '../plans/planCatalogModel';
+import {
+  DEFAULT_FINANCE_INVOICE_SETTINGS,
+  createLocalFinanceTransactionAndInvoice,
+  readPreviewFinanceLedger,
+  writePreviewFinanceLedger,
+} from '../finance/financeBillingModel';
+import type {
+  FinanceGstInvoiceRecord,
+  FinanceInvoiceSettings,
+  FinancePaymentTransaction,
+} from '../finance/financeBillingModel';
+import { downloadGstInvoicePdf } from '../finance/gstInvoicePdf';
 import PublishingPlansFlow from './components/PublishingPlansFlow';
 import type { PreviewPlanRequestPayload } from './components/PublishingPlansFlow';
 import {
@@ -350,6 +376,31 @@ export default function AuthorPortal({
   const [authorCertMaster, setAuthorCertMaster] = useState<CertificateMasterSettings>(() =>
     readPreviewCertificateMasterSettings(),
   );
+  const [authorGstInvoices, setAuthorGstInvoices] = useState<FinanceGstInvoiceRecord[]>(() =>
+    readPreviewFinanceLedger().invoices.filter((i) => i.authorId === effectiveAuthor.id),
+  );
+  const [authorFinanceTransactions, setAuthorFinanceTransactions] = useState<
+    FinancePaymentTransaction[]
+  >(() => readPreviewFinanceLedger().transactions.filter((t) => t.authorId === effectiveAuthor.id));
+  const [authorInvoiceSettings, setAuthorInvoiceSettings] = useState<FinanceInvoiceSettings>(
+    () => readPreviewFinanceLedger().settings,
+  );
+  const [authorPackageOverrides, setAuthorPackageOverrides] = useState<Record<string, number>>(
+    () => readPreviewFinanceLedger().packageOverridesPaise,
+  );
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
+  const [myChallengeEntries, setMyChallengeEntries] = useState<ChallengeParticipantEntry[]>(() =>
+    readPreviewChallengeEntries(),
+  );
+  const [openChallengesList, setOpenChallengesList] = useState<WritingChallengeRecord[]>(() =>
+    readPreviewChallenges().filter((c) => c.status === 'open'),
+  );
+  const [challengesModeExplicit, setChallengesModeExplicit] = useState<boolean | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sec = new URLSearchParams(window.location.search).get('section');
+    return sec === 'challenges' ? true : null;
+  });
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -452,6 +503,271 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   const effectiveSupport = liveSupportTickets ?? support;
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      const allLocal = readPreviewChallengeEntries();
+      const emailNorm = (effectiveAuthor.portalEmail || '').trim().toLowerCase();
+      setMyChallengeEntries(
+        allLocal.filter(
+          (e) =>
+            e.authorId === effectiveAuthor.id ||
+            (emailNorm && e.email.toLowerCase() === emailNorm),
+        ),
+      );
+      setOpenChallengesList(readPreviewChallenges().filter((c) => c.status === 'open'));
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyChallenges()
+      .then((res) => {
+        if (!alive || !res) return;
+        setMyChallengeEntries(Array.isArray(res.entries) ? res.entries : []);
+        setOpenChallengesList(Array.isArray(res.openChallenges) ? res.openChallenges : []);
+        if (Array.isArray(res.invoices) && res.invoices.length > 0) {
+          setAuthorGstInvoices((prev) => {
+            const byId = new Map(prev.map((i) => [i.id, i]));
+            for (const inv of res.invoices) byId.set(inv.id, inv);
+            return Array.from(byId.values());
+          });
+        }
+        if (res.certificateMasterSettings) {
+          setAuthorCertMaster({
+            ...DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+            ...res.certificateMasterSettings,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id, effectiveAuthor.portalEmail]);
+
+  async function handleSubmitChallengeWriteup(
+    entryId: string,
+    payload: {
+      penName: string;
+      writeupTitle: string;
+      writeupBody: string;
+      authorShortBio: string;
+    },
+  ) {
+    if (connected && !isDemoMode && !isAdminPreview && publishingApi?.configured) {
+      const res = await publishingApi.submitMyChallengeWriteup(entryId, payload);
+      setMyChallengeEntries((prev) =>
+        prev.map((e) => (e.id === entryId ? res.entry : e)),
+      );
+      return;
+    }
+    const all = readPreviewChallengeEntries();
+    const updatedAll = all.map((e) =>
+      e.id === entryId
+        ? {
+            ...e,
+            penName: payload.penName,
+            writeupTitle: payload.writeupTitle,
+            writeupBody: payload.writeupBody,
+            authorShortBio: payload.authorShortBio,
+            wordCount: countChallengeWords(payload.writeupBody),
+            submittedAt: new Date().toISOString(),
+            submissionState: 'submitted' as const,
+            updatedAt: new Date().toISOString(),
+          }
+        : e,
+    );
+    writePreviewChallengeEntries(updatedAll);
+    setMyChallengeEntries((prev) =>
+      prev.map((e) =>
+        e.id === entryId
+          ? {
+              ...e,
+              penName: payload.penName,
+              writeupTitle: payload.writeupTitle,
+              writeupBody: payload.writeupBody,
+              authorShortBio: payload.authorShortBio,
+              wordCount: countChallengeWords(payload.writeupBody),
+              submittedAt: new Date().toISOString(),
+              submissionState: 'submitted',
+              updatedAt: new Date().toISOString(),
+            }
+          : e,
+      ),
+    );
+  }
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      const localLedger = readPreviewFinanceLedger();
+      setAuthorGstInvoices(
+        localLedger.invoices.filter((i) => i.authorId === effectiveAuthor.id),
+      );
+      setAuthorFinanceTransactions(
+        localLedger.transactions.filter((t) => t.authorId === effectiveAuthor.id),
+      );
+      setAuthorInvoiceSettings(localLedger.settings);
+      setAuthorPackageOverrides(localLedger.packageOverridesPaise);
+      setRazorpayConfigured(false);
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyAuthorInvoices()
+      .then((res) => {
+        if (!alive || !res) return;
+        setAuthorGstInvoices(Array.isArray(res.invoices) ? res.invoices : []);
+        setAuthorFinanceTransactions(Array.isArray(res.transactions) ? res.transactions : []);
+        if (res.settings) {
+          setAuthorInvoiceSettings({
+            ...DEFAULT_FINANCE_INVOICE_SETTINGS,
+            ...res.settings,
+          });
+        }
+        setAuthorPackageOverrides(res.packageOverridesPaise ?? {});
+        setRazorpayConfigured(Boolean(res.razorpayConfigured));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
+
+  async function handlePayPackageDue(params: {
+    projectId: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+  }) {
+    setError('');
+    setNotice('');
+    setPayingOnline(true);
+    try {
+      if (connected && !isDemoMode && !isAdminPreview && publishingApi?.configured) {
+        const order = await publishingApi.createMyRazorpayOrder(params);
+        await new Promise<void>((resolve, reject) => {
+          const win = window as unknown as {
+            Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+          };
+          const launch = () => {
+            if (!win.Razorpay) {
+              reject(new Error('Razorpay Checkout script failed to load.'));
+              return;
+            }
+            const rzp = new win.Razorpay({
+              key: order.keyId,
+              amount: order.amountPaise,
+              currency: order.currency,
+              name: authorInvoiceSettings.legalBusinessName || 'Astralink Publishing',
+              description: `Publishing Fee — ${order.bookTitle}`,
+              order_id: order.orderId,
+              prefill: {
+                name: effectiveAuthor.name,
+                email: effectiveAuthor.portalEmail || '',
+                contact:
+                  effectiveAuthor.mobileNumber || effectiveAuthor.whatsappNumber || '',
+              },
+              theme: { color: '#0A2A66' },
+              modal: {
+                ondismiss: () => resolve(),
+              },
+              handler: (resp: {
+                razorpay_order_id: string;
+                razorpay_payment_id: string;
+                razorpay_signature: string;
+              }) => {
+                publishingApi
+                  .verifyMyRazorpayPayment(resp)
+                  .then((verified) => {
+                    if (verified?.invoice) {
+                      setAuthorGstInvoices((prev) => [
+                        verified.invoice,
+                        ...prev.filter((i) => i.id !== verified.invoice.id),
+                      ]);
+                    }
+                    if (verified?.transaction) {
+                      setAuthorFinanceTransactions((prev) => [
+                        verified.transaction,
+                        ...prev.filter((t) => t.id !== verified.transaction.id),
+                      ]);
+                    }
+                    setNotice(
+                      `Payment verified — Invoice ${verified?.invoice?.invoiceNumber ?? ''} is ready to download below.`,
+                    );
+                    onRefresh?.();
+                    resolve();
+                  })
+                  .catch((err) => reject(err));
+              },
+            });
+            rzp.open();
+          };
+
+          if (win.Razorpay) {
+            launch();
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          script.async = true;
+          script.onload = launch;
+          script.onerror = () =>
+            reject(new Error('Unable to load Razorpay Checkout. Check your network connection.'));
+          document.body.appendChild(script);
+        });
+        return;
+      }
+
+      // Preview / Demo Mode instant payment + GST invoice generation
+      const targetProj =
+        scoped.books.find((b) => b.id === params.projectId) ??
+        ({
+          id: params.projectId,
+          authorId: effectiveAuthor.id,
+          title: 'Book Project',
+          plan: { name: 'Infinity' },
+          stage: 'Agreement & Kickoff',
+          target: '',
+          editions: [],
+          proofs: [],
+        } as unknown as Project);
+
+      const planEntry = readPreviewPlanCatalog().plans.find(
+        (p) =>
+          p.planName.toLowerCase() === String(targetProj.plan?.name || '').toLowerCase() ||
+          p.planId.toLowerCase() === String(targetProj.plan?.name || '').toLowerCase(),
+      );
+
+      const currentLedger = readPreviewFinanceLedger();
+      const { nextLedger, invoice } = createLocalFinanceTransactionAndInvoice({
+        ledger: currentLedger,
+        project: targetProj,
+        author: effectiveAuthor,
+        gstMode: planEntry?.gstMode ?? currentLedger.settings.defaultGstMode,
+        amountPaise: params.amountPaise,
+        packageAgreedPaise: params.packageAgreedPaise,
+        method: 'razorpay_online',
+        referenceId: `pay_preview_${Date.now().toString(36)}`,
+        paidAt: new Date().toISOString(),
+        recordedBy: effectiveAuthor.portalEmail || effectiveAuthor.name,
+      });
+      writePreviewFinanceLedger(nextLedger);
+      setAuthorGstInvoices(
+        nextLedger.invoices.filter((i) => i.authorId === effectiveAuthor.id),
+      );
+      setAuthorFinanceTransactions(
+        nextLedger.transactions.filter((t) => t.authorId === effectiveAuthor.id),
+      );
+      setAuthorInvoiceSettings(nextLedger.settings);
+      setAuthorPackageOverrides(nextLedger.packageOverridesPaise);
+      setNotice(
+        `Payment recorded — Invoice ${invoice.invoiceNumber} is ready in Invoices & Receipts below.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete online payment.');
+    } finally {
+      setPayingOnline(false);
+    }
+  }
 
   useEffect(() => {
     if (!connected || isAdminPreview || !publishingApi?.configured) {
@@ -809,6 +1125,7 @@ export default function AuthorPortal({
         window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, section, opts?.projectId ?? undefined));
       }
       scrollPositionsRef.current[viewKey] = window.scrollY;
+      setChallengesModeExplicit(false);
       setRequestedAgreement(undefined);
       setNav(nextNav);
       if (nextNav === 'books' && opts?.projectId) {
@@ -1118,13 +1435,20 @@ export default function AuthorPortal({
     setError('');
     setNotice('');
     try {
-      const selectedPlan = getAuthoritativePlan(payload.planId);
+      const customPlan = readPreviewPlanCatalog().plans.find((p) => p.planId === payload.planId);
+      const fallbackPlanId = ['orbit', 'galaxy', 'infinity', 'elite'].includes(
+        payload.planId.toLowerCase(),
+      )
+        ? payload.planId
+        : 'infinity';
+      const selectedPlan = getAuthoritativePlan(fallbackPlanId);
+      const displayPlanName = customPlan?.planName || selectedPlan.planName;
       const syntheticProjectId = `NEW-BOOK-${Date.now().toString(36).toUpperCase()}`;
       const syntheticProject: Project = {
         id: syntheticProjectId,
         authorId: effectiveAuthor.id,
         title: payload.bookTitle,
-        plan: { name: selectedPlan.id, tier: selectedPlan.id },
+        plan: { name: displayPlanName as Project['plan']['name'], tier: selectedPlan.id },
         stage: 'Agreement & Kickoff',
         target: '',
         state: 'active',
@@ -1184,7 +1508,7 @@ export default function AuthorPortal({
         ag.id === enrichedAgreement.id ? enrichedAgreement : ag,
       );
       onConfirmAgreement(enrichedState, enrichedAgreement);
-      setNotice(`${selectedPlan.planName} agreement submitted for "${payload.bookTitle}".`);
+      setNotice(`${displayPlanName} agreement submitted for "${payload.bookTitle}".`);
       if (eligibility.state === 'activated_author') {
         navigatePortal('books');
       } else {
@@ -1542,6 +1866,7 @@ export default function AuthorPortal({
     support: 'Support',
   };
   const handleStartNewBook = () => {
+    setChallengesModeExplicit(false);
     setIncomingPlanId(undefined);
     setRequestedAgreement(undefined);
     setOpenBookId(null);
@@ -1686,8 +2011,37 @@ export default function AuthorPortal({
                 </span>
               </div>
 
-              {/* Header Right Controls — New Book, Notifications & Profile Trigger */}
+              {/* Header Right Controls — My Challenges, New Book, Notifications & Profile Trigger */}
               <div className="portal-header-actions flex shrink-0 items-center gap-2">
+                {(myChallengeEntries.length > 0 || openChallengesList.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenBookId(null);
+                      setOpenRequestId(null);
+                      setTrackerNewBook(false);
+                      setNav('books');
+                      setChallengesModeExplicit((prev) => !(prev === true));
+                    }}
+                    className={cn(
+                      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition-colors cursor-pointer',
+                      challengesModeExplicit === true ||
+                        (challengesModeExplicit === null &&
+                          unifiedBooks.length === 0 &&
+                          myChallengeEntries.length > 0)
+                        ? 'border-[#CE6C2F] bg-[#FFF4EC] text-[#B45309]'
+                        : 'border-[#DCE4EF] bg-white text-[#0A2A66] hover:bg-[#EEF3FB]',
+                    )}
+                  >
+                    <Sparkles className="size-3.5 text-[#CE6C2F]" aria-hidden="true" />
+                    <span>My Challenges</span>
+                    {myChallengeEntries.length > 0 && (
+                      <span className="rounded-full bg-[#0A2A66] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                        {myChallengeEntries.length}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleStartNewBook}
@@ -1999,6 +2353,32 @@ export default function AuthorPortal({
 
               if (showTracker) {
                 const isStartingNew = trackerNewBook || nav === 'plans' || (!openBookProject && !projectRequest && !projectReview && !activeLocalAg);
+                if (isStartingNew) {
+                  return (
+                    <PortalNewBookPlanStudio
+                      key={`new-book-studio-${incomingPlanId ?? 'choose'}`}
+                      author={effectiveAuthor}
+                      connected={connected}
+                      isDemoMode={isDemoMode}
+                      publishingApi={publishingApi}
+                      initialPlanId={incomingPlanId}
+                      onBackToBooks={handleBackToBooks}
+                      onSubmittedConnected={(res) => {
+                        setTrackerNewBook(false);
+                        setIncomingPlanId(undefined);
+                        setOpenRequestId(res.id);
+                        setNav('books');
+                        setNotice(
+                          `${res.planName} agreement request submitted for "${res.bookTitle}".`,
+                        );
+                        agreementReadSequence.current++;
+                        agreementPending.current = null;
+                        void refreshConnectedAgreements();
+                      }}
+                      onSubmitPreview={handlePreviewPlanSubmit}
+                    />
+                  );
+                }
                 const trackerProject = isStartingNew ? null : openBookProject;
                 const trackerRequest = isStartingNew ? null : projectRequest;
                 const trackerReview = isStartingNew ? null : projectReview;
@@ -2068,6 +2448,29 @@ export default function AuthorPortal({
                     onProductionLoaded={handleProductionLoaded}
                     onError={setError}
                     onNotice={setNotice}
+                  />
+                );
+              }
+
+              const showDedicatedChallengesView =
+                challengesModeExplicit === true ||
+                (challengesModeExplicit === null &&
+                  unifiedBooks.length === 0 &&
+                  myChallengeEntries.length > 0);
+
+              if (showDedicatedChallengesView) {
+                return (
+                  <PortalMyChallengesView
+                    entries={myChallengeEntries}
+                    openChallenges={openChallengesList}
+                    invoices={authorGstInvoices}
+                    invoiceSettings={authorInvoiceSettings}
+                    certificateMaster={authorCertMaster}
+                    hasSoloBooks={unifiedBooks.length > 0}
+                    isAdminPreview={isAdminPreview}
+                    onBackToSoloBooks={() => setChallengesModeExplicit(false)}
+                    onSubmitWriteup={handleSubmitChallengeWriteup}
+                    onStartSoloBook={handleStartNewBook}
                   />
                 );
               }
@@ -2149,6 +2552,23 @@ export default function AuthorPortal({
                 documents={documentsList}
                 authorCertificates={authorCertificates}
                 authorCertMaster={authorCertMaster}
+                authorGstInvoices={authorGstInvoices}
+                authorFinanceTransactions={authorFinanceTransactions}
+                packageOverridesPaise={authorPackageOverrides}
+                razorpayConfigured={razorpayConfigured}
+                payingOnline={payingOnline}
+                onPayPackageDue={handlePayPackageDue}
+                onDownloadGstInvoice={async (inv) => {
+                  setDownloadingId(inv.id);
+                  setError('');
+                  try {
+                    await downloadGstInvoicePdf(inv, authorInvoiceSettings);
+                  } catch {
+                    setError('Unable to download GST invoice PDF.');
+                  } finally {
+                    setDownloadingId('');
+                  }
+                }}
                 downloadingId={downloadingId}
                 onDownloadLocalAgreement={(ag) => void handlePdfDownload(ag)}
                 onDownloadConnectedAgreement={(id, rev) =>

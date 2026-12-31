@@ -12,6 +12,29 @@ const VERIFICATIONS_COLLECTION = 'certificate_verifications';
 
 const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
+const ALLOWED_TEMPLATES = new Set([
+  'vertical_sovereign_charter',
+  'vertical_university_convocation',
+  'vertical_heritage_laureate',
+  'horizontal_imperial_diploma',
+  'horizontal_presidential_guild',
+]);
+
+const ALLOWED_FONT_SUITES = new Set([
+  'oxford_diploma',
+  'roman_chancery',
+  'cambridge_script',
+  'modern_laureate',
+]);
+
+const ALLOWED_DENSITIES = new Set(['compact', 'balanced', 'grand']);
+
+const clampScale = (v, fallback) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(135, Math.max(80, Math.round(n)));
+};
+
 function sanitizeMasterSettings(input = {}, actorUid = '') {
   const allowedPlacements = new Set([
     'vertical_bottom_center',
@@ -23,9 +46,26 @@ function sanitizeMasterSettings(input = {}, actorUid = '') {
     ? input.logoPlacement
     : 'vertical_bottom_center';
 
+  const templateId = ALLOWED_TEMPLATES.has(input.templateId)
+    ? input.templateId
+    : 'vertical_sovereign_charter';
+  const fontSuiteId = ALLOWED_FONT_SUITES.has(input.fontSuiteId)
+    ? input.fontSuiteId
+    : 'oxford_diploma';
+  const contentDensity = ALLOWED_DENSITIES.has(input.contentDensity)
+    ? input.contentDensity
+    : 'balanced';
+
   return {
-    verticalLogoDataUrl: str(input.verticalLogoDataUrl, 380000),
-    horizontalLogoDataUrl: str(input.horizontalLogoDataUrl, 380000),
+    templateId,
+    fontSuiteId,
+    headingScalePct: clampScale(input.headingScalePct, 100),
+    authorNameScalePct: clampScale(input.authorNameScalePct, 108),
+    bookTitleScalePct: clampScale(input.bookTitleScalePct, 104),
+    bodyScalePct: clampScale(input.bodyScalePct, 102),
+    contentDensity,
+    verticalLogoDataUrl: str(input.verticalLogoDataUrl, 420000),
+    horizontalLogoDataUrl: str(input.horizontalLogoDataUrl, 420000),
     logoPlacement,
     heading: str(input.heading, 120),
     conferredPrefix: str(input.conferredPrefix, 120),
@@ -35,7 +75,7 @@ function sanitizeMasterSettings(input = {}, actorUid = '') {
     verificationBaseUrl: str(input.verificationBaseUrl || 'https://astralink.in/verify', 200),
     signatoryName: str(input.signatoryName, 120),
     signatoryDesignation: str(input.signatoryDesignation, 120),
-    signatureDataUrl: str(input.signatureDataUrl, 380000),
+    signatureDataUrl: str(input.signatureDataUrl, 420000),
     publisherName: str(input.publisherName, 140),
     publisherTagline: str(input.publisherTagline, 180),
     publisherAddress: str(input.publisherAddress, 320),
@@ -46,6 +86,12 @@ function sanitizeMasterSettings(input = {}, actorUid = '') {
   };
 }
 
+/**
+ * @param {{
+ *   db: any;
+ *   clock?: () => Date | string;
+ * }} options
+ */
 export function createCertificateService({ db, clock = () => new Date() }) {
   const nowIso = () => {
     const val = clock();
@@ -90,23 +136,6 @@ export function createCertificateService({ db, clock = () => new Date() }) {
     async saveBookCertificate(actor, projectIdRaw, input = {}) {
       assertAuthorized(actor, 'publishing_request:review');
       const projectId = documentId(projectIdRaw);
-      const authorDisplayName = str(input.authorDisplayName, 140);
-      const bookDisplayTitle = str(input.bookDisplayTitle, 200);
-      if (!authorDisplayName || !bookDisplayTitle) {
-        throw new BackendHttpError(
-          400,
-          'CERTIFICATE_FIELDS_REQUIRED',
-          'Author name and book title are required.',
-        );
-      }
-
-      const rawCertId = str(input.certificateId, 48).toUpperCase().replace(/[^A-Z0-9-]/g, '');
-      const year = nowIso().slice(0, 4);
-      const fallbackId = `AST-CERT-${year}-${projectId.replace(/[^A-Za-z0-9]/g, '').slice(-4).toUpperCase() || '0001'}`;
-      const certificateId = rawCertId.length >= 6 ? rawCertId : fallbackId;
-      const status = ['draft', 'issued', 'revoked'].includes(input.status)
-        ? input.status
-        : 'draft';
       const at = nowIso();
 
       return db.runTransaction(async (tx) => {
@@ -124,6 +153,38 @@ export function createCertificateService({ db, clock = () => new Date() }) {
         const prev = existingSnap.exists ? existingSnap.data() : null;
         const prod = prodSnap.exists ? prodSnap.data() : null;
         const master = settingsSnap.exists ? settingsSnap.data() : {};
+
+        let authorDisplayName = str(input.authorDisplayName, 140);
+        if (!authorDisplayName && project?.authorId) {
+          const aid = documentId(project.authorId);
+          const [crmAuthorSnap, legacyAuthorSnap] = await Promise.all([
+            tx.get(`crm_authors/${aid}`),
+            tx.get(`authors/${aid}`),
+          ]);
+          const crmA = crmAuthorSnap.exists ? crmAuthorSnap.data() : null;
+          const legA = legacyAuthorSnap.exists ? legacyAuthorSnap.data() : null;
+          authorDisplayName = str(
+            crmA?.penName || legA?.penName || crmA?.name || legA?.name || '',
+            140,
+          );
+        }
+
+        const bookDisplayTitle = str(input.bookDisplayTitle || project?.title, 200);
+        if (!authorDisplayName || !bookDisplayTitle) {
+          throw new BackendHttpError(
+            400,
+            'CERTIFICATE_FIELDS_REQUIRED',
+            'Author name and book title are required.',
+          );
+        }
+
+        const rawCertId = str(input.certificateId, 48).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        const year = at.slice(0, 4);
+        const fallbackId = `AST-CERT-${year}-${projectId.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase() || '0001'}`;
+        const certificateId = rawCertId.length >= 6 ? rawCertId : fallbackId;
+        const status = ['draft', 'issued', 'revoked'].includes(input.status)
+          ? input.status
+          : 'draft';
 
         if (prev?.certificateId && prev.certificateId !== certificateId) {
           tx.set(`${VERIFICATIONS_COLLECTION}/${documentId(prev.certificateId)}`, {
@@ -145,6 +206,24 @@ export function createCertificateService({ db, clock = () => new Date() }) {
           editionLabel: str(input.editionLabel, 60),
           formatLabel: str(input.formatLabel, 80),
           publicationYear: str(input.publicationYear, 20),
+          ...(ALLOWED_TEMPLATES.has(input.templateIdOverride)
+            ? { templateIdOverride: input.templateIdOverride }
+            : {}),
+          ...(ALLOWED_FONT_SUITES.has(input.fontSuiteIdOverride)
+            ? { fontSuiteIdOverride: input.fontSuiteIdOverride }
+            : {}),
+          ...(Number.isFinite(Number(input.headingScaleOverride))
+            ? { headingScaleOverride: clampScale(input.headingScaleOverride, 100) }
+            : {}),
+          ...(Number.isFinite(Number(input.authorNameScaleOverride))
+            ? { authorNameScaleOverride: clampScale(input.authorNameScaleOverride, 108) }
+            : {}),
+          ...(Number.isFinite(Number(input.bookTitleScaleOverride))
+            ? { bookTitleScaleOverride: clampScale(input.bookTitleScaleOverride, 104) }
+            : {}),
+          ...(Number.isFinite(Number(input.bodyScaleOverride))
+            ? { bodyScaleOverride: clampScale(input.bodyScaleOverride, 102) }
+            : {}),
           ...(input.headingOverride ? { headingOverride: str(input.headingOverride, 120) } : {}),
           ...(input.conferredPrefixOverride
             ? { conferredPrefixOverride: str(input.conferredPrefixOverride, 120) }
@@ -158,7 +237,7 @@ export function createCertificateService({ db, clock = () => new Date() }) {
             : {}),
           ...(input.customPdfDataUrl
             ? {
-                customPdfDataUrl: str(input.customPdfDataUrl, 2100000),
+                customPdfDataUrl: str(input.customPdfDataUrl, 2200000),
                 customPdfFileName: str(input.customPdfFileName || 'Certificate.pdf', 140),
               }
             : {}),

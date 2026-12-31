@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   BookOpen,
   Check,
   ChevronDown,
@@ -12,6 +11,7 @@ import {
   ListChecks,
   Plus,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import type { CommercialOperationsAdapter, CommercialPlan } from '../../backend/commercialOperations';
 import type { PublishingOperationsAdapter } from '../../backend/publishingOperations';
@@ -65,7 +65,7 @@ import {
 } from './BookStageViews';
 import {
   BookCertificateStudioPanel,
-  CertificateMasterSetupView,
+  ProjectDesignStudioView,
 } from '../certificates/CertificateStudio';
 import {
   DEFAULT_CERTIFICATE_MASTER_SETTINGS,
@@ -216,10 +216,10 @@ export default function ProjectsWorkspace({
   };
 
   const isCreating = selected === 'new';
-  const isCertSetup = selected === 'certificate-setup';
+  const isStudioOpen = selected === 'studio' || selected === 'certificate-setup';
   const directoryFilter = DIRECTORY_FILTERS.has(selected) ? selected : '';
   const selectedProject =
-    !isCreating && !isCertSetup && !directoryFilter && selected
+    !isCreating && !isStudioOpen && !directoryFilter && selected
       ? state.find((p) => p.id === selected) ?? null
       : null;
 
@@ -321,7 +321,87 @@ export default function ProjectsWorkspace({
     return readPreviewNotifications('admin');
   }, [demo, connectedNotifications, previewTick]);
 
-  const authorMap = useMemo(() => new Map(authors.map((a) => [a.id, a])), [authors]);
+  const [canonicalAuthors, setCanonicalAuthors] = useState<
+    Array<{ id: string; name: string; penName?: string; email?: string }>
+  >([]);
+
+  useEffect(() => {
+    if (demo || !publishingApi?.configured) return;
+    let alive = true;
+    void publishingApi
+      .listCanonicalAuthorsLookup()
+      .then((items) => {
+        if (alive && Array.isArray(items)) setCanonicalAuthors(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [demo, publishingApi]);
+
+  useEffect(() => {
+    const targetAuthorId = selectedProject?.authorId;
+    if (
+      demo ||
+      !targetAuthorId ||
+      !publishingApi?.configured ||
+      authors.some((a) => a.id === targetAuthorId && a.name?.trim()) ||
+      canonicalAuthors.some((a) => a.id === targetAuthorId && a.name?.trim())
+    ) {
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .getCanonicalAuthorLookup(targetAuthorId)
+      .then((found) => {
+        if (!alive || !found) return;
+        setCanonicalAuthors((prev) =>
+          prev.some((x) => x.id === found.id) ? prev : [...prev, found],
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [demo, selectedProject?.authorId, publishingApi, authors, canonicalAuthors]);
+
+  const authorMap = useMemo(() => {
+    const map = new Map<string, Author>();
+    for (const ag of agreements) {
+      const agFullName = ag.authorDetails?.fullName?.trim();
+      if (ag.authorId && agFullName && !map.has(ag.authorId)) {
+        map.set(ag.authorId, {
+          id: ag.authorId,
+          name: agFullName,
+          penName: ag.authorDetails?.penName,
+          portalEmail: ag.authorEmail,
+          title: ag.snapshot?.title || '',
+          status: 'Demo author',
+        });
+      }
+    }
+    for (const ca of canonicalAuthors) {
+      if (!ca.id || !ca.name) continue;
+      const existing = map.get(ca.id);
+      map.set(ca.id, {
+        ...(existing ?? { id: ca.id, title: '', status: 'Demo author' as const }),
+        id: ca.id,
+        name: ca.name,
+        penName: ca.penName || existing?.penName,
+        portalEmail: ca.email || existing?.portalEmail,
+      });
+    }
+    for (const a of authors) {
+      const existing = map.get(a.id);
+      map.set(a.id, {
+        ...existing,
+        ...a,
+        name: a.name?.trim() || existing?.name || a.id,
+        penName: a.penName?.trim() || existing?.penName,
+      });
+    }
+    return map;
+  }, [authors, canonicalAuthors, agreements]);
 
   const getProductionForProject = (project: Project): BookProductionState => {
     if (!demo) {
@@ -580,6 +660,7 @@ export default function ProjectsWorkspace({
           key={selectedProject.id}
           project={selectedProject}
           author={manualAuthor}
+          fallbackAuthorName={manualAuthor?.penName || manualAuthor?.name}
           masterSettings={effectiveCertMaster}
           existingRecord={effectiveBookCerts[selectedProject.id] ?? null}
           onSaveMasterSettings={handleSaveCertMaster}
@@ -637,6 +718,7 @@ export default function ProjectsWorkspace({
       'author-copies': 'author-copies',
       'published-links': 'published-links',
       publishing: 'published-links',
+      certificate: 'certificate',
     };
     const activeSection: AdminBookSectionId =
       (initialTab && stepMap[initialTab]) ||
@@ -841,7 +923,9 @@ export default function ProjectsWorkspace({
                 ['not_applicable', 'dispatched', 'delivered'].includes(
                   prod.publishing.authorCopiesDispatch?.status ?? '',
                 )) ||
-              (sec.id === 'published-links' && summary.stages.publishing.status === 'done');
+              (sec.id === 'published-links' && summary.stages.publishing.status === 'done') ||
+              (sec.id === 'certificate' &&
+                effectiveBookCerts[selectedProject.id]?.status === 'issued');
 
             return (
               <button
@@ -947,30 +1031,32 @@ export default function ProjectsWorkspace({
           )}
 
           {activeSection === 'published-links' && (
-            <div className="space-y-6">
-              <PublishedLinksStageView
-                project={selectedProject}
-                ops={ops}
-                summary={summary}
-                publishingProgress={prod.publishing}
-                onChangePublishingProgress={handlePreviewPublishingChange}
-                onProductionUpdated={handleProductionUpdated}
-                onPushNotification={demo ? pushPreviewNotification : undefined}
-                demo={demo}
-                publishingApi={publishingApi}
-                onPersistedProject={onPersistedProject}
-              />
-              <BookCertificateStudioPanel
-                key={selectedProject.id}
-                project={selectedProject}
-                author={author}
-                isbnRecords={prod.isbnByEdition}
-                masterSettings={effectiveCertMaster}
-                existingRecord={effectiveBookCerts[selectedProject.id] ?? null}
-                onSaveMasterSettings={handleSaveCertMaster}
-                onSaveBookCertificate={handleSaveCertForBook}
-              />
-            </div>
+            <PublishedLinksStageView
+              project={selectedProject}
+              ops={ops}
+              summary={summary}
+              publishingProgress={prod.publishing}
+              onChangePublishingProgress={handlePreviewPublishingChange}
+              onProductionUpdated={handleProductionUpdated}
+              onPushNotification={demo ? pushPreviewNotification : undefined}
+              demo={demo}
+              publishingApi={publishingApi}
+              onPersistedProject={onPersistedProject}
+            />
+          )}
+
+          {activeSection === 'certificate' && (
+            <BookCertificateStudioPanel
+              key={selectedProject.id}
+              project={selectedProject}
+              author={author}
+              fallbackAuthorName={author?.penName || author?.name}
+              isbnRecords={prod.isbnByEdition}
+              masterSettings={effectiveCertMaster}
+              existingRecord={effectiveBookCerts[selectedProject.id] ?? null}
+              onSaveMasterSettings={handleSaveCertMaster}
+              onSaveBookCertificate={handleSaveCertForBook}
+            />
           )}
         </div>
 
@@ -1064,7 +1150,7 @@ export default function ProjectsWorkspace({
             id: 'all',
             label: 'All Books',
             count: tabCounts.all,
-            active: !directoryFilter && !isCertSetup,
+            active: !directoryFilter && !isStudioOpen,
             onSelect: () => navigate(''),
           },
           {
@@ -1100,15 +1186,16 @@ export default function ProjectsWorkspace({
           <>
             <button
               type="button"
-              onClick={() => navigate(isCertSetup ? '' : 'certificate-setup')}
-              className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
-                isCertSetup
+              aria-label="Studio"
+              title="Studio — Certificates & Design Templates"
+              onClick={() => navigate(isStudioOpen ? '' : 'studio')}
+              className={`grid size-10 place-items-center rounded-xl transition cursor-pointer ${
+                isStudioOpen
                   ? 'bg-[#0A2A66] text-white shadow-xs'
                   : 'border border-[#CBD5E1] bg-white text-[#0A2A66] hover:bg-[#EEF3FB]'
               }`}
             >
-              <Award className="size-4" />
-              <span>Certificate Setup</span>
+              <Sparkles className="size-4" />
             </button>
             <NotificationBell
               notifications={adminNotifications}
@@ -1130,10 +1217,11 @@ export default function ProjectsWorkspace({
         }
       />
 
-      {isCertSetup ? (
-        <CertificateMasterSetupView
-          settings={effectiveCertMaster}
-          onSave={handleSaveCertMaster}
+      {isStudioOpen ? (
+        <ProjectDesignStudioView
+          certificateSettings={effectiveCertMaster}
+          onSaveCertificateSettings={handleSaveCertMaster}
+          onBackToProjects={() => navigate('')}
         />
       ) : (
       <section

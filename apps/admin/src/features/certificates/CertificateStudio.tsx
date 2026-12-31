@@ -3,7 +3,9 @@ import type { ChangeEvent, FormEvent } from 'react';
 import {
   AlertTriangle,
   Award,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   FileUp,
@@ -12,23 +14,35 @@ import {
   RotateCcw,
   Send,
   Settings2,
+  Sparkles,
   Trash2,
+  Type,
 } from 'lucide-react';
+import { AdminModuleStrip } from '../../components/AdminModuleHeader';
 import SignaturePadCanvas from '../agreements/SignaturePadCanvas';
 import type { Author } from '../authors/crmModel';
 import type { EditionIsbnRecord } from '../projects/bookProductionModel';
 import type { Project } from '../projects/projectModel';
 import {
   CERTIFICATE_ENGLISH_PRESETS,
+  CERTIFICATE_FONT_SUITES,
+  CERTIFICATE_TEMPLATES,
   DEFAULT_CERTIFICATE_MASTER_SETTINGS,
   buildPublicVerificationUrl,
+  clampCertificateScale,
   createInitialBookCertificateDraft,
+  extractPrimaryProjectIsbn,
   hasNonLatinCharacters,
+  isLandscapeCertificateTemplate,
+  resolveBestAuthorNameForCertificate,
 } from './certificateModel';
 import type {
   BookCertificateRecord,
+  CertificateContentDensity,
+  CertificateFontSuiteId,
   CertificateLogoPlacement,
   CertificateMasterSettings,
+  CertificateTemplateId,
 } from './certificateModel';
 import {
   downloadPublishingCertificatePdf,
@@ -62,6 +76,9 @@ function LiveCertificateCanvasPreview({
   master: CertificateMasterSettings;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeTemplate =
+    record.templateIdOverride ?? master.templateId ?? 'vertical_sovereign_charter';
+  const landscape = isLandscapeCertificateTemplate(activeTemplate);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -71,7 +88,7 @@ function LiveCertificateCanvasPreview({
       if (active && canvasRef.current) {
         void renderCertificateToCanvas(canvasRef.current, record, master);
       }
-    }, 60);
+    }, 50);
     return () => {
       active = false;
       window.clearTimeout(timer);
@@ -80,13 +97,112 @@ function LiveCertificateCanvasPreview({
 
   return (
     <div className="flex flex-col items-center rounded-2xl border border-[#DCE4EF] bg-[#EEF3FB]/65 p-4 sm:p-6">
-      <div className="w-full max-w-[520px] overflow-hidden rounded-xl border border-[#CBD5E1] bg-white shadow-[0_18px_38px_-15px_rgba(10,42,102,0.25)]">
+      <div
+        className={cn(
+          'w-full overflow-hidden rounded-xl border border-[#CBD5E1] bg-white shadow-[0_18px_38px_-15px_rgba(10,42,102,0.28)] transition-all',
+          landscape ? 'max-w-[760px]' : 'max-w-[500px]',
+        )}
+      >
         <canvas
           ref={canvasRef}
           aria-label="Live Publishing Certificate Preview"
           className="block h-auto w-full"
         />
       </div>
+    </div>
+  );
+}
+
+function TemplatePickerGrid({
+  selected,
+  onSelect,
+}: {
+  selected: CertificateTemplateId;
+  onSelect: (id: CertificateTemplateId) => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {CERTIFICATE_TEMPLATES.map((tpl) => {
+        const active = selected === tpl.id;
+        return (
+          <button
+            key={tpl.id}
+            type="button"
+            onClick={() => onSelect(tpl.id)}
+            className={cn(
+              'flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer',
+              active
+                ? 'border-2 border-[#0A2A66] bg-[#EEF3FB]/80 shadow-xs'
+                : 'border-[#DCE4EF] bg-white hover:border-[#0A2A66]/45',
+            )}
+          >
+            <div className="flex w-full items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-[#0F172A]">{tpl.shortLabel}</span>
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
+                  tpl.orientation === 'landscape'
+                    ? 'bg-[#FFF4EC] text-[#B45309]'
+                    : 'bg-[#EEF3FB] text-[#0A2A66]',
+                )}
+              >
+                {tpl.orientation === 'landscape' ? 'Horizontal' : 'Vertical'}
+              </span>
+            </div>
+            <span className="mt-1 text-[11px] leading-snug text-[#64748B]">{tpl.subtitle}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function FontScaleControls({
+  headingPct,
+  authorPct,
+  titlePct,
+  bodyPct,
+  onChange,
+}: {
+  headingPct: number;
+  authorPct: number;
+  titlePct: number;
+  bodyPct: number;
+  onChange: (patch: {
+    headingPct?: number;
+    authorPct?: number;
+    titlePct?: number;
+    bodyPct?: number;
+  }) => void;
+}) {
+  const sliders = [
+    { label: 'Heading Size', val: headingPct, key: 'headingPct' as const },
+    { label: 'Author Name Size', val: authorPct, key: 'authorPct' as const },
+    { label: 'Book Title Size', val: titlePct, key: 'titlePct' as const },
+    { label: 'Citation & Meta Size', val: bodyPct, key: 'bodyPct' as const },
+  ];
+  return (
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {sliders.map((s) => (
+        <label
+          key={s.key}
+          className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-[11.5px]"
+        >
+          <div className="flex items-center justify-between font-semibold text-[#334155]">
+            <span>{s.label}</span>
+            <span className="font-mono text-[#0A2A66]">{s.val}%</span>
+          </div>
+          <input
+            type="range"
+            min={80}
+            max={135}
+            step={2}
+            value={s.val}
+            onChange={(e) => onChange({ [s.key]: Number(e.target.value) })}
+            className="mt-1 w-full accent-[#0A2A66]"
+          />
+        </label>
+      ))}
     </div>
   );
 }
@@ -115,7 +231,7 @@ export function CertificateMasterEditorFields({
     if (!file) return;
     setErr('');
     try {
-      const dataUrl = await readFileAsDataUrl(file, 260_000, 'image/');
+      const dataUrl = await readFileAsDataUrl(file, 320_000, 'image/');
       onChangeDraft({ ...settings, [field]: dataUrl });
     } catch (uploadErr) {
       setErr(uploadErr instanceof Error ? uploadErr.message : 'Unable to attach image.');
@@ -128,7 +244,7 @@ export function CertificateMasterEditorFields({
     setMsg('');
     try {
       await onSave(settings);
-      setMsg('Certificate master setup saved. Future certificates load these details automatically.');
+      setMsg('Master certificate design saved. All new certificates use this template & font suite.');
     } catch (saveErr) {
       setErr(saveErr instanceof Error ? saveErr.message : 'Unable to save certificate setup.');
     }
@@ -147,14 +263,65 @@ export function CertificateMasterEditorFields({
         </p>
       )}
 
-      {/* 1. Dual Logo Setup (Vertical & Horizontal) */}
+      {/* 1. 5 Designs (3 Vertical + 2 Horizontal) & University Font Suites */}
+      <div className="space-y-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
+          <Type className="size-3.5" />
+          <span>1. Certificate Design (5 Templates) &amp; University Fonts</span>
+        </div>
+
+        <TemplatePickerGrid
+          selected={settings.templateId ?? 'vertical_sovereign_charter'}
+          onSelect={(id) => onChangeDraft({ ...settings, templateId: id })}
+        />
+
+        <Select
+          label="University-Degree Font Suite"
+          value={settings.fontSuiteId ?? 'oxford_diploma'}
+          onValueChange={(v) =>
+            onChangeDraft({ ...settings, fontSuiteId: v as CertificateFontSuiteId })
+          }
+          options={CERTIFICATE_FONT_SUITES.map((s) => ({ value: s.id, label: s.label }))}
+        />
+
+        <FontScaleControls
+          headingPct={clampCertificateScale(settings.headingScalePct, 100)}
+          authorPct={clampCertificateScale(settings.authorNameScalePct, 108)}
+          titlePct={clampCertificateScale(settings.bookTitleScalePct, 104)}
+          bodyPct={clampCertificateScale(settings.bodyScalePct, 102)}
+          onChange={(patch) =>
+            onChangeDraft({
+              ...settings,
+              ...(patch.headingPct !== undefined ? { headingScalePct: patch.headingPct } : {}),
+              ...(patch.authorPct !== undefined ? { authorNameScalePct: patch.authorPct } : {}),
+              ...(patch.titlePct !== undefined ? { bookTitleScalePct: patch.titlePct } : {}),
+              ...(patch.bodyPct !== undefined ? { bodyScalePct: patch.bodyPct } : {}),
+            })
+          }
+        />
+
+        <Select
+          label="Vertical Page Fill & Spacing"
+          value={settings.contentDensity ?? 'balanced'}
+          onValueChange={(v) =>
+            onChangeDraft({ ...settings, contentDensity: v as CertificateContentDensity })
+          }
+          options={[
+            { value: 'balanced', label: 'Auto-Balanced Full Page (Recommended)' },
+            { value: 'grand', label: 'Grand Spacious Convocation' },
+            { value: 'compact', label: 'Compact Charter' },
+          ]}
+        />
+      </div>
+
+      {/* 2. Brand Logos */}
       <div className="space-y-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
         <div className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
-          1. Brand Logos (Vertical &amp; Horizontal)
+          2. Brand Logos (Vertical &amp; Horizontal)
         </div>
 
         <Select
-          label="Active Logo Style on Certificate"
+          label="Active Logo & Gold Seal Placement"
           value={settings.logoPlacement}
           onValueChange={(v) =>
             onChangeDraft({ ...settings, logoPlacement: v as CertificateLogoPlacement })
@@ -162,17 +329,17 @@ export function CertificateMasterEditorFields({
           options={[
             {
               value: 'vertical_bottom_center',
-              label: 'Vertical Emblem — Bottom Center (Recommended)',
+              label: 'Vertical Emblem — Bottom Center',
             },
             {
               value: 'horizontal_top_crest',
-              label: 'Horizontal Logo — Top Crest + Official Gold Seal Below',
+              label: 'Horizontal Logo — Top Crest + Embossed Gold Seal Below',
             },
             {
               value: 'horizontal_bottom_center',
               label: 'Horizontal Logo — Bottom Center',
             },
-            { value: 'none', label: 'No Logo (Leave Blank)' },
+            { value: 'none', label: 'No Logo (Clean Seal / Blank)' },
           ]}
         />
 
@@ -186,7 +353,7 @@ export function CertificateMasterEditorFields({
                   onClick={() => onChangeDraft({ ...settings, verticalLogoDataUrl: '' })}
                   className="text-[#991B1B] hover:underline cursor-pointer"
                 >
-                  Reset default
+                  Reset
                 </button>
               )}
             </div>
@@ -211,7 +378,7 @@ export function CertificateMasterEditorFields({
                   onClick={() => onChangeDraft({ ...settings, horizontalLogoDataUrl: '' })}
                   className="text-[#991B1B] hover:underline cursor-pointer"
                 >
-                  Reset default
+                  Reset
                 </button>
               )}
             </div>
@@ -231,10 +398,10 @@ export function CertificateMasterEditorFields({
         </div>
       </div>
 
-      {/* 2. QR Code & Signatory Setup */}
+      {/* 3. QR Verification & Signatory */}
       <div className="space-y-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
         <div className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
-          2. QR Verification &amp; Signatory Setup
+          3. QR Verification &amp; Signatory
         </div>
 
         <label className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
@@ -250,7 +417,7 @@ export function CertificateMasterEditorFields({
 
         {settings.showQrCode && (
           <Input
-            label="Public Verification Base URL"
+            label="Public Verification Base URL (Auto-generates /verify/CERT-ID)"
             value={settings.verificationBaseUrl}
             onChange={(e) =>
               onChangeDraft({ ...settings, verificationBaseUrl: e.target.value })
@@ -261,18 +428,16 @@ export function CertificateMasterEditorFields({
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Input
-            label="Signatory Name (Leave blank to hide)"
+            label="Signatory Name"
             value={settings.signatoryName}
             onChange={(e) => onChangeDraft({ ...settings, signatoryName: e.target.value })}
-            placeholder="Mayank Kumar Sharma"
           />
           <Input
-            label="Designation (Leave blank to hide)"
+            label="Designation"
             value={settings.signatoryDesignation}
             onChange={(e) =>
               onChangeDraft({ ...settings, signatoryDesignation: e.target.value })
             }
-            placeholder="Editor-in-Chief"
           />
         </div>
 
@@ -303,7 +468,7 @@ export function CertificateMasterEditorFields({
               leadingIcon={<Trash2 className="size-3.5" />}
               onClick={() => onChangeDraft({ ...settings, signatureDataUrl: '' })}
             >
-              Clear Signature
+              Clear
             </Button>
           )}
         </div>
@@ -317,11 +482,11 @@ export function CertificateMasterEditorFields({
         )}
       </div>
 
-      {/* 3. Master English Wording & Presets */}
+      {/* 4. Default English Wording & Footer */}
       <div className="space-y-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
-            3. Default English Wording
+            4. Default Wording &amp; Imprint
           </span>
           <div className="flex flex-wrap gap-1">
             {CERTIFICATE_ENGLISH_PRESETS.map((preset) => (
@@ -363,7 +528,7 @@ export function CertificateMasterEditorFields({
           />
         </div>
         <label className="block space-y-1 text-xs font-semibold text-[#334155]">
-          <span>Default English Citation Text (Clear to omit)</span>
+          <span>Default Citation Body</span>
           <textarea
             rows={3}
             value={settings.defaultCitationBody}
@@ -373,23 +538,19 @@ export function CertificateMasterEditorFields({
             className="w-full rounded-xl border border-[#CBD5E1] bg-white p-2.5 text-xs font-normal leading-relaxed text-[#0F172A]"
           />
         </label>
-      </div>
 
-      {/* 4. Publisher Footer Imprint Details */}
-      <div className="space-y-2.5 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
-        <div className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
-          4. Publisher Footer Details (Leave any field blank to hide)
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Input
+            label="Publisher Name"
+            value={settings.publisherName}
+            onChange={(e) => onChangeDraft({ ...settings, publisherName: e.target.value })}
+          />
+          <Input
+            label="Tagline"
+            value={settings.publisherTagline}
+            onChange={(e) => onChangeDraft({ ...settings, publisherTagline: e.target.value })}
+          />
         </div>
-        <Input
-          label="Publisher Name"
-          value={settings.publisherName}
-          onChange={(e) => onChangeDraft({ ...settings, publisherName: e.target.value })}
-        />
-        <Input
-          label="Tagline"
-          value={settings.publisherTagline}
-          onChange={(e) => onChangeDraft({ ...settings, publisherTagline: e.target.value })}
-        />
         <Input
           label="Address"
           value={settings.publisherAddress}
@@ -420,7 +581,7 @@ export function CertificateMasterEditorFields({
           Reset Defaults
         </Button>
         <Button type="submit" size="sm" variant="primary" loading={saving}>
-          Save Master Certificate Setup
+          Save Master Design
         </Button>
       </div>
     </form>
@@ -446,11 +607,11 @@ export function CertificateMasterSetupView({
     projectId: 'SAMPLE',
     authorId: 'AST-AT-001',
     status: 'issued',
-    authorDisplayName: 'Chaina Kumar',
-    bookDisplayTitle: 'Bhavnar Jolchobi',
+    authorDisplayName: 'Aarav Vardhan Sharma',
+    bookDisplayTitle: 'Echoes Beyond the Aravalli Horizon',
     isbn: '978-93-7759-010-9',
     editionLabel: 'First Edition',
-    formatLabel: 'Paperback',
+    formatLabel: 'Paperback & Hardcover',
     publicationYear: '2026',
     citationBody: draft.defaultCitationBody,
   };
@@ -464,10 +625,10 @@ export function CertificateMasterSetupView({
           </span>
           <div>
             <h2 className="text-sm font-semibold text-[#0F172A]">
-              Publishing Certificate Master Setup
+              Certificate Design Studio · 5 Templates &amp; University Fonts
             </h2>
             <p className="text-xs text-[#64748B]">
-              Independent from Agreements. Saved once and pre-filled across all book certificates.
+              Choose from 3 Vertical &amp; 2 Horizontal designs, convocation typography, and auto-balanced sizing.
             </p>
           </div>
         </div>
@@ -490,9 +651,51 @@ export function CertificateMasterSetupView({
   );
 }
 
+export function ProjectDesignStudioView({
+  certificateSettings,
+  onSaveCertificateSettings,
+  onBackToProjects,
+}: {
+  certificateSettings: CertificateMasterSettings;
+  onSaveCertificateSettings: (next: CertificateMasterSettings) => Promise<void> | void;
+  onBackToProjects: () => void;
+}) {
+  const [studioTab, setStudioTab] = useState<'certificates'>('certificates');
+
+  return (
+    <div className="space-y-4">
+      <AdminModuleStrip
+        ariaLabel="Project Studio tools"
+        tabs={[
+          {
+            id: 'certificates',
+            label: '1. Certificates',
+            count: 5,
+            active: studioTab === 'certificates',
+            onSelect: () => setStudioTab('certificates'),
+          },
+        ]}
+        actions={
+          <Button type="button" size="sm" variant="secondary" onClick={onBackToProjects}>
+            Back to Books
+          </Button>
+        }
+      />
+
+      {studioTab === 'certificates' && (
+        <CertificateMasterSetupView
+          settings={certificateSettings}
+          onSave={onSaveCertificateSettings}
+        />
+      )}
+    </div>
+  );
+}
+
 export function BookCertificateStudioPanel({
   project,
   author,
+  fallbackAuthorName,
   isbnRecords,
   masterSettings,
   existingRecord,
@@ -501,24 +704,27 @@ export function BookCertificateStudioPanel({
 }: {
   project: Project;
   author?: Author | null;
+  fallbackAuthorName?: string;
   isbnRecords?: Record<string, EditionIsbnRecord>;
   masterSettings: CertificateMasterSettings;
   existingRecord?: BookCertificateRecord | null;
   onSaveMasterSettings: (next: CertificateMasterSettings) => Promise<void> | void;
   onSaveBookCertificate: (next: BookCertificateRecord) => Promise<BookCertificateRecord | void>;
 }) {
-  const [sideTab, setSideTab] = useState<'book' | 'master'>('book');
+  const [sideTab, setSideTab] = useState<'book' | 'design' | 'master'>('book');
   const [masterDraft, setMasterDraft] = useState<CertificateMasterSettings>(masterSettings);
   const [record, setRecord] = useState<BookCertificateRecord>(() =>
     createInitialBookCertificateDraft({
       project,
       author,
+      fallbackAuthorName,
       isbnRecords,
       master: masterSettings,
       existing: existingRecord,
     }),
   );
   const [busy, setBusy] = useState<'' | 'draft' | 'issue' | 'pdf' | 'master'>('');
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -526,11 +732,35 @@ export function BookCertificateStudioPanel({
     setMasterDraft(masterSettings);
   }, [masterSettings]);
 
+  const resolvedAuthorName = resolveBestAuthorNameForCertificate({
+    author,
+    fallbackAuthorName,
+  });
+  const resolvedIsbn = extractPrimaryProjectIsbn(project, isbnRecords);
+
   useEffect(() => {
     if (existingRecord) {
-      setRecord(existingRecord);
+      setRecord((prev) => ({
+        ...existingRecord,
+        authorDisplayName:
+          existingRecord.authorDisplayName?.trim() ||
+          prev.authorDisplayName?.trim() ||
+          resolvedAuthorName,
+        isbn: existingRecord.isbn?.trim() || prev.isbn?.trim() || resolvedIsbn,
+      }));
+      return;
     }
-  }, [existingRecord]);
+    setRecord((prev) => {
+      const nextAuthor = prev.authorDisplayName.trim() || resolvedAuthorName;
+      const nextIsbn = prev.isbn.trim() || resolvedIsbn;
+      if (nextAuthor === prev.authorDisplayName && nextIsbn === prev.isbn) return prev;
+      return {
+        ...prev,
+        authorDisplayName: nextAuthor,
+        isbn: nextIsbn,
+      };
+    });
+  }, [existingRecord, resolvedAuthorName, resolvedIsbn]);
 
   const nonEnglishWarning =
     hasNonLatinCharacters(record.authorDisplayName) ||
@@ -545,7 +775,7 @@ export function BookCertificateStudioPanel({
     setError('');
     setNotice('');
     if (!record.authorDisplayName.trim() || !record.bookDisplayTitle.trim()) {
-      setError('Enter the Author Name and Book Title in English before saving.');
+      setError('Enter the Author Name and Book Title in English before issuing.');
       return;
     }
     setBusy(nextStatus === 'issued' ? 'issue' : 'draft');
@@ -564,7 +794,7 @@ export function BookCertificateStudioPanel({
       else setRecord(payload);
       setNotice(
         nextStatus === 'issued'
-          ? `Certificate ${payload.certificateId} issued to Author Portal & QR verification activated.`
+          ? `Certificate ${payload.certificateId} issued — Public QR Verification URL is now LIVE.`
           : nextStatus === 'revoked'
             ? 'Certificate unpublished from Author Portal.'
             : 'Certificate draft saved.',
@@ -594,7 +824,7 @@ export function BookCertificateStudioPanel({
     if (!file) return;
     setError('');
     try {
-      const dataUrl = await readFileAsDataUrl(file, 1_500_000, 'application/pdf');
+      const dataUrl = await readFileAsDataUrl(file, 1_800_000, 'application/pdf');
       setRecord((prev) => ({
         ...prev,
         customPdfDataUrl: dataUrl,
@@ -606,6 +836,11 @@ export function BookCertificateStudioPanel({
     }
   }
 
+  const effectiveTemplate =
+    record.templateIdOverride ?? masterDraft.templateId ?? 'vertical_sovereign_charter';
+  const effectiveFontSuite =
+    record.fontSuiteIdOverride ?? masterDraft.fontSuiteId ?? 'oxford_diploma';
+
   return (
     <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
@@ -614,7 +849,7 @@ export function BookCertificateStudioPanel({
             <Award className="size-4" />
           </span>
           <h3 className="text-sm font-semibold text-[#0F172A]">
-            Publishing Certificate Studio (English)
+            Book Certificate &amp; QR Verification
           </h3>
           <Status
             tone={
@@ -635,17 +870,6 @@ export function BookCertificateStudioPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {record.status === 'issued' && (
-            <a
-              href={verifyUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F8FAFC]"
-            >
-              <span>Public Verify Page</span>
-              <ExternalLink className="size-3.5" />
-            </a>
-          )}
           <Button
             type="button"
             size="sm"
@@ -664,8 +888,47 @@ export function BookCertificateStudioPanel({
             leadingIcon={<Send className="size-3.5" />}
             onClick={() => void persistCertificate('issued')}
           >
-            {record.status === 'issued' ? 'Update Issued Certificate' : 'Issue to Author Portal'}
+            {record.status === 'issued' ? 'Update Issued Certificate' : 'Issue & Activate QR URL'}
           </Button>
+        </div>
+      </div>
+
+      {/* Auto-Generated Verification URL Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-2.5 text-xs">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <QrCode className="size-4 shrink-0 text-[#0A2A66]" />
+          <span className="font-semibold text-[#334155]">Auto Verification URL:</span>
+          <code className="truncate rounded-md bg-white px-2 py-1 font-mono text-[11.5px] font-semibold text-[#0A2A66] ring-1 ring-[#DCE4EF]">
+            {verifyUrl}
+          </code>
+          <Status
+            tone={record.status === 'issued' ? 'success' : 'warning'}
+            label={record.status === 'issued' ? 'Live ✓' : 'Activates on Issue'}
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(verifyUrl);
+              setCopiedUrl(true);
+              window.setTimeout(() => setCopiedUrl(false), 1800);
+            }}
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+          >
+            {copiedUrl ? <Check className="size-3.5 text-[#166534]" /> : <Copy className="size-3.5" />}
+            <span>{copiedUrl ? 'Copied' : 'Copy URL'}</span>
+          </button>
+          <a
+            href={verifyUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-xs font-semibold text-[#0A2A66] hover:bg-[#EEF3FB]"
+          >
+            <span>Open Verify Page</span>
+            <ExternalLink className="size-3" />
+          </a>
         </div>
       </div>
 
@@ -688,31 +951,32 @@ export function BookCertificateStudioPanel({
 
         <div className="xl:col-span-5 space-y-4">
           <div className="flex gap-1 rounded-xl border border-[#DCE4EF] bg-[#F1F5F9] p-1">
-            <button
-              type="button"
-              onClick={() => setSideTab('book')}
-              className={cn(
-                'min-h-9 flex-1 rounded-lg text-xs font-semibold transition cursor-pointer',
-                sideTab === 'book'
-                  ? 'bg-[#0A2A66] text-white shadow-xs'
-                  : 'text-[#475569] hover:bg-white',
-              )}
-            >
-              Book Certificate Details
-            </button>
-            <button
-              type="button"
-              onClick={() => setSideTab('master')}
-              className={cn(
-                'inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
-                sideTab === 'master'
-                  ? 'bg-[#0A2A66] text-white shadow-xs'
-                  : 'text-[#475569] hover:bg-white',
-              )}
-            >
-              <Settings2 className="size-3.5" />
-              <span>Master Logos, QR &amp; Sign</span>
-            </button>
+            {(
+              [
+                { id: 'book', label: '1. Book Details' },
+                { id: 'design', label: '2. Template & Fonts', icon: Sparkles },
+                { id: 'master', label: '3. Logos & Sign', icon: Settings2 },
+              ] as const
+            ).map((tab) => {
+              const active = sideTab === tab.id;
+              const Icon = 'icon' in tab ? tab.icon : null;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSideTab(tab.id)}
+                  className={cn(
+                    'inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition cursor-pointer',
+                    active
+                      ? 'bg-[#0A2A66] text-white shadow-xs'
+                      : 'text-[#475569] hover:bg-white',
+                  )}
+                >
+                  {Icon && <Icon className="size-3.5" />}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {sideTab === 'book' ? (
@@ -721,14 +985,14 @@ export function BookCertificateStudioPanel({
                 <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                   <span>
-                    Certificates are issued in English. Transliterate non-English characters into Roman English below for clean typography.
+                    Certificates render in English typography. Transliterate non-Latin text into Roman English below.
                   </span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
-                  label="Author Name (English)"
+                  label="Author Name (Auto-filled)"
                   value={record.authorDisplayName}
                   onChange={(e) =>
                     setRecord((prev) => ({ ...prev, authorDisplayName: e.target.value }))
@@ -762,7 +1026,7 @@ export function BookCertificateStudioPanel({
                   onChange={(e) => setRecord((prev) => ({ ...prev, isbn: e.target.value }))}
                 />
                 <Input
-                  label="Edition (Blank to hide)"
+                  label="Edition"
                   placeholder="First Edition"
                   value={record.editionLabel}
                   onChange={(e) =>
@@ -770,7 +1034,7 @@ export function BookCertificateStudioPanel({
                   }
                 />
                 <Input
-                  label="Year (Blank to hide)"
+                  label="Year"
                   placeholder="2026"
                   value={record.publicationYear}
                   onChange={(e) =>
@@ -780,7 +1044,7 @@ export function BookCertificateStudioPanel({
               </div>
 
               <Input
-                label="Format (Leave blank to hide)"
+                label="Format"
                 placeholder="Paperback / Paperback & eBook"
                 value={record.formatLabel}
                 onChange={(e) =>
@@ -791,7 +1055,7 @@ export function BookCertificateStudioPanel({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="text-xs font-semibold text-[#334155]">
-                    English Citation Wording (Blank to hide)
+                    English Citation Wording
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {CERTIFICATE_ENGLISH_PRESETS.map((p) => (
@@ -828,10 +1092,10 @@ export function BookCertificateStudioPanel({
                 <div className="text-xs text-[#475569]">
                   {record.customPdfFileName ? (
                     <span>
-                      Custom PDF attached: <strong className="text-[#0F172A]">{record.customPdfFileName}</strong>
+                      Custom PDF: <strong className="text-[#0F172A]">{record.customPdfFileName}</strong>
                     </span>
                   ) : (
-                    <span>Optional: Upload custom pre-designed PDF override</span>
+                    <span>Optional: Upload pre-designed PDF override</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
@@ -895,6 +1159,95 @@ export function BookCertificateStudioPanel({
                   onClick={() => void persistCertificate('issued')}
                 >
                   {record.status === 'issued' ? 'Save & Update' : 'Issue Certificate'}
+                </Button>
+              </div>
+            </div>
+          ) : sideTab === 'design' ? (
+            <div className="space-y-4 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-3.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#0A2A66]">
+                Choose Design &amp; Font Size for This Book
+              </div>
+
+              <TemplatePickerGrid
+                selected={effectiveTemplate}
+                onSelect={(id) => setRecord((prev) => ({ ...prev, templateIdOverride: id }))}
+              />
+
+              <Select
+                label="University-Degree Font Suite"
+                value={effectiveFontSuite}
+                onValueChange={(v) =>
+                  setRecord((prev) => ({
+                    ...prev,
+                    fontSuiteIdOverride: v as CertificateFontSuiteId,
+                  }))
+                }
+                options={CERTIFICATE_FONT_SUITES.map((s) => ({ value: s.id, label: s.label }))}
+              />
+
+              <FontScaleControls
+                headingPct={clampCertificateScale(
+                  record.headingScaleOverride ?? masterDraft.headingScalePct,
+                  100,
+                )}
+                authorPct={clampCertificateScale(
+                  record.authorNameScaleOverride ?? masterDraft.authorNameScalePct,
+                  108,
+                )}
+                titlePct={clampCertificateScale(
+                  record.bookTitleScaleOverride ?? masterDraft.bookTitleScalePct,
+                  104,
+                )}
+                bodyPct={clampCertificateScale(
+                  record.bodyScaleOverride ?? masterDraft.bodyScalePct,
+                  102,
+                )}
+                onChange={(patch) =>
+                  setRecord((prev) => ({
+                    ...prev,
+                    ...(patch.headingPct !== undefined
+                      ? { headingScaleOverride: patch.headingPct }
+                      : {}),
+                    ...(patch.authorPct !== undefined
+                      ? { authorNameScaleOverride: patch.authorPct }
+                      : {}),
+                    ...(patch.titlePct !== undefined
+                      ? { bookTitleScaleOverride: patch.titlePct }
+                      : {}),
+                    ...(patch.bodyPct !== undefined
+                      ? { bodyScaleOverride: patch.bodyPct }
+                      : {}),
+                  }))
+                }
+              />
+
+              <div className="flex justify-between pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setRecord((prev) => ({
+                      ...prev,
+                      templateIdOverride: undefined,
+                      fontSuiteIdOverride: undefined,
+                      headingScaleOverride: undefined,
+                      authorNameScaleOverride: undefined,
+                      bookTitleScaleOverride: undefined,
+                      bodyScaleOverride: undefined,
+                    }))
+                  }
+                >
+                  Use Master Defaults
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  loading={busy === 'issue'}
+                  onClick={() => void persistCertificate('issued')}
+                >
+                  Save &amp; Issue
                 </Button>
               </div>
             </div>

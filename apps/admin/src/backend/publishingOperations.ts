@@ -732,6 +732,75 @@ export class PublishingOperationsAdapter {
     }>('/author-portal/certificates');
   }
 
+  async listCanonicalAuthorsLookup(): Promise<
+    Array<{ id: string; name: string; penName?: string; email?: string }>
+  > {
+    const [crmRes, dirRes] = await Promise.all([
+      this.request<{
+        items?: Array<{ id: string; name: string; penName?: string; email?: string }>;
+      }>('/crm/authors?limit=100').catch(() => ({ items: [] })),
+      this.request<{
+        items?: Array<{ id: string; name: string; penName?: string; portalEmail?: string }>;
+      }>('/authors').catch(() => ({ items: [] })),
+    ]);
+    const merged = new Map<
+      string,
+      { id: string; name: string; penName?: string; email?: string }
+    >();
+    for (const item of dirRes.items ?? []) {
+      if (item?.id && item.name) {
+        merged.set(item.id, {
+          id: item.id,
+          name: item.name,
+          penName: item.penName,
+          email: item.portalEmail,
+        });
+      }
+    }
+    for (const item of crmRes.items ?? []) {
+      if (item?.id && item.name) {
+        const prev = merged.get(item.id);
+        merged.set(item.id, {
+          id: item.id,
+          name: item.name || prev?.name || '',
+          penName: item.penName || prev?.penName,
+          email: item.email || prev?.email,
+        });
+      }
+    }
+    return Array.from(merged.values());
+  }
+
+  async getCanonicalAuthorLookup(
+    authorId: string,
+  ): Promise<{ id: string; name: string; penName?: string; email?: string } | null> {
+    if (!authorId.trim()) return null;
+    const encoded = encodeURIComponent(authorId.trim());
+    const crmRes = await this.request<{
+      author?: { id: string; name: string; penName?: string; email?: string };
+    }>(`/crm/authors/${encoded}`).catch(() => null);
+    if (crmRes?.author?.name) {
+      return {
+        id: crmRes.author.id,
+        name: crmRes.author.name,
+        penName: crmRes.author.penName,
+        email: crmRes.author.email,
+      };
+    }
+    const profRes = await this.request<{
+      author?: { id: string; name?: string; penName?: string; portalEmail?: string };
+    }>(`/authors/${encoded}/profile`).catch(() => null);
+    if (profRes?.author?.name) {
+      return {
+        id: profRes.author.id,
+        name: profRes.author.name,
+        penName: profRes.author.penName,
+        email: profRes.author.portalEmail,
+      };
+    }
+    return null;
+  }
+
   quoteWebsitePromoCode(input: {
     planId: string;
     planVersion?: string;

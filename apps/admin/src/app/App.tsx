@@ -2245,7 +2245,7 @@ export default function App() {
   const isSingleRecordOpen =
     (effectiveRoute === 'projects' &&
       Boolean(selected) &&
-      !['active', 'needs-attention', 'on-hold', 'completed', 'certificate-setup'].includes(
+      !['active', 'needs-attention', 'on-hold', 'completed', 'certificate-setup', 'studio'].includes(
         selected,
       )) ||
     (effectiveRoute === 'authors' &&
@@ -2698,7 +2698,7 @@ export default function App() {
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading…" />}>
           {activeNonEmptySubmenu &&
           !(route === 'authors' && (selected === 'enquiries' || selected === 'requests')) &&
-          !(route === 'projects' && ['active','needs-attention','on-hold','completed','certificate-setup'].includes(selected)) &&
+          !(route === 'projects' && ['active','needs-attention','on-hold','completed','certificate-setup','studio'].includes(selected)) &&
           (route === 'authors' || route === 'projects') ? (
             <ModuleSubmenuViews
               route={route}

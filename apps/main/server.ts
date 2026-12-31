@@ -96,6 +96,7 @@ async function startServer() {
       '/api/v1/publishing-requests/:id/author-signature',
     ], express.json({limit:'256kb'}));
     app.put(['/api/v1/admin/challenges', '/api/v1/author-portal/challenges/:entryId/writeup'], express.json({limit:'2mb'}));
+    app.put(['/api/v1/certificate-settings', '/api/v1/publishing-certificates/:projectId'], express.json({limit:'2.5mb'}));
     app.use('/api/v1', express.json({
       limit: '64kb',
       verify: (req, _res, buf) => {

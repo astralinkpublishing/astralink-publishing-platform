@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CreditCard,
@@ -13,18 +13,14 @@ import {
 import type { CommercialOperationsAdapter } from '../../../backend/commercialOperations';
 import type {
   AgreementReviewSummary,
+  PaymentAcknowledgment,
   PublishingOperationsAdapter,
 } from '../../../backend/publishingOperations';
-import { ConnectedPayments } from '../../commercial/components/ConnectedCommercial';
-import AgreementPaymentSummaryPanel from '../../commercial/components/AgreementPaymentSummaryPanel';
-import AgreementFinancialRecords from '../../commercial/components/AgreementFinancialRecords';
+import { downloadPaymentAcknowledgmentPdf } from '../../../../../main/src/lib/accountDocumentPdf';
 import type { AuthorDocumentItem } from '../authorAccountModel';
 import type { DemoAgreement } from '../../agreements/agreementModel';
 import type { Project } from '../../projects/projectModel';
-import {
-  RECEIVABLE_STATUS_LABELS,
-  formatInrPaise,
-} from '../../finance/financeModel';
+import { formatInrPaise } from '../../finance/financeModel';
 import type { deriveAuthorPortalFinance } from '../../finance/financeModel';
 import type {
   FinanceGstInvoiceRecord,
@@ -107,7 +103,6 @@ function classifyDocumentCategory(
 export default function PortalMinimalPaymentsDocs({
   connected,
   isAdminPreview = false,
-  unifiedShell = false,
   publishingApi,
   commercialApi,
   connectedPaymentOptions,
@@ -138,10 +133,140 @@ export default function PortalMinimalPaymentsDocs({
   const [payMode, setPayMode] = useState<'full' | 'partial'>('full');
   const [partialRupees, setPartialRupees] = useState('');
   const [payFieldErr, setPayFieldErr] = useState('');
+  const [ackBusyId, setAckBusyId] = useState('');
 
-  // Resolve active book balance incorporating Phase 3B GST Invoices / Transactions
+  const [liveSummary, setLiveSummary] = useState<{
+    loading: boolean;
+    bookTitle: string;
+    projectId: string;
+    agreedPaise: number;
+    paidPaise: number;
+    outstandingPaise: number;
+    checkoutUrl?: string;
+  } | null>(null);
+
+  const [liveAcknowledgments, setLiveAcknowledgments] = useState<
+    Array<{ record: PaymentAcknowledgment; bookTitle: string }>
+  >([]);
+
+  useEffect(() => {
+    if (!connected) {
+      setLiveSummary(null);
+      return;
+    }
+    let alive = true;
+
+    async function loadBalance() {
+      if (selectedConnectedPaymentBook && commercialApi?.configured) {
+        setLiveSummary((prev) => ({
+          loading: true,
+          bookTitle: selectedConnectedPaymentBook.title,
+          projectId: selectedConnectedPaymentBook.id,
+          agreedPaise: prev?.agreedPaise ?? 0,
+          paidPaise: prev?.paidPaise ?? 0,
+          outstandingPaise: prev?.outstandingPaise ?? 0,
+        }));
+        try {
+          const { plan } = await commercialApi.plan(selectedConnectedPaymentBook.id);
+          if (!alive) return;
+          setLiveSummary({
+            loading: false,
+            bookTitle: selectedConnectedPaymentBook.title,
+            projectId: selectedConnectedPaymentBook.id,
+            agreedPaise: plan?.agreedTotalPaise ?? 0,
+            paidPaise: plan?.paidPaise ?? 0,
+            outstandingPaise: plan?.outstandingPaise ?? 0,
+          });
+          return;
+        } catch {
+          if (alive) setLiveSummary(null);
+          return;
+        }
+      }
+
+      if (selectedPaymentReview && publishingApi?.configured) {
+        setLiveSummary((prev) => ({
+          loading: true,
+          bookTitle: selectedPaymentReview.bookTitle,
+          projectId: prev?.projectId ?? '',
+          agreedPaise: prev?.agreedPaise ?? 0,
+          paidPaise: prev?.paidPaise ?? 0,
+          outstandingPaise: prev?.outstandingPaise ?? 0,
+        }));
+        try {
+          const sum = await publishingApi.getAgreementPaymentSummary(
+            selectedPaymentReview.agreementId,
+          );
+          if (!alive) return;
+          const paid = sum.razorpayTestBalance?.paidPaise ?? sum.paidPaise ?? 0;
+          const agreed = sum.agreedTotalPaise ?? 0;
+          const due =
+            sum.razorpayTestBalance?.outstandingPaise ??
+            sum.outstandingPaise ??
+            Math.max(0, agreed - paid);
+          setLiveSummary({
+            loading: false,
+            bookTitle: selectedPaymentReview.bookTitle,
+            projectId: sum.projectId || '',
+            agreedPaise: agreed,
+            paidPaise: paid,
+            outstandingPaise: Math.max(0, due),
+            checkoutUrl:
+              sum.razorpayLink?.checkoutUrl || sum.razorpayTestBalance?.checkoutUrl,
+          });
+          return;
+        } catch {
+          if (alive) setLiveSummary(null);
+          return;
+        }
+      }
+
+      if (alive) setLiveSummary(null);
+    }
+
+    void loadBalance();
+    return () => {
+      alive = false;
+    };
+  }, [
+    connected,
+    selectedConnectedPaymentBook,
+    selectedPaymentReview,
+    commercialApi,
+    publishingApi,
+    authorGstInvoices.length,
+  ]);
+
+  useEffect(() => {
+    if (!connected || !publishingApi?.configured || executedConnectedReviews.length === 0) {
+      setLiveAcknowledgments([]);
+      return;
+    }
+    let alive = true;
+    void Promise.all(
+      executedConnectedReviews.slice(0, 8).map(async (rev) => {
+        try {
+          const res = await publishingApi.financialRecords(rev.agreementId);
+          return (res.items ?? []).map((item) => ({
+            record: item,
+            bookTitle: rev.bookTitle,
+          }));
+        } catch {
+          return [];
+        }
+      }),
+    ).then((groups) => {
+      if (alive) setLiveAcknowledgments(groups.flat());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [connected, publishingApi, executedConnectedReviews]);
+
   const activePayBookId =
-    selectedConnectedPaymentBook?.id || selectedFinance?.projectId || '';
+    (connected ? liveSummary?.projectId || selectedConnectedPaymentBook?.id : undefined) ||
+    selectedFinance?.projectId ||
+    '';
 
   const phase3bPaidForBook = useMemo(
     () =>
@@ -149,58 +274,76 @@ export default function PortalMinimalPaymentsDocs({
         ? authorFinanceTransactions
             .filter((t) => t.projectId === activePayBookId)
             .reduce((s, t) => s + t.amountPaise, 0)
-        : 0,
+        : authorFinanceTransactions.reduce((s, t) => s + t.amountPaise, 0),
     [activePayBookId, authorFinanceTransactions],
   );
 
-  const effectiveBalance = useMemo(() => {
+  const displayBalance = useMemo(() => {
+    if (connected) {
+      if (!liveSummary && authorFinanceTransactions.length === 0) return null;
+      const baseAgreed =
+        (activePayBookId ? packageOverridesPaise[activePayBookId] : undefined) ??
+        liveSummary?.agreedPaise ??
+        0;
+      const paid = Math.max(liveSummary?.paidPaise ?? 0, phase3bPaidForBook);
+      const total = Math.max(baseAgreed, paid);
+      const due =
+        liveSummary && phase3bPaidForBook === 0
+          ? liveSummary.outstandingPaise
+          : Math.max(0, total - paid);
+      return {
+        loading: Boolean(liveSummary?.loading),
+        projectId: activePayBookId,
+        bookTitle:
+          liveSummary?.bookTitle ||
+          selectedConnectedPaymentBook?.title ||
+          selectedPaymentReview?.bookTitle ||
+          'Publishing Package',
+        totalPaise: total,
+        paidPaise: paid,
+        duePaise: due,
+        checkoutUrl: liveSummary?.checkoutUrl,
+      };
+    }
+
     if (!selectedFinance && !activePayBookId) return null;
     const baseAgreed =
       (activePayBookId ? packageOverridesPaise[activePayBookId] : undefined) ??
       selectedFinance?.agreedPaise ??
       0;
-    const baseReceived = (selectedFinance?.receivedPaise ?? 0) + phase3bPaidForBook;
-    const agreedPaise = Math.max(baseReceived, baseAgreed);
-    const outstandingPaise = Math.max(0, agreedPaise - baseReceived);
+    const paid = (selectedFinance?.receivedPaise ?? 0) + phase3bPaidForBook;
+    const total = Math.max(paid, baseAgreed);
+    const due = Math.max(0, total - paid);
     return {
+      loading: false,
       projectId: activePayBookId,
-      bookTitle:
-        selectedConnectedPaymentBook?.title || selectedFinance?.bookTitle || 'Publishing Package',
-      agreementRef: selectedFinance?.agreementRef || '',
-      agreedPaise,
-      receivedPaise: baseReceived,
-      outstandingPaise,
-      status:
-        agreedPaise > 0 && outstandingPaise === 0
-          ? ('paid' as const)
-          : baseReceived > 0 && outstandingPaise > 0
-            ? ('partially_paid' as const)
-            : selectedFinance?.status ?? ('unpaid' as const),
+      bookTitle: selectedFinance?.bookTitle || 'Publishing Package',
+      totalPaise: total,
+      paidPaise: paid,
+      duePaise: due,
+      checkoutUrl: undefined,
     };
   }, [
-    selectedFinance,
+    connected,
+    liveSummary,
+    authorFinanceTransactions.length,
     activePayBookId,
     packageOverridesPaise,
     phase3bPaidForBook,
     selectedConnectedPaymentBook,
+    selectedPaymentReview,
+    selectedFinance,
   ]);
 
   const vaultRows = useMemo<VaultRow[]>(() => {
     const list: VaultRow[] = [];
 
-    // 1. Auto-Generated 18% GST Tax Invoices & Non-GST Payment Receipts (Phase 3B)
     for (const inv of authorGstInvoices) {
-      const taxLabel =
-        inv.documentKind === 'payment_receipt'
-          ? 'Payment Receipt (Non-GST)'
-          : inv.supplyType === 'intra_state'
-            ? `18% GST Invoice (CGST 9% + SGST 9%)`
-            : `18% GST Invoice (IGST 18%)`;
       list.push({
         key: `gst-inv:${inv.id}`,
         category: 'invoices',
         title: `${inv.documentKind === 'tax_invoice' ? 'GST Tax Invoice' : 'Payment Receipt'} — ${inv.bookTitle}`,
-        subtitle: `${taxLabel} · Paid ${formatInrPaise(inv.grandTotalPaise)} on ${inv.issuedAt.slice(0, 10)}`,
+        subtitle: `${formatInrPaise(inv.grandTotalPaise)} · ${inv.issuedAt.slice(0, 10)}`,
         badge: inv.invoiceNumber,
         busyKey: inv.id,
         onDownload:
@@ -210,18 +353,34 @@ export default function PortalMinimalPaymentsDocs({
       });
     }
 
-    // 2. Issued Publishing Certificates (Phase 1)
+    for (const { record, bookTitle } of liveAcknowledgments) {
+      list.push({
+        key: `ack:${record.id}`,
+        category: 'invoices',
+        title: `Payment Receipt — ${bookTitle}`,
+        subtitle: `${formatInrPaise(record.amountPaise)} · ${record.recordedAt.slice(0, 10)}`,
+        busyKey: `ack:${record.id}`,
+        onDownload:
+          !isAdminPreview && publishingApi
+            ? () => {
+                setAckBusyId(`ack:${record.id}`);
+                void publishingApi
+                  .financialRecord(record.agreementId, record.id)
+                  .then((fresh) =>
+                    downloadPaymentAcknowledgmentPdf(fresh, record.agreementId, record.id),
+                  )
+                  .finally(() => setAckBusyId(''));
+              }
+            : undefined,
+      });
+    }
+
     for (const cert of authorCertificates) {
       list.push({
         key: `pub-cert:${cert.certificateId}`,
         category: 'certificates',
         title: `Publishing Certificate — ${cert.bookDisplayTitle}`,
-        subtitle: [
-          cert.authorDisplayName,
-          cert.isbn ? `ISBN ${cert.isbn}` : '',
-          cert.formatLabel,
-          cert.publicationYear,
-        ]
+        subtitle: [cert.authorDisplayName, cert.isbn ? `ISBN ${cert.isbn}` : '', cert.publicationYear]
           .filter(Boolean)
           .join(' · '),
         badge: cert.certificateId,
@@ -233,7 +392,6 @@ export default function PortalMinimalPaymentsDocs({
       });
     }
 
-    // 3. Signed Agreements & ISBN Certificates (Excluding Royalties)
     for (const item of documents) {
       const cat = classifyDocumentCategory(item);
       if (cat === 'exclude') continue;
@@ -257,10 +415,7 @@ export default function PortalMinimalPaymentsDocs({
         } else if (anyItem.connectedAgreementId && agreementRev) {
           busyKey = `conn-ag:${anyItem.connectedAgreementId}`;
           onDownload = () =>
-            onDownloadConnectedAgreement(
-              anyItem.connectedAgreementId!,
-              agreementRev,
-            );
+            onDownloadConnectedAgreement(anyItem.connectedAgreementId!, agreementRev);
         } else if (item.agreement) {
           busyKey = item.agreement.id;
           onDownload = () => onDownloadLocalAgreement(item.agreement!);
@@ -276,7 +431,7 @@ export default function PortalMinimalPaymentsDocs({
           cat === 'certificates' && !item.title.toLowerCase().includes('certificate')
             ? `ISBN Certificate — ${bookTitle || item.title}`
             : `${item.title}${bookTitle && !item.title.includes(bookTitle) ? ` — ${bookTitle}` : ''}`,
-        subtitle: item.subtitle || bookTitle || 'Official PDF Record',
+        subtitle: item.subtitle || bookTitle || 'PDF Document',
         busyKey,
         onDownload,
       });
@@ -285,10 +440,12 @@ export default function PortalMinimalPaymentsDocs({
     return list;
   }, [
     authorGstInvoices,
+    liveAcknowledgments,
     authorCertificates,
     authorCertMaster,
     documents,
     isAdminPreview,
+    publishingApi,
     onDownloadGstInvoice,
     onDownloadPublishingCertificate,
     onDownloadIsbnCertificate,
@@ -300,12 +457,10 @@ export default function PortalMinimalPaymentsDocs({
     () => ({
       all: vaultRows.length,
       agreements: vaultRows.filter((r) => r.category === 'agreements').length,
-      invoices:
-        vaultRows.filter((r) => r.category === 'invoices').length +
-        (connected && publishingApi?.configured ? executedConnectedReviews.length : 0),
+      invoices: vaultRows.filter((r) => r.category === 'invoices').length,
       certificates: vaultRows.filter((r) => r.category === 'certificates').length,
     }),
-    [vaultRows, connected, publishingApi, executedConnectedReviews.length],
+    [vaultRows],
   );
 
   const visibleRows = useMemo(
@@ -313,35 +468,38 @@ export default function PortalMinimalPaymentsDocs({
     [vaultRows, docTab],
   );
 
-  const showConnectedPicker =
-    connected &&
-    (connectedPaymentOptions.length > 1 ||
-      (connectedPaymentOptions.length === 1 && !connectedPaymentSelection));
+  const pickerOptions = connected
+    ? connectedPaymentOptions
+    : authorFinanceRecords.map((f) => ({ value: f.projectId, label: f.bookTitle }));
+  const pickerValue = connected
+    ? (connectedPaymentSelection ?? '')
+    : (selectedFinance?.projectId ?? '');
 
   async function triggerQuickPay() {
-    if (!onPayPackageDue || !effectiveBalance || !effectiveBalance.projectId) return;
+    if (!onPayPackageDue || !displayBalance) return;
+    const targetProjectId =
+      displayBalance.projectId || selectedConnectedPaymentBook?.id || '';
+    if (!targetProjectId) return;
+
     setPayFieldErr('');
     const targetPaise =
-      payMode === 'full'
-        ? effectiveBalance.outstandingPaise
+      payMode === 'full' && displayBalance.duePaise > 0
+        ? displayBalance.duePaise
         : Math.round((Number(partialRupees) || 0) * 100);
 
     if (targetPaise < 100) {
-      setPayFieldErr('Enter a valid amount (minimum ₹1).');
+      setPayFieldErr('Enter at least ₹1.');
       return;
     }
-    if (
-      effectiveBalance.outstandingPaise > 0 &&
-      targetPaise > effectiveBalance.outstandingPaise
-    ) {
-      setPayFieldErr('Amount cannot exceed the remaining due balance.');
+    if (displayBalance.duePaise > 0 && targetPaise > displayBalance.duePaise) {
+      setPayFieldErr('Amount cannot exceed pending dues.');
       return;
     }
 
     await onPayPackageDue({
-      projectId: effectiveBalance.projectId,
+      projectId: targetProjectId,
       amountPaise: targetPaise,
-      packageAgreedPaise: effectiveBalance.agreedPaise || undefined,
+      packageAgreedPaise: displayBalance.totalPaise || undefined,
     });
     setPartialRupees('');
   }
@@ -351,198 +509,91 @@ export default function PortalMinimalPaymentsDocs({
 
   return (
     <div className="mx-auto w-full max-w-[1040px] space-y-5" data-testid="portal-payments-view">
-      {/* ================================================================= */}
-      {/* BLOCK 1: COMPACT REMAINING DUE & RAZORPAY STRIP (Zero Workflow)   */}
-      {/* ================================================================= */}
-      <section aria-label="Package balance and remaining due" className={cardClass}>
+      {/* BLOCK 1: CLEAN 3-NUMBER SUMMARY (Total Amount · Paid · Pending Dues) */}
+      <section aria-label="Payment balance" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
               <IndianRupee className="size-4" />
             </span>
-            <h1 className="text-sm font-semibold text-[#0F172A]">Payment Balance &amp; Dues</h1>
+            <h1 className="text-sm font-semibold text-[#0F172A]">
+              {displayBalance ? displayBalance.bookTitle : 'Payments'}
+            </h1>
           </div>
 
-          {showConnectedPicker && (
-            <div className="w-64">
-              <Select
-                aria-label="Choose a book or agreement"
-                value={connectedPaymentSelection ?? ''}
-                onValueChange={onSelectPaymentTarget}
-                options={connectedPaymentOptions}
+          <div className="flex items-center gap-2">
+            {displayBalance && !displayBalance.loading && (
+              <Status
+                tone={
+                  displayBalance.duePaise === 0 && displayBalance.totalPaise > 0
+                    ? 'success'
+                    : displayBalance.duePaise > 0
+                      ? 'warning'
+                      : 'neutral'
+                }
+                label={
+                  displayBalance.duePaise === 0 && displayBalance.totalPaise > 0
+                    ? 'Paid'
+                    : displayBalance.duePaise > 0
+                      ? 'Payment Due'
+                      : 'No Dues'
+                }
               />
-            </div>
-          )}
-
-          {!connected && authorFinanceRecords.length > 1 && (
-            <div className="w-64">
-              <Select
-                aria-label="Choose a book"
-                value={selectedFinance?.projectId ?? ''}
-                onValueChange={onSelectPaymentTarget}
-                options={authorFinanceRecords.map((f) => ({
-                  value: f.projectId,
-                  label: f.bookTitle,
-                }))}
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="p-5">
-          {connected ? (
-            <div className="space-y-4">
-              {connectedPaymentOptions.length > 0 && !connectedPaymentSelection && (
-                <p role="status" className="text-xs font-medium text-[#B45309]">
-                  This payment record is unavailable. Choose a record below.
-                </p>
-              )}
-
-              {selectedPaymentReview && publishingApi?.configured && (
-                <div key={selectedPaymentReview.agreementId} className="space-y-3">
-                  <div className="text-sm font-semibold text-[#0F172A]">
-                    {selectedPaymentReview.bookTitle} · {selectedPaymentReview.planName}
-                  </div>
-                  <AgreementPaymentSummaryPanel
-                    load={() =>
-                      publishingApi.getAgreementPaymentSummary(selectedPaymentReview.agreementId)
-                    }
-                    sandboxApi={publishingApi}
-                    compact
-                    renderProgress={() => null}
-                  />
-                </div>
-              )}
-
-              {selectedConnectedPaymentBook && commercialApi?.configured && (
-                <div key={selectedConnectedPaymentBook.id} className="space-y-3">
-                  <div className="text-sm font-semibold text-[#0F172A]">
-                    {selectedConnectedPaymentBook.title}
-                  </div>
-                  <ConnectedPayments
-                    key={selectedConnectedPaymentBook.id}
-                    api={commercialApi}
-                    projectId={selectedConnectedPaymentBook.id}
-                    publishingApi={publishingApi}
-                    author
-                  />
-                </div>
-              )}
-
-              {/* Razorpay Direct Full / Partial Checkout Bar for Connected Book */}
-              {!isAdminPreview &&
-                razorpayConfigured &&
-                onPayPackageDue &&
-                selectedConnectedPaymentBook && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <CreditCard className="size-4 text-[#0A2A66]" />
-                      <span className="text-xs font-bold text-[#0F172A]">
-                        Pay Online (UPI / Card / NetBanking) &amp; Get Instant GST Invoice:
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        placeholder="Enter ₹ amount"
-                        value={partialRupees}
-                        onChange={(e) => setPartialRupees(e.target.value)}
-                        className="h-9 w-36 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold tabular-nums text-[#0F172A]"
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        loading={payingOnline}
-                        onClick={async () => {
-                          const amt = Math.round((Number(partialRupees) || 0) * 100);
-                          if (amt < 100) {
-                            setPayFieldErr('Enter at least ₹1 to proceed.');
-                            return;
-                          }
-                          setPayFieldErr('');
-                          await onPayPackageDue({
-                            projectId: selectedConnectedPaymentBook.id,
-                            amountPaise: amt,
-                          });
-                          setPartialRupees('');
-                        }}
-                      >
-                        Pay via Razorpay
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-              {payFieldErr && (
-                <p role="alert" className="text-xs font-semibold text-[#991B1B]">
-                  {payFieldErr}
-                </p>
-              )}
-
-              {!connectedPaymentOptions.length && (
-                <p role="status" className="text-sm text-[#64748B]">
-                  {publishingApi?.configured || commercialApi?.configured
-                    ? 'No pending publishing fee balance right now.'
-                    : 'Payment service unavailable.'}
-                </p>
-              )}
-            </div>
-          ) : effectiveBalance && selectedFinance ? (
-            <div className="space-y-4" data-testid="author-portal-finance">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-base font-bold text-[#0F172A]">
-                    {effectiveBalance.bookTitle}
-                  </div>
-                  <div className="text-xs text-[#64748B]">{effectiveBalance.agreementRef}</div>
-                </div>
-                <Status
-                  tone={
-                    effectiveBalance.status === 'paid'
-                      ? 'success'
-                      : effectiveBalance.status === 'overdue'
-                        ? 'danger'
-                        : effectiveBalance.status === 'partially_paid'
-                          ? 'warning'
-                          : 'neutral'
-                  }
-                  label={RECEIVABLE_STATUS_LABELS[effectiveBalance.status]}
+            )}
+            {pickerOptions.length > 1 && (
+              <div className="w-56">
+                <Select
+                  aria-label="Select book"
+                  value={pickerValue}
+                  onValueChange={onSelectPaymentTarget}
+                  options={pickerOptions}
                 />
               </div>
+            )}
+          </div>
+        </div>
 
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] p-4 tabular-nums sm:grid-cols-3">
-                <div>
-                  <div className="text-xs font-medium text-[#64748B]">Total Package</div>
-                  <div className="mt-0.5 text-xl font-bold text-[#0F172A]">
-                    {formatInrPaise(effectiveBalance.agreedPaise)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-[#64748B]">Paid</div>
-                  <div className="mt-0.5 text-xl font-bold text-[#166534]">
-                    {formatInrPaise(effectiveBalance.receivedPaise)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs font-medium text-[#64748B]">Remaining Due</div>
-                  <div
-                    className={cn(
-                      'mt-0.5 text-xl font-bold',
-                      effectiveBalance.outstandingPaise > 0 ? 'text-[#AD5528]' : 'text-[#0A2A66]',
-                    )}
-                  >
-                    {formatInrPaise(effectiveBalance.outstandingPaise)}
-                  </div>
-                </div>
+        <div className="p-5 space-y-4" data-testid="author-portal-finance">
+          <div className="grid grid-cols-1 gap-3 tabular-nums sm:grid-cols-3">
+            <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3.5">
+              <div className="text-xs font-medium text-[#64748B]">Total Amount</div>
+              <div className="mt-1 text-2xl font-bold text-[#0F172A]">
+                {formatInrPaise(displayBalance?.totalPaise ?? 0)}
               </div>
+            </div>
 
-              {/* Full or Partial Online Payment Bar */}
-              {!isAdminPreview &&
-                effectiveBalance.outstandingPaise > 0 &&
-                onPayPackageDue && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] bg-[#EEF3FB]/65 p-3.5">
+            <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3.5">
+              <div className="text-xs font-medium text-[#64748B]">Paid</div>
+              <div className="mt-1 text-2xl font-bold text-[#166534]">
+                {formatInrPaise(displayBalance?.paidPaise ?? 0)}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3.5">
+              <div className="text-xs font-medium text-[#64748B]">Pending Dues</div>
+              <div
+                className={cn(
+                  'mt-1 text-2xl font-bold',
+                  (displayBalance?.duePaise ?? 0) > 0 ? 'text-[#B45309]' : 'text-[#0A2A66]',
+                )}
+              >
+                {formatInrPaise(displayBalance?.duePaise ?? 0)}
+              </div>
+            </div>
+          </div>
+
+          {!isAdminPreview &&
+            displayBalance &&
+            displayBalance.duePaise > 0 &&
+            (((!connected || razorpayConfigured) &&
+              onPayPackageDue &&
+              Boolean(displayBalance.projectId)) ||
+              Boolean(displayBalance.checkoutUrl)) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] bg-[#EEF3FB]/60 p-3.5">
+                {(!connected || razorpayConfigured) &&
+                onPayPackageDue &&
+                displayBalance.projectId ? (
+                  <>
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex rounded-xl bg-white p-1 ring-1 ring-[#CBD5E1]">
                         <button
@@ -555,7 +606,7 @@ export default function PortalMinimalPaymentsDocs({
                               : 'text-[#475569] hover:text-[#0F172A]',
                           )}
                         >
-                          Full Due ({formatInrPaise(effectiveBalance.outstandingPaise)})
+                          Full ({formatInrPaise(displayBalance.duePaise)})
                         </button>
                         <button
                           type="button"
@@ -567,7 +618,7 @@ export default function PortalMinimalPaymentsDocs({
                               : 'text-[#475569] hover:text-[#0F172A]',
                           )}
                         >
-                          Installment / Partial
+                          Partial
                         </button>
                       </div>
 
@@ -575,10 +626,10 @@ export default function PortalMinimalPaymentsDocs({
                         <input
                           type="number"
                           min={1}
-                          placeholder="Amount (₹)"
+                          placeholder="₹ Amount"
                           value={partialRupees}
                           onChange={(e) => setPartialRupees(e.target.value)}
-                          className="h-9 w-36 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold tabular-nums text-[#0F172A]"
+                          className="h-9 w-32 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold tabular-nums text-[#0F172A]"
                         />
                       )}
                     </div>
@@ -591,69 +642,33 @@ export default function PortalMinimalPaymentsDocs({
                       leadingIcon={<CreditCard className="size-3.5" />}
                       onClick={() => void triggerQuickPay()}
                     >
-                      Pay Now &amp; Get GST Invoice
+                      Pay Now
                     </Button>
-                  </div>
-                )}
+                  </>
+                ) : displayBalance.checkoutUrl ? (
+                  <a
+                    href={displayBalance.checkoutUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#0A2A66] px-4 py-2 text-xs font-bold text-white hover:bg-[#14377A]"
+                  >
+                    <CreditCard className="size-3.5" />
+                    <span>Pay {formatInrPaise(displayBalance.duePaise)}</span>
+                  </a>
+                ) : null}
+              </div>
+            )}
 
-              {payFieldErr && (
-                <p role="alert" className="text-xs font-semibold text-[#991B1B]">
-                  {payFieldErr}
-                </p>
-              )}
-
-              {selectedFinance.installments.length > 0 && (
-                <ul className="divide-y divide-[#EEF2F6] text-xs tabular-nums">
-                  {selectedFinance.installments.map((inst) => (
-                    <li
-                      key={inst.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                    >
-                      <div>
-                        <span className="font-semibold text-[#0F172A]">{inst.label}</span>
-                        <span className="ml-2 text-[#64748B]">Due {inst.dueDate}</span>
-                      </div>
-                      <div className="flex items-center gap-2.5">
-                        <Status
-                          tone={
-                            inst.status === 'paid'
-                              ? 'success'
-                              : inst.status === 'overdue'
-                                ? 'danger'
-                                : inst.status === 'partial'
-                                  ? 'warning'
-                                  : 'neutral'
-                          }
-                          label={
-                            inst.status === 'paid'
-                              ? 'Paid'
-                              : inst.status === 'overdue'
-                                ? 'Overdue'
-                                : inst.status === 'partial'
-                                  ? 'Partially paid'
-                                  : 'Pending'
-                          }
-                          inline
-                        />
-                        <strong className="text-sm text-[#0F172A]">
-                          {formatInrPaise(inst.amountPaise)}
-                        </strong>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <p className="text-sm text-[#64748B]">No publishing fee balance due.</p>
+          {payFieldErr && (
+            <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+              {payFieldErr}
+            </p>
           )}
         </div>
       </section>
 
-      {/* ================================================================= */}
-      {/* BLOCK 2: DIRECT 1-CLICK PDF VAULT (Agreements, GST Invoices, Certs)*/}
-      {/* ================================================================= */}
-      <section aria-label="Signed agreements and documents" className={cardClass}>
+      {/* BLOCK 2: DIRECT PDF RECORDS (Agreements · Invoices · Certificates) */}
+      <section aria-label="Documents and certificates" className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
@@ -662,27 +677,16 @@ export default function PortalMinimalPaymentsDocs({
             <h2 className="text-sm font-semibold text-[#0F172A]">Documents &amp; Certificates</h2>
           </div>
 
-          {unifiedShell && (
-            <a
-              href="/account?accountTab=documents"
-              className="text-xs font-semibold text-[#0A2A66] hover:underline"
-            >
-              All GST Invoices →
-            </a>
-          )}
-        </div>
-
-        <div className="border-b border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3">
           <div
             role="tablist"
             aria-label="Filter documents"
-            className="inline-flex flex-wrap gap-1.5 rounded-xl bg-[#EEF2F6] p-1"
+            className="inline-flex flex-wrap gap-1 rounded-xl bg-white p-1 ring-1 ring-[#DCE4EF]"
           >
             {(
               [
                 { id: 'all', label: 'All', count: counts.all },
                 { id: 'agreements', label: 'Agreements', count: counts.agreements },
-                { id: 'invoices', label: 'Invoices & Receipts', count: counts.invoices },
+                { id: 'invoices', label: 'Invoices', count: counts.invoices },
                 { id: 'certificates', label: 'Certificates', count: counts.certificates },
               ] as const
             ).map((pill) => {
@@ -695,17 +699,17 @@ export default function PortalMinimalPaymentsDocs({
                   aria-selected={active}
                   onClick={() => setDocTab(pill.id)}
                   className={cn(
-                    'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition cursor-pointer',
+                    'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer',
                     active
-                      ? 'bg-[#0A2A66] text-white shadow-xs'
-                      : 'text-[#475569] hover:bg-white hover:text-[#0F172A]',
+                      ? 'bg-[#0A2A66] text-white'
+                      : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]',
                   )}
                 >
                   <span>{pill.label}</span>
                   <span
                     className={cn(
                       'rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums',
-                      active ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#475569]',
+                      active ? 'bg-white/20 text-white' : 'bg-[#EEF2F6] text-[#475569]',
                     )}
                   >
                     {pill.count}
@@ -716,16 +720,8 @@ export default function PortalMinimalPaymentsDocs({
           </div>
         </div>
 
-        {visibleRows.length === 0 &&
-        !(
-          (docTab === 'all' || docTab === 'invoices') &&
-          connected &&
-          publishingApi?.configured &&
-          executedConnectedReviews.length > 0
-        ) ? (
-          <div className="p-8 text-center text-sm text-[#64748B]">
-            No documents in this category yet.
-          </div>
+        {visibleRows.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#64748B]">No documents available yet.</div>
         ) : (
           <ul className="divide-y divide-[#EEF2F6]">
             {visibleRows.map((row) => {
@@ -741,19 +737,19 @@ export default function PortalMinimalPaymentsDocs({
               return (
                 <li
                   key={row.key}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-[#FAFBFD]"
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-[#FAFBFD]"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-[#EEF3FB] text-[#0A2A66]">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EEF3FB] text-[#0A2A66]">
                       <RowIcon className="size-4" />
                     </span>
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong className="break-words text-sm font-semibold text-[#0F172A]">
                           {row.title}
                         </strong>
                         {row.badge && (
-                          <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0A2A66]">
+                          <span className="rounded-full bg-[#EEF3FB] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0A2A66]">
                             {row.badge}
                           </span>
                         )}
@@ -779,11 +775,11 @@ export default function PortalMinimalPaymentsDocs({
                         type="button"
                         size="sm"
                         variant="secondary"
-                        loading={downloadingId === row.busyKey}
+                        loading={downloadingId === row.busyKey || ackBusyId === row.busyKey}
                         leadingIcon={<Download className="size-3.5" />}
                         onClick={row.onDownload}
                       >
-                        Download PDF
+                        PDF
                       </Button>
                     )}
                   </div>
@@ -792,29 +788,6 @@ export default function PortalMinimalPaymentsDocs({
             })}
           </ul>
         )}
-
-        {(docTab === 'all' || docTab === 'invoices') &&
-          connected &&
-          publishingApi?.configured &&
-          executedConnectedReviews.length > 0 && (
-            <section
-              aria-label="Recorded payment documents"
-              className="space-y-3 border-t border-[#EEF2F6] bg-[#FAFBFD] px-5 py-4"
-            >
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                Invoices &amp; Payment Records
-              </div>
-              {executedConnectedReviews.map((rev) => (
-                <div
-                  key={rev.agreementId}
-                  className="rounded-xl border border-[#DCE4EF] bg-white p-3.5 space-y-2"
-                >
-                  <div className="text-xs font-semibold text-[#0F172A]">{rev.bookTitle}</div>
-                  <AgreementFinancialRecords api={publishingApi} agreementId={rev.agreementId} />
-                </div>
-              ))}
-            </section>
-          )}
       </section>
     </div>
   );

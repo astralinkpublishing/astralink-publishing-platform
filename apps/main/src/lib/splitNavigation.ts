@@ -4,7 +4,7 @@ export const pagePaths: Record<PageId, string> = {
   home: '/', plans: '/plans', bookstore: '/bookstore/', authors: '/authors',
   process: '/process', about: '/about', faq: '/faq', contact: '/contact',
   publish: '/publish', account: '/account', portal: '/author-portal', admin: '/mission-control',
-  agreement: '/agreement', privacy: '/privacy', terms: '/terms',
+  agreement: '/agreement', privacy: '/privacy', terms: '/terms', verify: '/verify',
 };
 
 export const movedApps = {

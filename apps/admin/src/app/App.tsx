@@ -149,6 +149,22 @@ const FinanceWorkspace = lazy(() => import('../features/finance/FinanceWorkspace
 const FinanceRoyaltyIncomePanel = lazy(
   () => import('../features/finance/FinanceRoyaltyIncomePanel'),
 );
+const CertificateMasterSetupLazy = lazy(() =>
+  import('../features/certificates/CertificateStudio').then((m) => ({
+    default: m.CertificateMasterSetupView,
+  })),
+);
+import {
+  DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+  readPreviewBookCertificates,
+  readPreviewCertificateMasterSettings,
+  writePreviewBookCertificate,
+  writePreviewCertificateMasterSettings,
+} from '../features/certificates/certificateModel';
+import type {
+  BookCertificateRecord,
+  CertificateMasterSettings,
+} from '../features/certificates/certificateModel';
 import {
   deriveStatementFinancialSplit,
   readPreviewBookRoyaltyConfigs,
@@ -750,6 +766,12 @@ export default function App() {
   const [royaltyBookConfigs, setRoyaltyBookConfigs] = useState<BookRoyaltyConfigMap>(() =>
     readPreviewBookRoyaltyConfigs(),
   );
+  const [certMasterSettings, setCertMasterSettings] = useState<CertificateMasterSettings>(() =>
+    readPreviewCertificateMasterSettings(),
+  );
+  const [bookCertificates, setBookCertificates] = useState<Record<string, BookCertificateRecord>>(
+    () => readPreviewBookCertificates(),
+  );
   const [support, setSupport] = useState<SupportState>([]);
   const [submissions, setSubmissions] = useState<AuthorSubmissionsState>(
     createEmptySubmissionsState,
@@ -1145,6 +1167,59 @@ export default function App() {
       alive = false;
     };
   }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setCertMasterSettings(readPreviewCertificateMasterSettings());
+        setBookCertificates(readPreviewBookCertificates());
+      }
+      return;
+    }
+    let alive = true;
+    void Promise.all([
+      publishingApi.getCertificateMasterSettings().catch(() => ({ settings: null })),
+      publishingApi.listStaffBookCertificates().catch(() => ({ items: [] })),
+    ]).then(([masterRes, certsRes]) => {
+      if (!alive) return;
+      if (masterRes?.settings) {
+        setCertMasterSettings({ ...DEFAULT_CERTIFICATE_MASTER_SETTINGS, ...masterRes.settings });
+      }
+      if (Array.isArray(certsRes?.items)) {
+        const map: Record<string, BookCertificateRecord> = {};
+        for (const item of certsRes.items) {
+          if (item?.projectId) map[item.projectId] = item;
+        }
+        setBookCertificates(map);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSaveCertificateMasterSettings = async (next: CertificateMasterSettings) => {
+    if (isPreviewMode) {
+      setCertMasterSettings(next);
+      writePreviewCertificateMasterSettings(next);
+      return;
+    }
+    const saved = await publishingApi.saveCertificateMasterSettings(next);
+    setCertMasterSettings({ ...DEFAULT_CERTIFICATE_MASTER_SETTINGS, ...saved.settings });
+  };
+
+  const handleSaveBookCertificate = async (
+    next: BookCertificateRecord,
+  ): Promise<BookCertificateRecord> => {
+    if (isPreviewMode) {
+      setBookCertificates((prev) => ({ ...prev, [next.projectId]: next }));
+      writePreviewBookCertificate(next);
+      return next;
+    }
+    const saved = await publishingApi.saveStaffBookCertificate(next.projectId, next);
+    setBookCertificates((prev) => ({ ...prev, [next.projectId]: saved.certificate }));
+    return saved.certificate;
+  };
 
   const handleSaveBookRoyaltyConfig = async (cfg: BookRoyaltyConfig) => {
     if (isPreviewMode) {
@@ -1736,7 +1811,9 @@ export default function App() {
   const isSingleRecordOpen =
     (effectiveRoute === 'projects' &&
       Boolean(selected) &&
-      !['active', 'needs-attention', 'on-hold', 'completed'].includes(selected)) ||
+      !['active', 'needs-attention', 'on-hold', 'completed', 'certificate-setup'].includes(
+        selected,
+      )) ||
     (effectiveRoute === 'authors' &&
       Boolean(selected) &&
       !['enquiries', 'requests', 'onboarding', 'profile-requests', 'account-access', 'communication'].includes(
@@ -2064,6 +2141,12 @@ export default function App() {
                 onSelect: () => navigate('settings', 'agreements'),
               },
               {
+                id: 'certificates',
+                label: 'Certificate Setup',
+                active: selected === 'certificates',
+                onSelect: () => navigate('settings', 'certificates'),
+              },
+              {
                 id: 'publishing-configuration',
                 label: 'Publishing & Plans',
                 active: selected === 'publishing-configuration',
@@ -2086,6 +2169,14 @@ export default function App() {
               save={handleSaveAgreementSettings}
             />
           )}
+          {selected === 'certificates' && !loadingWorkspace && (isConnectedAdmin || isPreviewMode) && (
+            <Suspense fallback={<WorkspaceLoadingFallback label="Loading Certificate Setup…" />}>
+              <CertificateMasterSetupLazy
+                settings={certMasterSettings}
+                onSave={handleSaveCertificateMasterSettings}
+              />
+            </Suspense>
+          )}
           {!selected && (
             <section className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
               <div className="flex items-center gap-2.5 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
@@ -2097,6 +2188,7 @@ export default function App() {
               <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
                 {[
                   { label: 'Appearance & Theme', desc: 'Colour theme and motion preferences', slug: 'appearance' },
+                  { label: 'Certificate Setup', desc: 'Publishing certificate logos, QR & English wording', slug: 'certificates' },
                   { label: 'Connected Apps', desc: 'Website and Sterling Store links', slug: 'integrations' },
                   { label: 'Publishing & Promo Codes', desc: 'Plans, test mode, and promo codes', slug: 'publishing-configuration' },
                   { label: 'Team & Permissions', desc: 'Approved administrator roles', slug: 'team-permissions' },
@@ -2140,7 +2232,7 @@ export default function App() {
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading…" />}>
           {activeNonEmptySubmenu &&
           !(route === 'authors' && (selected === 'enquiries' || selected === 'requests')) &&
-          !(route === 'projects' && ['active','needs-attention','on-hold','completed'].includes(selected)) &&
+          !(route === 'projects' && ['active','needs-attention','on-hold','completed','certificate-setup'].includes(selected)) &&
           (route === 'authors' || route === 'projects') ? (
             <ModuleSubmenuViews
               route={route}
@@ -2196,6 +2288,10 @@ export default function App() {
           ) : route === 'projects' ? (
             <ProjectsWorkspace
               key={sessionKey + (selected === 'new' ? 'new:' + selectedTab : 'projects')}
+              certificateMasterSettings={certMasterSettings}
+              bookCertificates={bookCertificates}
+              onSaveCertificateMasterSettings={handleSaveCertificateMasterSettings}
+              onSaveBookCertificate={handleSaveBookCertificate}
               demo={isPreviewMode}
               previewMode={isPreviewMode}
               externalTools={externalTools}

@@ -16,6 +16,17 @@ import AuthorProfilePage from './AuthorProfilePage';
 import AuthorMyRoyaltiesView from '../royalties/AuthorMyRoyaltiesView';
 import { readPreviewBookRoyaltyConfigs } from '../royalties/royaltySplitAndExport';
 import type { BookRoyaltyConfigMap } from '../royalties/royaltySplitAndExport';
+import {
+  DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+  buildPublicVerificationUrl,
+  readPreviewBookCertificates,
+  readPreviewCertificateMasterSettings,
+} from '../certificates/certificateModel';
+import type {
+  BookCertificateRecord,
+  CertificateMasterSettings,
+} from '../certificates/certificateModel';
+import { downloadPublishingCertificatePdf } from '../certificates/certificateRenderer';
 import { evaluateAuthorProfileCompletion } from '../authors/authorProfileModel';
 import type { AuthorPortalProfilePatch } from '../authors/authorProfileModel';
 import NotificationBell from '../projects/NotificationBell';
@@ -33,8 +44,11 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   BookOpen,
   ChevronDown,
+  Download,
+  ExternalLink,
   FolderOpen,
   Headphones,
   LogOut,
@@ -316,6 +330,12 @@ export default function AuthorPortal({
   const [authorBookConfigs, setAuthorBookConfigs] = useState<BookRoyaltyConfigMap>(() =>
     readPreviewBookRoyaltyConfigs(),
   );
+  const [authorCertificates, setAuthorCertificates] = useState<BookCertificateRecord[]>(() =>
+    Object.values(readPreviewBookCertificates()).filter((c) => c.status === 'issued'),
+  );
+  const [authorCertMaster, setAuthorCertMaster] = useState<CertificateMasterSettings>(() =>
+    readPreviewCertificateMasterSettings(),
+  );
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -418,6 +438,37 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   const effectiveSupport = liveSupportTickets ?? support;
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      setAuthorCertificates(
+        Object.values(readPreviewBookCertificates()).filter(
+          (c) => c.status === 'issued' && c.authorId === effectiveAuthor.id,
+        ),
+      );
+      setAuthorCertMaster(readPreviewCertificateMasterSettings());
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyAuthorCertificates()
+      .then((res) => {
+        if (!alive) return;
+        if (Array.isArray(res?.items)) {
+          setAuthorCertificates(res.items.filter((c) => c.status === 'issued'));
+        }
+        if (res?.masterSettings) {
+          setAuthorCertMaster({
+            ...DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+            ...res.masterSettings,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   useEffect(() => {
     if (!connected || isAdminPreview || !publishingApi?.configured) {
@@ -1733,9 +1784,34 @@ export default function AuthorPortal({
                 Boolean(requestedAgreement && nav === 'agreement');
 
               if (openBookProject?.manualPublication) {
+                const manualBookCert =
+                  authorCertificates.find((c) => c.projectId === openBookProject.id) ?? null;
                 return (
                   <section className="space-y-4">
-                    <Button variant="ghost" onClick={handleBackToBooks}>← All Books</Button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Button variant="ghost" onClick={handleBackToBooks}>← All Books</Button>
+                      {manualBookCert && !isAdminPreview && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={downloadingId === manualBookCert.certificateId}
+                          leadingIcon={<Award className="size-4" />}
+                          onClick={async () => {
+                            setDownloadingId(manualBookCert.certificateId);
+                            try {
+                              await downloadPublishingCertificatePdf(
+                                manualBookCert,
+                                authorCertMaster,
+                              );
+                            } finally {
+                              setDownloadingId('');
+                            }
+                          }}
+                        >
+                          Download Publishing Certificate
+                        </Button>
+                      )}
+                    </div>
                     <h1 className="text-2xl font-semibold">{openBookProject.title}</h1>
                     <p>Published · {openBookProject.editions.map((e) => e.format + ' (' + e.language + ')').join(' · ')}</p>
                     <AuthorMyRoyaltiesView
@@ -2148,6 +2224,133 @@ export default function AuthorPortal({
                     >
                       All account documents &amp; GST invoices →
                     </a>
+                  )}
+                  {(authorCertificates.length > 0 ||
+                    documentsList.some((d) =>
+                      String((d as { category?: string }).category ?? d.id)
+                        .toLowerCase()
+                        .includes('isbn'),
+                    )) && (
+                    <section
+                      aria-label="Official Publishing and ISBN Certificates"
+                      className="overflow-hidden rounded-2xl border border-[#DCE4EF] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-[#DCE4EF] bg-[#EEF3FB] px-5 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="grid size-7 place-items-center rounded-lg bg-[#0A2A66] text-white">
+                            <Award className="size-4" />
+                          </span>
+                          <h2 className="text-sm font-semibold text-[#0F172A]">
+                            Official Certificates (Publishing &amp; ISBN)
+                          </h2>
+                        </div>
+                      </div>
+                      <ul className="divide-y divide-[#EEF2F6]">
+                        {authorCertificates.map((cert) => {
+                          const verifyHref = buildPublicVerificationUrl(
+                            authorCertMaster.verificationBaseUrl,
+                            cert.certificateId,
+                          );
+                          return (
+                            <li
+                              key={cert.certificateId}
+                              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-sm font-semibold text-[#0F172A]">
+                                    Publishing Certificate — {cert.bookDisplayTitle}
+                                  </strong>
+                                  <span className="rounded-full bg-[#EEF3FB] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0A2A66]">
+                                    {cert.certificateId}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#64748B]">
+                                  {[
+                                    cert.authorDisplayName,
+                                    cert.isbn ? `ISBN ${cert.isbn}` : '',
+                                    cert.formatLabel,
+                                    cert.publicationYear,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {authorCertMaster.showQrCode && (
+                                  <a
+                                    href={verifyHref}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0A2A66] hover:bg-[#F8FAFC]"
+                                  >
+                                    <span>Verify</span>
+                                    <ExternalLink className="size-3.5" />
+                                  </a>
+                                )}
+                                {!isAdminPreview && (
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    loading={downloadingId === cert.certificateId}
+                                    leadingIcon={<Download className="size-3.5" />}
+                                    onClick={async () => {
+                                      setDownloadingId(cert.certificateId);
+                                      setError('');
+                                      try {
+                                        await downloadPublishingCertificatePdf(
+                                          cert,
+                                          authorCertMaster,
+                                        );
+                                      } catch {
+                                        setError('Unable to download publishing certificate PDF.');
+                                      } finally {
+                                        setDownloadingId('');
+                                      }
+                                    }}
+                                  >
+                                    Download PDF
+                                  </Button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+
+                        {documentsList
+                          .filter((d) =>
+                            String((d as { category?: string }).category ?? d.id)
+                              .toLowerCase()
+                              .includes('isbn'),
+                          )
+                          .map((isbnDoc) => (
+                            <li
+                              key={`cert-isbn-${isbnDoc.id}`}
+                              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <strong className="text-sm font-semibold text-[#0F172A]">
+                                  ISBN Certificate — {isbnDoc.title}
+                                </strong>
+                                <p className="text-xs text-[#64748B]">
+                                  {isbnDoc.subtitle || 'Official ISBN Allotment Certificate'}
+                                </p>
+                              </div>
+                              {!isAdminPreview && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  loading={downloadingId === isbnDoc.id}
+                                  leadingIcon={<Download className="size-3.5" />}
+                                  onClick={() => void handleIsbnLetterDownload(isbnDoc)}
+                                >
+                                  Download PDF
+                                </Button>
+                              )}
+                            </li>
+                          ))}
+                      </ul>
+                    </section>
                   )}
                   <PortalDocumentsView
                     documents={documentsList}

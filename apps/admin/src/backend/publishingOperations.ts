@@ -693,4 +693,40 @@ export class PublishingOperationsAdapter {
       items: import('../features/royalties/royaltySplitAndExport').BookRoyaltyConfig[];
     }>('/author-portal/royalty-book-configs');
   }
+
+  getCertificateMasterSettings() {
+    return this.request<{
+      settings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
+    }>('/certificate-settings');
+  }
+
+  saveCertificateMasterSettings(
+    settings: import('../features/certificates/certificateModel').CertificateMasterSettings,
+  ) {
+    return this.request<{
+      settings: import('../features/certificates/certificateModel').CertificateMasterSettings;
+    }>('/certificate-settings', 'PUT', settings);
+  }
+
+  listStaffBookCertificates() {
+    return this.request<{
+      items: import('../features/certificates/certificateModel').BookCertificateRecord[];
+    }>('/publishing-certificates');
+  }
+
+  saveStaffBookCertificate(
+    projectId: string,
+    payload: import('../features/certificates/certificateModel').BookCertificateRecord,
+  ) {
+    return this.request<{
+      certificate: import('../features/certificates/certificateModel').BookCertificateRecord;
+    }>(`/publishing-certificates/${encodeURIComponent(projectId)}`, 'PUT', payload);
+  }
+
+  listMyAuthorCertificates() {
+    return this.request<{
+      items: import('../features/certificates/certificateModel').BookCertificateRecord[];
+      masterSettings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
+    }>('/author-portal/certificates');
+  }
 }

@@ -47,6 +47,7 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Store,
   Tag,
   Users,
@@ -173,6 +174,20 @@ const PlansAndOffersWorkspace = lazy(
 const EnquiriesWorkspace = lazy(
   () => import('../features/enquiries/EnquiriesWorkspace'),
 );
+const ChallengesWorkspace = lazy(
+  () => import('../features/challenges/ChallengesWorkspace'),
+);
+import {
+  readPreviewChallengeEntries,
+  readPreviewChallenges,
+  writePreviewChallengeEntries,
+  writePreviewChallenges,
+} from '../features/challenges/challengeModel';
+import type {
+  ChallengeParticipantEntry,
+  ChallengeSubmissionState,
+  WritingChallengeRecord,
+} from '../features/challenges/challengeModel';
 import {
   readPreviewEnquiries,
   readPreviewPlanCatalog,
@@ -809,6 +824,12 @@ export default function App() {
   const [financeLedger, setFinanceLedger] = useState<FinanceLedgerPayload>(() =>
     readPreviewFinanceLedger(),
   );
+  const [writingChallenges, setWritingChallenges] = useState<WritingChallengeRecord[]>(() =>
+    readPreviewChallenges(),
+  );
+  const [challengeEntries, setChallengeEntries] = useState<ChallengeParticipantEntry[]>(() =>
+    readPreviewChallengeEntries(),
+  );
   const [support, setSupport] = useState<SupportState>([]);
   const [submissions, setSubmissions] = useState<AuthorSubmissionsState>(
     createEmptySubmissionsState,
@@ -1384,6 +1405,179 @@ export default function App() {
     }));
   };
 
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setWritingChallenges(readPreviewChallenges());
+        setChallengeEntries(readPreviewChallengeEntries());
+      }
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listStaffChallenges()
+      .then((res) => {
+        if (!alive || !res) return;
+        if (Array.isArray(res.challenges)) setWritingChallenges(res.challenges);
+        if (Array.isArray(res.entries)) setChallengeEntries(res.entries);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSaveWritingChallenge = async (
+    next: WritingChallengeRecord,
+  ): Promise<WritingChallengeRecord | void> => {
+    if (isPreviewMode) {
+      setWritingChallenges((prev) => {
+        const exists = prev.some((c) => c.id === next.id);
+        const updated = exists
+          ? prev.map((c) => (c.id === next.id ? next : c))
+          : [next, ...prev];
+        writePreviewChallenges(updated);
+        return updated;
+      });
+      return next;
+    }
+    const res = await publishingApi.saveStaffChallenge(next);
+    setWritingChallenges((prev) => {
+      const exists = prev.some((c) => c.id === res.challenge.id);
+      return exists
+        ? prev.map((c) => (c.id === res.challenge.id ? res.challenge : c))
+        : [res.challenge, ...prev];
+    });
+    return res.challenge;
+  };
+
+  const handleAddChallengeOfflineEntry = async (
+    challengeId: string,
+    input: {
+      authorName: string;
+      penName?: string;
+      email?: string;
+      phone: string;
+      state?: string;
+      shippingAddress?: string;
+      amountPaidPaise: number;
+      paymentReference: string;
+    },
+  ) => {
+    if (isPreviewMode) {
+      const ch = writingChallenges.find((c) => c.id === challengeId);
+      const nowAt = new Date().toISOString();
+      const newEntry: ChallengeParticipantEntry = {
+        id: `CHE-${Date.now().toString(36).toUpperCase()}`,
+        challengeId,
+        challengeSlug: ch?.slug || challengeId,
+        challengeTitle: ch?.title || 'Writing Challenge',
+        authorName: input.authorName,
+        penName: input.penName || '',
+        email: input.email || '',
+        phone: input.phone,
+        state: input.state || 'Rajasthan',
+        shippingAddress: input.shippingAddress || '',
+        paymentStatus: input.amountPaidPaise > 0 ? 'paid' : 'free',
+        amountPaidPaise: input.amountPaidPaise,
+        paymentMethod: 'offline_upi',
+        paymentReference: input.paymentReference,
+        writeupTitle: '',
+        writeupBody: '',
+        authorShortBio: '',
+        wordCount: 0,
+        submissionState: 'awaiting_submission',
+        expectedPublicationDate: ch?.expectedPublicationDate,
+        joinedAt: nowAt,
+        updatedAt: nowAt,
+      };
+      setChallengeEntries((prev) => {
+        const updated = [newEntry, ...prev];
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.addStaffChallengeOfflineEntry(challengeId, input);
+    setChallengeEntries((prev) => [res.entry, ...prev]);
+  };
+
+  const handleReviewChallengeEntry = async (
+    entryId: string,
+    patch: {
+      submissionState?: ChallengeSubmissionState;
+      editorialNote?: string;
+      courierName?: string;
+      trackingNumber?: string;
+      issueCertificate?: boolean;
+    },
+  ) => {
+    if (isPreviewMode) {
+      const year = new Date().getFullYear();
+      setChallengeEntries((prev) => {
+        const updated = prev.map((e) => {
+          if (e.id !== entryId) return e;
+          const certId =
+            patch.issueCertificate && !e.certificateId
+              ? `AST-CHCERT-${year}-${e.id.slice(-5).toUpperCase()}`
+              : e.certificateId;
+          return {
+            ...e,
+            ...(patch.submissionState ? { submissionState: patch.submissionState } : {}),
+            ...(patch.editorialNote !== undefined ? { editorialNote: patch.editorialNote } : {}),
+            ...(patch.courierName !== undefined ? { courierName: patch.courierName } : {}),
+            ...(patch.trackingNumber !== undefined ? { trackingNumber: patch.trackingNumber } : {}),
+            ...(certId
+              ? {
+                  certificateId: certId,
+                  certificateIssuedAt: e.certificateIssuedAt || new Date().toISOString(),
+                }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return;
+    }
+    const res = await publishingApi.reviewStaffChallengeEntry(entryId, patch);
+    setChallengeEntries((prev) => prev.map((e) => (e.id === entryId ? res.entry : e)));
+  };
+
+  const handleBulkIssueChallengeCertificates = async (
+    challengeId: string,
+  ): Promise<{ issuedCount: number } | void> => {
+    if (isPreviewMode) {
+      const year = new Date().getFullYear();
+      let issuedCount = 0;
+      setChallengeEntries((prev) => {
+        const updated = prev.map((e) => {
+          if (
+            e.challengeId !== challengeId ||
+            e.submissionState !== 'approved' ||
+            e.certificateId
+          ) {
+            return e;
+          }
+          issuedCount += 1;
+          return {
+            ...e,
+            certificateId: `AST-CHCERT-${year}-${e.id.slice(-5).toUpperCase()}`,
+            certificateIssuedAt: new Date().toISOString(),
+          };
+        });
+        writePreviewChallengeEntries(updated);
+        return updated;
+      });
+      return { issuedCount };
+    }
+    const res = await publishingApi.bulkIssueStaffChallengeCertificates(challengeId);
+    const refreshed = await publishingApi.listStaffChallenges();
+    if (Array.isArray(refreshed?.entries)) setChallengeEntries(refreshed.entries);
+    return res;
+  };
+
   const handleSavePlanCatalog = async (next: PlanCatalogConfig) => {
     if (isPreviewMode) {
       setPlanCatalogConfig(next);
@@ -1500,6 +1694,13 @@ export default function App() {
         label: 'Enquiries — Website Consultations & Contact Forms',
         context: 'First-party form inbox with instant email routing',
         href: '#/enquiries',
+        group: 'Subviews',
+      },
+      {
+        id: 'sub:challenges:participants',
+        label: 'Challenges — Co-Author Submissions & Compilation',
+        context: 'Multi-author writing challenges, homepage flyer, and bulk QR certificates',
+        href: '#/challenges/participants',
         group: 'Subviews',
       },
     ];
@@ -1937,6 +2138,7 @@ export default function App() {
 
   const isPlansMode = /^#\/?plans(?:\/|$)/i.test(rawHash);
   const isEnquiriesMode = /^#\/?enquiries(?:\/|$)/i.test(rawHash);
+  const isChallengesMode = /^#\/?challenges(?:\/|$)/i.test(rawHash);
   const isFinanceOtherIncome = /^#\/?(?:finance|commercial)\/(?:royalty-income|other-income)(?:\/|$)/i.test(
     rawHash,
   );
@@ -2086,12 +2288,14 @@ export default function App() {
           ? 'plans'
           : isEnquiriesMode
             ? 'enquiries'
-            : isFinanceMode
+            : isChallengesMode
+              ? 'challenges'
+              : isFinanceMode
               ? 'finance'
               : effectiveRoute
       }
       selected={
-        isPlansMode
+        isPlansMode || isChallengesMode
           ? selected
           : isEnquiriesMode
             ? ''
@@ -2144,6 +2348,13 @@ export default function App() {
             title="Enquiries"
             subtitle="Website consultations, contact messages, and instant email notifications."
             icon={<Inbox size={20} />}
+          />
+        ) : isChallengesMode ? (
+          <AdminModuleHeader
+            key="challenges"
+            title="Writing Challenges"
+            subtitle="Multi-author anthologies, homepage flyer spotlight, write-up compilation, and co-author QR certificates."
+            icon={<Sparkles size={20} />}
           />
         ) : isFinanceMode && !financeRoute.recordProjectId ? (
           <AdminModuleHeader
@@ -2222,6 +2433,22 @@ export default function App() {
             catalog={planCatalogConfig}
             onSaveCatalogSettings={handleSavePlanCatalog}
             onUpdateEnquiry={handleUpdateWebsiteEnquiry}
+          />
+        </Suspense>
+      ) : isChallengesMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Writing Challenges…" />}>
+          <ChallengesWorkspace
+            selectedSubTab={selected}
+            onSelectSubTab={(sub) => {
+              location.hash = sub ? `/challenges/${sub}` : '/challenges';
+            }}
+            challenges={writingChallenges}
+            entries={challengeEntries}
+            certificateMasterSettings={certMasterSettings}
+            onSaveChallenge={handleSaveWritingChallenge}
+            onAddOfflineEntry={handleAddChallengeOfflineEntry}
+            onReviewEntry={handleReviewChallengeEntry}
+            onBulkIssueCertificates={handleBulkIssueChallengeCertificates}
           />
         </Suspense>
       ) : isFinanceMode ? (

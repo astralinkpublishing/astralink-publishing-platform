@@ -1,6 +1,6 @@
 import type { ModuleId } from '../domain/workspace';
 
-export type ShellRoute = ModuleId | 'finance' | 'commercial' | 'plans' | 'enquiries';
+export type ShellRoute = ModuleId | 'finance' | 'commercial' | 'plans' | 'enquiries' | 'challenges';
 
 export interface SubmenuSpec {
   slug: string;
@@ -109,6 +109,10 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
     { slug: 'promo-codes', label: 'Promo Codes' },
   ],
   enquiries: [],
+  challenges: [
+    { slug: '', label: 'Challenges & Flyer Setup' },
+    { slug: 'participants', label: 'Participants & Compilation' },
+  ],
   finance: [],
   commercial: [],
   books: [],

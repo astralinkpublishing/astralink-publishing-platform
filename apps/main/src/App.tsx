@@ -19,6 +19,7 @@ import { usePublishingPlans } from './hooks/usePublishingPlans';
 import { HomeServices, HomeJourney, HomePublishedBooks, HomePlans, HomeTestimonials, HomeMoneyBackGuarantee } from './components/home/HomeEditorialSections';
 import { MoneyBackGuaranteeStamp } from './components/home/MoneyBackGuaranteeStamp';
 import { HeroEditorialPortrait } from './components/HeroEditorialPortrait';
+import { WritingChallengeHomepageSpotlight } from './components/challenges/WritingChallengesPublicExperience';
 import { SiteHeader } from './components/SiteHeader';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { SiteFooter } from './components/SiteFooter';
@@ -126,6 +127,10 @@ const VerifyCertificatePage = lazyWithRetry(
   () => import('./pages/VerifyCertificatePage'),
   'VerifyCertificatePage'
 );
+const WritingChallengesPublicPage = lazyWithRetry(
+  () => import('./components/challenges/WritingChallengesPublicExperience'),
+  'WritingChallengesPublicPage'
+);
 const ConsultationModal = lazyWithRetry(
   () => import('./components/EditorialModals').then((m) => ({ default: m.ConsultationModal })),
   'ConsultationModal'
@@ -183,6 +188,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   privacy: 'Privacy Policy | Astralink Publishing',
   terms: 'Terms & Conditions | Astralink Publishing',
   verify: 'Verify Publication Certificate | Astralink Publishing',
+  'writing-challenges': 'Writing Challenges & Anthologies | Astralink Publishing',
 };
 
 function matchSlugToPageId(rawSlug: string): PageId | null {
@@ -253,6 +259,9 @@ function matchSlugToPageId(rawSlug: string): PageId | null {
     case 'verify-certificate':
     case 'certificate-verification':
       return 'verify';
+    case 'writing-challenges':
+    case 'writing-challenge':
+      return 'writing-challenges';
     default:
       return null;
   }
@@ -262,6 +271,19 @@ function matchSlugToPageId(rawSlug: string): PageId | null {
 function previewRoutePath(path: string): string {
   const base = import.meta.env.MODE === 'browser-test' ? import.meta.env.BASE_URL : '/';
   return base === '/_workspace/app/main/' ? base.slice(0,-1) + path : path;
+}
+
+function readChallengeSlugFromLocation(): string {
+  if (typeof window === 'undefined') return '';
+  const pathMatch = window.location.pathname.match(/\/writing-challenges\/([^/?#]+)/i);
+  if (pathMatch?.[1]) {
+    try { return decodeURIComponent(pathMatch[1]); } catch { return pathMatch[1]; }
+  }
+  const hashMatch = window.location.hash.match(/\/writing-challenges\/([^/?#]+)/i);
+  if (hashMatch?.[1]) {
+    try { return decodeURIComponent(hashMatch[1]); } catch { return hashMatch[1]; }
+  }
+  return '';
 }
 
 function resolvePageFromLocation(): PageId {
@@ -284,6 +306,9 @@ function resolvePageFromLocation(): PageId {
     if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'verify') {
       return 'verify';
     }
+    if (hashSegments.length >= 2 && matchSlugToPageId(hashSegments[0]) === 'writing-challenges') {
+      return 'writing-challenges';
+    }
     const matchedHash = matchSlugToPageId(hashSlug);
     if (matchedHash) return matchedHash;
   }
@@ -300,6 +325,7 @@ function resolvePageFromLocation(): PageId {
     if (firstMatched === 'agreement') return 'agreement';
     if (firstMatched === 'authors') return 'authors';
     if (firstMatched === 'verify') return 'verify';
+    if (firstMatched === 'writing-challenges') return 'writing-challenges';
   }
 
   const lastSegment = segments.pop() || '';
@@ -311,6 +337,7 @@ function resolvePageFromLocation(): PageId {
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageId>(() => resolvePageFromLocation());
+  const [challengeSlug, setChallengeSlug] = useState<string>(() => readChallengeSlugFromLocation());
   const [preselectedPlanId, setPreselectedPlanId] = useState<string | undefined>(() => {
     if (typeof window === 'undefined') return undefined;
     const plan = new URLSearchParams(window.location.search).get('plan')?.trim();
@@ -330,7 +357,7 @@ export default function App() {
   const { isScrolled, headerHidden, showWhatsAppFab } = useHeaderScroll(currentPage);
   const [footerVisible, setFooterVisible] = useState(false);
   const { isDesktopNav } = useNavigationLayout();
-  const { authReady, authModalOpen, closeAuthModal, user, userProfile } = useAuth();
+  const { authReady, authModalOpen, openAuthModal, closeAuthModal, user, userProfile } = useAuth();
   const accountName = user ? (userProfile?.displayName || user.displayName || 'Account').trim().split(/\s+/)[0] || 'Account' : undefined;
   const isSignInPage = currentPage === 'account' && !user;
   const isUnifiedAccount = currentPage === 'account' && Boolean(user);
@@ -479,6 +506,7 @@ export default function App() {
       const query = new URLSearchParams(window.location.search);
       setPreselectedPlanId(query.get('plan') ?? undefined);
       setPreselectedPlanIntent(query.get('mode') === 'buy' ? 'buy' : 'enquire');
+      setChallengeSlug(readChallengeSlugFromLocation());
       setCurrentPage(resolvePageFromLocation());
     };
     window.addEventListener('popstate', syncRouteFromBrowser);
@@ -513,6 +541,7 @@ export default function App() {
       return;
     }
     if (page !== 'publish') {setPreselectedPlanId(undefined);setPreselectedPlanIntent('enquire');}
+    if (page === 'writing-challenges') setChallengeSlug('');
     if (typeof window !== 'undefined') {
       const targetPath = previewRoutePath(PAGE_PATHS[page] || '/');
       if (window.location.pathname !== targetPath) {
@@ -665,6 +694,27 @@ export default function App() {
 
                   {currentPage === 'verify' && <VerifyCertificatePage />}
 
+                  {currentPage === 'writing-challenges' && (
+                    <div className="pt-16 sm:pt-20">
+                      <WritingChallengesPublicPage
+                        slugFromRoute={challengeSlug}
+                        signedInUser={user}
+                        getBearerToken={user ? () => user.getIdToken() : undefined}
+                        onRequireSignIn={(returnUrl) =>
+                          openAuthModal({
+                            initialMode: 'register',
+                            reason: 'Sign in or create your author account to join this writing challenge.',
+                            onSuccess: () => {
+                              if (typeof window !== 'undefined' && returnUrl) {
+                                window.history.replaceState({}, '', returnUrl);
+                              }
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+
                   {isMovedPage(currentPage) && (
                     <section className="mx-auto max-w-lg px-6 pb-20 pt-32 text-center">
                       
@@ -766,6 +816,21 @@ export default function App() {
                     </div>
                   </div>
                 </section>
+
+                {/* Active Writing Challenge Spotlight (auto-shown only when showFlyerOnHomepage is enabled) */}
+                <WritingChallengeHomepageSpotlight
+                  onOpenChallenges={(slug) => {
+                    const target = slug
+                      ? `/writing-challenges/${encodeURIComponent(slug)}`
+                      : '/writing-challenges';
+                    if (typeof window !== 'undefined') {
+                      window.history.pushState({}, '', previewRoutePath(target));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                    setChallengeSlug(slug || '');
+                    setCurrentPage('writing-challenges');
+                  }}
+                />
 
                 {/* Editorial services, shared journey and public catalogue */}
                 <HomeServices onNavigate={navigateTo} />

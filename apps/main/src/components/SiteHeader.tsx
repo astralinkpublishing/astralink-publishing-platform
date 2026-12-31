@@ -19,7 +19,7 @@ interface SiteHeaderProps {
 }
 
 const PRIMARY_NAV_ITEMS: [PageId, string][] = [
-  ['plans', 'Plans'], ['process', 'Process'], ['authors', 'Authors'], ['contact', 'Contact'],
+  ['plans', 'Plans'], ['writing-challenges', 'Writing Challenges'], ['process', 'Process'], ['authors', 'Authors'], ['contact', 'Contact'],
 ];
 const MORE_GROUPS: { title: string; items: [PageId, string, string][] }[] = [
   { title: 'About Astralink', items: [['about', 'About Us', 'About'], ['faq', 'FAQs', 'FAQs']] },

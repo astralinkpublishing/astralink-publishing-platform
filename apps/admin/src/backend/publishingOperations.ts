@@ -861,4 +861,84 @@ export class PublishingOperationsAdapter {
       invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
     }>('/author-portal/payments/verify', 'POST', input);
   }
+
+  listStaffChallenges() {
+    return this.request<{
+      challenges: import('../features/challenges/challengeModel').WritingChallengeRecord[];
+      entries: import('../features/challenges/challengeModel').ChallengeParticipantEntry[];
+    }>('/admin/challenges');
+  }
+
+  saveStaffChallenge(
+    payload: import('../features/challenges/challengeModel').WritingChallengeRecord,
+  ) {
+    return this.request<{
+      challenge: import('../features/challenges/challengeModel').WritingChallengeRecord;
+    }>('/admin/challenges', 'PUT', payload);
+  }
+
+  addStaffChallengeOfflineEntry(
+    challengeId: string,
+    input: {
+      authorName: string;
+      penName?: string;
+      email?: string;
+      phone: string;
+      state?: string;
+      shippingAddress?: string;
+      amountPaidPaise: number;
+      paymentReference: string;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/admin/challenges/${encodeURIComponent(challengeId)}/offline-entry`, 'POST', input);
+  }
+
+  reviewStaffChallengeEntry(
+    entryId: string,
+    patch: {
+      submissionState?: import('../features/challenges/challengeModel').ChallengeSubmissionState;
+      editorialNote?: string;
+      courierName?: string;
+      trackingNumber?: string;
+      issueCertificate?: boolean;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/admin/challenge-entries/${encodeURIComponent(entryId)}`, 'PATCH', patch);
+  }
+
+  bulkIssueStaffChallengeCertificates(challengeId: string) {
+    return this.request<{ issuedCount: number }>(
+      `/admin/challenges/${encodeURIComponent(challengeId)}/bulk-certificates`,
+      'POST',
+      {},
+    );
+  }
+
+  listMyChallenges() {
+    return this.request<{
+      entries: import('../features/challenges/challengeModel').ChallengeParticipantEntry[];
+      openChallenges: import('../features/challenges/challengeModel').WritingChallengeRecord[];
+      invoices: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord[];
+      invoiceSettings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings | null;
+      certificateMasterSettings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
+    }>('/author-portal/challenges');
+  }
+
+  submitMyChallengeWriteup(
+    entryId: string,
+    payload: {
+      penName: string;
+      writeupTitle: string;
+      writeupBody: string;
+      authorShortBio: string;
+    },
+  ) {
+    return this.request<{
+      entry: import('../features/challenges/challengeModel').ChallengeParticipantEntry;
+    }>(`/author-portal/challenges/${encodeURIComponent(entryId)}/writeup`, 'PUT', payload);
+  }
 }

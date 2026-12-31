@@ -27,6 +27,7 @@ import {
   Search,
   Settings,
   ShoppingBag,
+  Sparkles,
   Store,
   Tag,
   UserCheck,
@@ -78,6 +79,7 @@ const SIDEBAR_MODULES: { id: ShellRoute; title: string; href: string; icon: type
   { id: 'enquiries', title: 'Enquiries', href: '#/enquiries', icon: Inbox },
   { id: 'agreements', title: 'Agreements', href: '#/agreements', icon: FileSignature },
   { id: 'plans', title: 'Plans & Offers', href: '#/plans', icon: Tag },
+  { id: 'challenges', title: 'Challenges', href: '#/challenges', icon: Sparkles },
   { id: 'projects', title: 'Projects', href: '#/projects', icon: FolderKanban },
   { id: 'royalties', title: 'Royalties', href: '#/royalties', icon: Wallet },
   { id: 'finance', title: 'Finance', href: '#/finance', icon: IndianRupee },
@@ -90,6 +92,7 @@ const ROUTE_TITLES: Record<ShellRoute, string> = {
   enquiries: 'Enquiries',
   agreements: 'Agreements',
   plans: 'Plans & Offers',
+  challenges: 'Challenges',
   projects: 'Projects',
   books: 'Books',
   royalties: 'Royalties',
@@ -579,7 +582,9 @@ export default function AdminShell({
         ? 'Plans & Offers'
         : route === 'enquiries'
           ? 'Enquiries'
-          : (modules.find((m) => m.id === route)?.title ?? 'Today');
+          : route === 'challenges'
+            ? 'Challenges'
+            : (modules.find((m) => m.id === route)?.title ?? 'Today');
 
   const crumbs = useMemo(() => {
     const list: { label: string; href: string }[] = [{ label: 'Today', href: '#/dashboard' }];
@@ -1232,6 +1237,8 @@ export default function AdminShell({
                     location.hash = '/plans';
                   } else if (route === 'enquiries') {
                     location.hash = '/enquiries';
+                  } else if (route === 'challenges') {
+                    location.hash = '/challenges';
                   } else {
                     onNavigate(route);
                   }

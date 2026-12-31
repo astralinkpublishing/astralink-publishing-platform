@@ -51,6 +51,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { AstralIcon } from '@/components/icons';
@@ -119,6 +120,17 @@ import PortalAuthorStudioBooks from './components/PortalAuthorStudioBooks';
 import type { AuthorStudioBookEntry } from './components/PortalAuthorStudioBooks';
 import PortalMinimalPaymentsDocs from './components/PortalMinimalPaymentsDocs';
 import PortalNewBookPlanStudio from './components/PortalNewBookPlanStudio';
+import PortalMyChallengesView from './components/PortalMyChallengesView';
+import {
+  countChallengeWords,
+  readPreviewChallengeEntries,
+  readPreviewChallenges,
+  writePreviewChallengeEntries,
+} from '../challenges/challengeModel';
+import type {
+  ChallengeParticipantEntry,
+  WritingChallengeRecord,
+} from '../challenges/challengeModel';
 import { readPreviewPlanCatalog } from '../plans/planCatalogModel';
 import {
   DEFAULT_FINANCE_INVOICE_SETTINGS,
@@ -378,6 +390,17 @@ export default function AuthorPortal({
   );
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [payingOnline, setPayingOnline] = useState(false);
+  const [myChallengeEntries, setMyChallengeEntries] = useState<ChallengeParticipantEntry[]>(() =>
+    readPreviewChallengeEntries(),
+  );
+  const [openChallengesList, setOpenChallengesList] = useState<WritingChallengeRecord[]>(() =>
+    readPreviewChallenges().filter((c) => c.status === 'open'),
+  );
+  const [challengesModeExplicit, setChallengesModeExplicit] = useState<boolean | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const sec = new URLSearchParams(window.location.search).get('section');
+    return sec === 'challenges' ? true : null;
+  });
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -480,6 +503,99 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   const effectiveSupport = liveSupportTickets ?? support;
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      const allLocal = readPreviewChallengeEntries();
+      const emailNorm = (effectiveAuthor.portalEmail || '').trim().toLowerCase();
+      setMyChallengeEntries(
+        allLocal.filter(
+          (e) =>
+            e.authorId === effectiveAuthor.id ||
+            (emailNorm && e.email.toLowerCase() === emailNorm),
+        ),
+      );
+      setOpenChallengesList(readPreviewChallenges().filter((c) => c.status === 'open'));
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyChallenges()
+      .then((res) => {
+        if (!alive || !res) return;
+        setMyChallengeEntries(Array.isArray(res.entries) ? res.entries : []);
+        setOpenChallengesList(Array.isArray(res.openChallenges) ? res.openChallenges : []);
+        if (Array.isArray(res.invoices) && res.invoices.length > 0) {
+          setAuthorGstInvoices((prev) => {
+            const byId = new Map(prev.map((i) => [i.id, i]));
+            for (const inv of res.invoices) byId.set(inv.id, inv);
+            return Array.from(byId.values());
+          });
+        }
+        if (res.certificateMasterSettings) {
+          setAuthorCertMaster({
+            ...DEFAULT_CERTIFICATE_MASTER_SETTINGS,
+            ...res.certificateMasterSettings,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id, effectiveAuthor.portalEmail]);
+
+  async function handleSubmitChallengeWriteup(
+    entryId: string,
+    payload: {
+      penName: string;
+      writeupTitle: string;
+      writeupBody: string;
+      authorShortBio: string;
+    },
+  ) {
+    if (connected && !isDemoMode && !isAdminPreview && publishingApi?.configured) {
+      const res = await publishingApi.submitMyChallengeWriteup(entryId, payload);
+      setMyChallengeEntries((prev) =>
+        prev.map((e) => (e.id === entryId ? res.entry : e)),
+      );
+      return;
+    }
+    const all = readPreviewChallengeEntries();
+    const updatedAll = all.map((e) =>
+      e.id === entryId
+        ? {
+            ...e,
+            penName: payload.penName,
+            writeupTitle: payload.writeupTitle,
+            writeupBody: payload.writeupBody,
+            authorShortBio: payload.authorShortBio,
+            wordCount: countChallengeWords(payload.writeupBody),
+            submittedAt: new Date().toISOString(),
+            submissionState: 'submitted' as const,
+            updatedAt: new Date().toISOString(),
+          }
+        : e,
+    );
+    writePreviewChallengeEntries(updatedAll);
+    setMyChallengeEntries((prev) =>
+      prev.map((e) =>
+        e.id === entryId
+          ? {
+              ...e,
+              penName: payload.penName,
+              writeupTitle: payload.writeupTitle,
+              writeupBody: payload.writeupBody,
+              authorShortBio: payload.authorShortBio,
+              wordCount: countChallengeWords(payload.writeupBody),
+              submittedAt: new Date().toISOString(),
+              submissionState: 'submitted',
+              updatedAt: new Date().toISOString(),
+            }
+          : e,
+      ),
+    );
+  }
 
   useEffect(() => {
     if (!connected || isAdminPreview || !publishingApi?.configured) {
@@ -1009,6 +1125,7 @@ export default function AuthorPortal({
         window.history.replaceState(window.history.state, '', publishingSectionHref(ACCOUNT_PUBLISHING_PATH, section, opts?.projectId ?? undefined));
       }
       scrollPositionsRef.current[viewKey] = window.scrollY;
+      setChallengesModeExplicit(false);
       setRequestedAgreement(undefined);
       setNav(nextNav);
       if (nextNav === 'books' && opts?.projectId) {
@@ -1749,6 +1866,7 @@ export default function AuthorPortal({
     support: 'Support',
   };
   const handleStartNewBook = () => {
+    setChallengesModeExplicit(false);
     setIncomingPlanId(undefined);
     setRequestedAgreement(undefined);
     setOpenBookId(null);
@@ -1893,8 +2011,37 @@ export default function AuthorPortal({
                 </span>
               </div>
 
-              {/* Header Right Controls — New Book, Notifications & Profile Trigger */}
+              {/* Header Right Controls — My Challenges, New Book, Notifications & Profile Trigger */}
               <div className="portal-header-actions flex shrink-0 items-center gap-2">
+                {(myChallengeEntries.length > 0 || openChallengesList.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenBookId(null);
+                      setOpenRequestId(null);
+                      setTrackerNewBook(false);
+                      setNav('books');
+                      setChallengesModeExplicit((prev) => !(prev === true));
+                    }}
+                    className={cn(
+                      'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition-colors cursor-pointer',
+                      challengesModeExplicit === true ||
+                        (challengesModeExplicit === null &&
+                          unifiedBooks.length === 0 &&
+                          myChallengeEntries.length > 0)
+                        ? 'border-[#CE6C2F] bg-[#FFF4EC] text-[#B45309]'
+                        : 'border-[#DCE4EF] bg-white text-[#0A2A66] hover:bg-[#EEF3FB]',
+                    )}
+                  >
+                    <Sparkles className="size-3.5 text-[#CE6C2F]" aria-hidden="true" />
+                    <span>My Challenges</span>
+                    {myChallengeEntries.length > 0 && (
+                      <span className="rounded-full bg-[#0A2A66] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                        {myChallengeEntries.length}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleStartNewBook}
@@ -2301,6 +2448,29 @@ export default function AuthorPortal({
                     onProductionLoaded={handleProductionLoaded}
                     onError={setError}
                     onNotice={setNotice}
+                  />
+                );
+              }
+
+              const showDedicatedChallengesView =
+                challengesModeExplicit === true ||
+                (challengesModeExplicit === null &&
+                  unifiedBooks.length === 0 &&
+                  myChallengeEntries.length > 0);
+
+              if (showDedicatedChallengesView) {
+                return (
+                  <PortalMyChallengesView
+                    entries={myChallengeEntries}
+                    openChallenges={openChallengesList}
+                    invoices={authorGstInvoices}
+                    invoiceSettings={authorInvoiceSettings}
+                    certificateMaster={authorCertMaster}
+                    hasSoloBooks={unifiedBooks.length > 0}
+                    isAdminPreview={isAdminPreview}
+                    onBackToSoloBooks={() => setChallengesModeExplicit(false)}
+                    onSubmitWriteup={handleSubmitChallengeWriteup}
+                    onStartSoloBook={handleStartNewBook}
                   />
                 );
               }

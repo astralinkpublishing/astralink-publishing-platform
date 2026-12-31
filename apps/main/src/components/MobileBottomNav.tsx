@@ -170,6 +170,13 @@ function DrawerItemIcon({ id }: { id: PageId | 'whatsapp' }) {
           <rect x="16" y="3.5" width="5" height="16.5" rx="1.2" fill="#E99E65" />
         </svg>
       );
+    case 'writing-challenges':
+      return (
+        <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
+          <rect x="4" y="3.5" width="16" height="17" rx="2.8" fill="#0A2A66" />
+          <path d="M12 7l1.5 3.2 3.5.5-2.5 2.4.6 3.5-3.1-1.7-3.1 1.7.6-3.5-2.5-2.4 3.5-.5L12 7z" fill="#E99E65" />
+        </svg>
+      );
     case 'authors':
       return (
         <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
@@ -245,7 +252,7 @@ function DrawerItemIcon({ id }: { id: PageId | 'whatsapp' }) {
 }
 
 const DRAWER_GROUPS: { title: string; items: { id: PageId; label: string }[] }[] = [
-  { title: 'Publishing', items: [{ id: 'process', label: 'Publishing Process' }, { id: 'authors', label: 'Our Authors' }] },
+  { title: 'Publishing', items: [{ id: 'writing-challenges', label: 'Writing Challenges' }, { id: 'process', label: 'Publishing Process' }, { id: 'authors', label: 'Our Authors' }] },
   { title: 'About & support', items: [{ id: 'about', label: 'About Us' }, { id: 'faq', label: 'FAQs' }, { id: 'contact', label: 'Contact Us' }] },
   { title: 'For authors', items: [{ id: 'portal', label: 'Author Royalty Portal' }] },
 ];
@@ -301,7 +308,7 @@ export function MobileBottomNav({ currentPage, isDesktopNav, menuOpen, onToggleM
             const active = currentPage === tab.id && !menuOpen;
             return <button key={tab.id} type="button" aria-current={currentPage === tab.id ? 'page' : undefined} onClick={() => go(tab.id)} className={'flex min-w-0 flex-col items-center justify-center gap-1 px-1 ' + focus}><span className={'flex h-8 w-14 items-center justify-center rounded-full ' + (active ? 'bg-astral-mist ring-1 ring-astral-copper/40' : '')}>{tab.icon}</span><span className={'text-xs leading-none ' + (active ? 'font-semibold text-astral-copper-ink' : 'font-medium text-astral-slate')}>{tab.label}</span></button>;
           })}
-          <button ref={menuButton} type="button" aria-expanded={menuOpen} aria-controls="mobile-site-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={onToggleMenu} className={'flex min-w-0 flex-col items-center justify-center gap-1 px-1 ' + focus}><span className={'flex h-8 w-14 items-center justify-center rounded-full ' + (menuActive ? 'bg-astral-mist ring-1 ring-astral-copper/40' : '')}><MenuColoredIcon open={menuOpen}/></span><span className={'text-xs leading-none ' + (menuActive ? 'font-semibold text-astral-copper-ink' : 'font-medium text-astral-slate')}>{drawerItems.find(item => item.id === currentPage) ? (currentPage === 'process' ? 'Process' : currentPage === 'authors' ? 'Authors' : currentPage === 'portal' ? 'Portal' : currentPage === 'bookstore' ? 'Bookstore' : currentPage === 'about' ? 'About' : currentPage === 'contact' ? 'Contact' : 'FAQs') : 'Menu'}</span></button>
+          <button ref={menuButton} type="button" aria-expanded={menuOpen} aria-controls="mobile-site-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={onToggleMenu} className={'flex min-w-0 flex-col items-center justify-center gap-1 px-1 ' + focus}><span className={'flex h-8 w-14 items-center justify-center rounded-full ' + (menuActive ? 'bg-astral-mist ring-1 ring-astral-copper/40' : '')}><MenuColoredIcon open={menuOpen}/></span><span className={'text-xs leading-none ' + (menuActive ? 'font-semibold text-astral-copper-ink' : 'font-medium text-astral-slate')}>{drawerItems.find(item => item.id === currentPage) ? (currentPage === 'writing-challenges' ? 'Challenges' : currentPage === 'process' ? 'Process' : currentPage === 'authors' ? 'Authors' : currentPage === 'portal' ? 'Portal' : currentPage === 'bookstore' ? 'Bookstore' : currentPage === 'about' ? 'About' : currentPage === 'contact' ? 'Contact' : 'FAQs') : 'Menu'}</span></button>
         </div>
       </nav>
     </>

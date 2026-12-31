@@ -14,7 +14,8 @@ export type PageId =
   | 'agreement'
   | 'privacy'
   | 'terms'
-  | 'verify';
+  | 'verify'
+  | 'writing-challenges';
 
 export interface PlanComparisonData {
   format: string;

@@ -2539,7 +2539,8 @@ export type AdminBookSectionId =
   | 'cover'
   | 'isbn'
   | 'author-copies'
-  | 'published-links';
+  | 'published-links'
+  | 'certificate';
 
 export const ADMIN_BOOK_SECTIONS: readonly {
   id: AdminBookSectionId;
@@ -2551,6 +2552,7 @@ export const ADMIN_BOOK_SECTIONS: readonly {
   { id: 'isbn', order: 3, label: 'ISBN' },
   { id: 'author-copies', order: 4, label: 'Author Copies' },
   { id: 'published-links', order: 5, label: 'Published Links' },
+  { id: 'certificate', order: 6, label: 'Certificate' },
 ] as const;
 
 export function resolveEffectiveIsbnEditions(

@@ -82,7 +82,7 @@ export default function VerifyCertificatePage({
         <div className="text-center text-white space-y-2">
           <a href="/" className="inline-block">
             <img
-              src="/brand/astralink-horizontal.svg"
+              src="/assets/identity/astralink-horizontal.svg"
               alt="Astralink Publishing"
               className="mx-auto h-10 w-auto brightness-0 invert"
             />

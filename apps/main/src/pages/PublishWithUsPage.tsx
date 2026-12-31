@@ -15,9 +15,10 @@ import {
 import { usePublishingPlans } from '../hooks/usePublishingPlans';
 import { useAuth } from '../context/AuthContext';
 import {
-  agreementInbox,
+  ACCOUNT_PUBLISHING_PATH,
   mountedPublishingStart,
   publishingPlanHref,
+  publishingSectionHref,
   publishingSignInHref,
 } from '../lib/unifiedAccountRoutes';
 import {
@@ -91,7 +92,7 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   initialMode = 'enquire',
   onNavigate,
 }) => {
-  const { user, authReady, openAuthModal } = useAuth();
+  const { user, authReady } = useAuth();
   const { plans } = usePublishingPlans();
 
   const resolveSelectedPlanForMode = (
@@ -174,17 +175,12 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
   }, [selectedPlanId, view]);
 
   const handleContinueApplication = () => {
-    if (user) {
-      if (typeof window !== 'undefined') {
-        window.history.pushState({}, '', agreementInbox);
-      }
-      onNavigate('account');
-      return;
+    const target = publishingSectionHref(ACCOUNT_PUBLISHING_PATH, 'projects');
+    if (typeof window !== 'undefined') {
+      window.location.assign(
+        user ? target : publishingSignInHref(target, window.location.origin),
+      );
     }
-    openAuthModal({
-      initialMode: 'login',
-      reason: 'Sign in to continue your publishing request and view your agreement.',
-    });
   };
 
   const requestedPlan = (
@@ -234,19 +230,22 @@ export const PublishWithUsPage: React.FC<PublishWithUsPageProps> = ({
     <div className="min-h-screen bg-[#F7F9FC] text-[#0A2A66] pt-16 sm:pt-20">
       <PublishWithUsTrustExperience
         initialMode={landingTab === 'consult' ? 'consultation' : 'online'}
+        initialSelectedPlanId={selectedPlanId !== 'unsure' ? selectedPlanId : undefined}
+        onComparePlans={() => {
+          onNavigate('plans');
+          if (typeof window !== 'undefined') {
+            window.setTimeout(() => {
+              document.getElementById('compare-plans')?.scrollIntoView({ behavior: 'smooth' });
+            }, 80);
+          }
+        }}
         onProceedToOnlineAgreement={({ planId, promoCode }) => {
           const href = publishingPlanHref(planId, promoCode);
-          if (user) {
-            if (typeof window !== 'undefined') window.location.assign(href);
-            return;
+          if (typeof window !== 'undefined') {
+            window.location.assign(
+              user ? href : publishingSignInHref(href, window.location.origin),
+            );
           }
-          openAuthModal({
-            initialMode: 'register',
-            reason: 'Create your author account or sign in to review your publishing agreement.',
-            onSuccess: () => {
-              if (typeof window !== 'undefined') window.location.assign(href);
-            },
-          });
         }}
       />
 

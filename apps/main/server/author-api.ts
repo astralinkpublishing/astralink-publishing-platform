@@ -101,7 +101,41 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
   const workflow=createProjectWorkflow(deps);
   const operations=createWorkflowRoutes(deps,workflow);
   const crm=createCrmAndRegistrationApiHandler({db,auth,projectId,clock:undefined,idGenerator:undefined,ownerUid:undefined});
-  const plansService=createPlansAndEnquiriesService({db,planCatalogRef:deps.planCatalog});
+  const seedStaticCatalog = PUBLISHING_PLANS.map((plan, idx) => ({
+    planId: plan.id,
+    planName: plan.name,
+    series: plan.series,
+    subtitle: plan.subtitle,
+    bestFor: plan.bestFor,
+    tagline: plan.subtitle,
+    active: true,
+    publicOnWebsite: true,
+    displayOrder: idx + 1,
+    popular: Boolean(plan.featured),
+    badgeLabel: plan.badgeText || '',
+    enteredPricePaise: plan.priceNumeric * 100,
+    mrpPaise: plan.originalPriceNumeric ? plan.originalPriceNumeric * 100 : null,
+    discountLabel: plan.discountLabel || '',
+    gstMode: 'exclusive_18',
+    defaultRoyaltyPct: Number.parseInt(plan.comparison.royalty, 10) || 100,
+    royaltyTerms: plan.royalty,
+    supportedFormats: plan.series === 'ebook' ? 'ebook' : 'both',
+    includedAuthorCopies: Number.parseInt(plan.comparison.authorCopies, 10) || 0,
+    publishingTimeline: plan.series === 'ebook' ? '12-18 Working Days' : '25-30 Working Days',
+    includedServices: plan.features,
+    excludedServices: plan.excludedFeatures ?? [],
+    deliverables: [],
+    comparison: {
+      ...plan.comparison,
+      distribution:
+        plan.series === 'ebook'
+          ? 'Kindle & Google Play Books'
+          : 'Amazon, Flipkart, Kindle & Play Books',
+      marketing: plan.comparison.socialMedia || '—',
+      support: 'Dedicated Project Manager',
+    },
+  }));
+  const plansService=createPlansAndEnquiriesService({db,planCatalogRef:deps.planCatalog,seedStaticCatalog});
   const financeService=createRazorpayAndInvoiceService({db,planCatalogRef:deps.planCatalog});
   const challengesService=createWritingChallengesService({db});
   return async (req,res,next)=>{

@@ -1,6 +1,6 @@
 import type { ModuleId } from '../domain/workspace';
 
-export type ShellRoute = ModuleId | 'finance' | 'commercial';
+export type ShellRoute = ModuleId | 'finance' | 'commercial' | 'plans' | 'enquiries';
 
 export interface SubmenuSpec {
   slug: string;
@@ -88,7 +88,11 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
   ],
   agreements: [
     { slug: '', label: 'Requests' },
-    { slug: 'publishing-plans', label: 'Publishing plans', intro: 'Website plan prices, included services and comparison.' },
+    {
+      slug: 'publishing-plans',
+      label: 'Publishing plans',
+      intro: 'Website plan prices, included services and comparison.',
+    },
     {
       slug: 'in-progress',
       label: 'In Progress',
@@ -100,6 +104,11 @@ export const PUBLISHING_SUBMENUS: Record<ShellRoute, readonly SubmenuSpec[]> = {
       intro: 'Fully executed agreements, final signed PDFs, and permanent execution records.',
     },
   ],
+  plans: [
+    { slug: '', label: 'Publishing Plans' },
+    { slug: 'promo-codes', label: 'Promo Codes' },
+  ],
+  enquiries: [],
   finance: [],
   commercial: [],
   books: [],

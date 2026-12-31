@@ -1,19 +1,19 @@
 import { doc, setDoc } from 'firebase/firestore';
-import { db, WEB3FORMS_ACCESS_KEY } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import { reportAppError } from './errorReporting';
 
 export interface PublicSubmissionOptions {
   /** Stable client-generated ID (reused across retries for idempotency) */
   submissionId: string;
-  /** Subject line sent to the Web3Forms email relay */
+  /** Subject line sent to the first-party enquiry email relay */
   emailSubject: string;
-  /** Sender display label for Web3Forms */
+  /** Sender display label for the enquiry notification */
   fromName: string;
   /** Reply-To email if available */
   replyTo?: string;
   /** Document payload persisted to Firestore `contact_inquiries/{submissionId}` */
   firestorePayload: Record<string, unknown>;
-  /** Extra fields merged into the Web3Forms payload (defaults to firestorePayload) */
+  /** Extra fields merged into the enquiry payload (defaults to firestorePayload) */
   emailPayload?: Record<string, unknown>;
 }
 
@@ -28,6 +28,8 @@ export interface PublicSubmissionResult {
 
 export interface PublicSubmissionDeps {
   saveToFirestore?: (id: string, payload: Record<string, unknown>) => Promise<void>;
+  sendToFirstPartyApi?: (body: Record<string, unknown>) => Promise<boolean>;
+  /** @deprecated Legacy alias kept for compatibility with existing tests/callers. */
   sendToWeb3Forms?: (body: Record<string, unknown>) => Promise<boolean>;
 }
 
@@ -35,22 +37,49 @@ function defaultSaveToFirestore(id: string, payload: Record<string, unknown>): P
   return setDoc(doc(db, 'contact_inquiries', id), payload);
 }
 
-async function defaultSendToWeb3Forms(body: Record<string, unknown>): Promise<boolean> {
-  const response = await fetch('https://api.web3forms.com/submit', {
+async function defaultSendToFirstPartyApi(body: Record<string, unknown>): Promise<boolean> {
+  const rawSource = String(body.source ?? '').toLowerCase();
+  const source =
+    rawSource.includes('sample')
+      ? 'sample_design'
+      : rawSource.includes('publish') || rawSource.includes('consult') || rawSource.includes('callback')
+        ? 'free_consultation'
+        : 'contact_us';
+  const name = String(body.name ?? body.fullName ?? body.from_name ?? 'Website Visitor').trim();
+  const phone = String(body.phone ?? body.whatsapp ?? body.mobile ?? '').trim();
+  const email = String(body.email ?? body.replyto ?? '').trim();
+  const message = String(body.message ?? body.notes ?? body.description ?? body.subject ?? '').trim();
+  if (!name || (!phone && !email)) {
+    return false;
+  }
+
+  const response = await fetch('/api/v1/public/enquiries', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      source,
+      name,
+      ...(phone ? { phone, whatsapp: phone } : {}),
+      ...(email ? { email } : {}),
+      ...(body.subject ? { subject: String(body.subject) } : {}),
+      ...(body.bookTitle ? { bookTitle: String(body.bookTitle) } : {}),
+      ...(body.language || body.bookLanguage
+        ? { bookLanguage: String(body.bookLanguage ?? body.language) }
+        : {}),
+      ...(body.genre || body.bookGenre ? { bookGenre: String(body.bookGenre ?? body.genre) } : {}),
+      message: message || 'Website enquiry submitted.',
+    }),
   });
 
   if (!response.ok) {
     return false;
   }
 
-  const parsed = (await response.json().catch(() => null)) as { success?: unknown } | null;
-  return parsed?.success === true;
+  const parsed = (await response.json().catch(() => null)) as { received?: unknown } | null;
+  return parsed?.received !== false;
 }
 
 export function generateIdempotentSubmissionId(prefix: 'APP' | 'INQ' | 'AST-INQ'): string {
@@ -65,9 +94,9 @@ export function generateIdempotentSubmissionId(prefix: 'APP' | 'INQ' | 'AST-INQ'
 }
 
 /**
- * Reliably submits a public application or inquiry to both Firestore and Web3Forms.
+ * Reliably submits a public application or inquiry to both Firestore and the first-party enquiries API.
  * - Explicitly inspects BOTH outcomes.
- * - Requires at least one confirmed durable delivery (Firestore write OR Web3Forms `success === true`).
+ * - Requires at least one confirmed durable delivery (Firestore write OR first-party API acceptance).
  * - Preserves `submissionId` across retries so Firestore `setDoc` overwrites idempotently without duplicates.
  */
 export async function submitPublicForm(
@@ -75,10 +104,10 @@ export async function submitPublicForm(
   deps: PublicSubmissionDeps = {}
 ): Promise<PublicSubmissionResult> {
   const saveToFirestore = deps.saveToFirestore ?? defaultSaveToFirestore;
-  const sendToWeb3Forms = deps.sendToWeb3Forms ?? defaultSendToWeb3Forms;
+  const sendToRelay =
+    deps.sendToFirstPartyApi ?? deps.sendToWeb3Forms ?? defaultSendToFirstPartyApi;
 
-  const web3Body: Record<string, unknown> = {
-    access_key: WEB3FORMS_ACCESS_KEY,
+  const relayBody: Record<string, unknown> = {
     subject: options.emailSubject,
     from_name: options.fromName,
     ...(options.replyTo ? { replyto: options.replyTo } : {}),
@@ -87,7 +116,7 @@ export async function submitPublicForm(
 
   const [firestoreOutcome, emailOutcome] = await Promise.allSettled([
     saveToFirestore(options.submissionId, options.firestorePayload),
-    sendToWeb3Forms(web3Body),
+    sendToRelay(relayBody),
   ]);
 
   const firestoreSaved = firestoreOutcome.status === 'fulfilled';
@@ -105,7 +134,7 @@ export async function submitPublicForm(
     const reason =
       emailOutcome.status === 'rejected'
         ? emailOutcome.reason
-        : new Error('Web3Forms rejected or returned non-success payload');
+        : new Error('First-party enquiries API rejected or returned non-success payload');
     reportAppError(reason, {
       module: 'PublicSubmission',
       action: 'emailRelayFailed',

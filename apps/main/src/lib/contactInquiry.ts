@@ -1,5 +1,5 @@
 import { doc, setDoc } from 'firebase/firestore';
-import { db, WEB3FORMS_ACCESS_KEY } from './firebase';
+import { db } from './firebase';
 
 export type ReplyMethod = 'whatsapp' | 'phone' | 'email';
 
@@ -59,6 +59,8 @@ export interface ContactSubmissionResult {
 
 export interface ContactSubmissionDeps {
   saveToFirestore?: (inquiryId: string, payload: ContactInquiryPayload) => Promise<void>;
+  sendToFirstPartyApi?: (payload: ContactInquiryPayload) => Promise<boolean>;
+  /** @deprecated Legacy alias kept for compatibility with existing tests/callers. */
   sendToWeb3Forms?: (payload: ContactInquiryPayload) => Promise<boolean>;
 }
 
@@ -295,16 +297,17 @@ async function defaultSaveToFirestore(
   await setDoc(doc(db, 'contact_inquiries', inquiryId), payload);
 }
 
-async function defaultSendToWeb3Forms(payload: ContactInquiryPayload): Promise<boolean> {
-  const subjectSuffix = payload.topic ? ` - ${payload.topic}` : '';
-  const response = await fetch('https://api.web3forms.com/submit', {
+async function defaultSendToFirstPartyApi(payload: ContactInquiryPayload): Promise<boolean> {
+  const response = await fetch('/api/v1/public/enquiries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
-      access_key: WEB3FORMS_ACCESS_KEY,
-      subject: `Contact Inquiry (${payload.inquiryId})${subjectSuffix}`,
-      from_name: 'Astralink Publishing Contact Form',
-      ...payload,
+      source: 'contact_us',
+      name: payload.name,
+      ...(payload.phone ? { phone: payload.phone, whatsapp: payload.phone } : {}),
+      ...(payload.email ? { email: payload.email } : {}),
+      ...(payload.topic ? { subject: payload.topic } : {}),
+      message: payload.message,
     }),
   });
 
@@ -312,28 +315,29 @@ async function defaultSendToWeb3Forms(payload: ContactInquiryPayload): Promise<b
     return false;
   }
 
-  const data = (await response.json().catch(() => null)) as { success?: unknown } | null;
-  return data?.success === true;
+  const data = (await response.json().catch(() => null)) as { received?: unknown } | null;
+  return data?.received !== false;
 }
 
 /**
- * Submits an inquiry to both Firestore and Web3Forms and inspects each outcome explicitly.
- * Succeeds only when Firestore confirms the save OR Web3Forms confirms acceptance.
+ * Submits an inquiry to both Firestore and the first-party enquiries API and inspects each outcome explicitly.
+ * Succeeds only when Firestore confirms the save OR the first-party API confirms acceptance.
  */
 export async function submitContactInquiry(
   payload: ContactInquiryPayload,
   deps: ContactSubmissionDeps = {}
 ): Promise<ContactSubmissionResult> {
   const saveToFirestore = deps.saveToFirestore ?? defaultSaveToFirestore;
-  const sendToWeb3Forms = deps.sendToWeb3Forms ?? defaultSendToWeb3Forms;
+  const sendToRelay =
+    deps.sendToFirstPartyApi ?? deps.sendToWeb3Forms ?? defaultSendToFirstPartyApi;
 
-  const [firestoreResult, web3Result] = await Promise.allSettled([
+  const [firestoreResult, relayResult] = await Promise.allSettled([
     saveToFirestore(payload.inquiryId, payload),
-    sendToWeb3Forms(payload),
+    sendToRelay(payload),
   ]);
 
   const firestoreSaved = firestoreResult.status === 'fulfilled';
-  const emailDelivered = web3Result.status === 'fulfilled' && web3Result.value === true;
+  const emailDelivered = relayResult.status === 'fulfilled' && relayResult.value === true;
 
   return {
     ok: firestoreSaved || emailDelivered,

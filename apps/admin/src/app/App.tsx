@@ -38,6 +38,7 @@ import {
   FileSignature,
   FolderKanban,
   Headphones,
+  Inbox,
   IndianRupee,
   LogIn,
   LogOut,
@@ -47,6 +48,7 @@ import {
   ShieldCheck,
   Sliders,
   Store,
+  Tag,
   Users,
   Wallet,
   Zap,
@@ -154,6 +156,23 @@ const CertificateMasterSetupLazy = lazy(() =>
     default: m.CertificateMasterSetupView,
   })),
 );
+const PlansAndOffersWorkspace = lazy(
+  () => import('../features/plans/PlansAndOffersWorkspace'),
+);
+const EnquiriesWorkspace = lazy(
+  () => import('../features/enquiries/EnquiriesWorkspace'),
+);
+import {
+  readPreviewEnquiries,
+  readPreviewPlanCatalog,
+  writePreviewEnquiries,
+  writePreviewPlanCatalog,
+} from '../features/plans/planCatalogModel';
+import type {
+  EnquiryStatus,
+  PlanCatalogConfig,
+  WebsiteEnquiryRecord,
+} from '../features/plans/planCatalogModel';
 import {
   DEFAULT_CERTIFICATE_MASTER_SETTINGS,
   readPreviewBookCertificates,
@@ -772,6 +791,12 @@ export default function App() {
   const [bookCertificates, setBookCertificates] = useState<Record<string, BookCertificateRecord>>(
     () => readPreviewBookCertificates(),
   );
+  const [planCatalogConfig, setPlanCatalogConfig] = useState<PlanCatalogConfig>(() =>
+    readPreviewPlanCatalog(),
+  );
+  const [websiteEnquiries, setWebsiteEnquiries] = useState<WebsiteEnquiryRecord[]>(() =>
+    readPreviewEnquiries(),
+  );
   const [support, setSupport] = useState<SupportState>([]);
   const [submissions, setSubmissions] = useState<AuthorSubmissionsState>(
     createEmptySubmissionsState,
@@ -1208,6 +1233,69 @@ export default function App() {
     setCertMasterSettings({ ...DEFAULT_CERTIFICATE_MASTER_SETTINGS, ...saved.settings });
   };
 
+  useEffect(() => {
+    if (!isConnectedAdmin || !publishingApi.configured) {
+      if (isPreviewMode) {
+        setPlanCatalogConfig(readPreviewPlanCatalog());
+        setWebsiteEnquiries(readPreviewEnquiries());
+      }
+      return;
+    }
+    let alive = true;
+    void Promise.all([
+      publishingApi.getStaffPlanCatalog().catch(() => null),
+      publishingApi.listStaffEnquiries().catch(() => ({ items: [] })),
+    ]).then(([catRes, enqRes]) => {
+      if (!alive) return;
+      if (catRes && Array.isArray(catRes.plans) && catRes.plans.length > 0) {
+        setPlanCatalogConfig(catRes);
+      }
+      if (Array.isArray(enqRes?.items)) {
+        setWebsiteEnquiries(enqRes.items);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isConnectedAdmin, isPreviewMode, publishingApi, sessionKey]);
+
+  const handleSavePlanCatalog = async (next: PlanCatalogConfig) => {
+    if (isPreviewMode) {
+      setPlanCatalogConfig(next);
+      writePreviewPlanCatalog(next);
+      return;
+    }
+    const saved = await publishingApi.saveStaffPlanCatalog(next);
+    setPlanCatalogConfig(saved);
+  };
+
+  const handleUpdateWebsiteEnquiry = async (
+    enquiryId: string,
+    patch: { status?: EnquiryStatus; staffNotes?: string },
+  ) => {
+    if (isPreviewMode) {
+      setWebsiteEnquiries((prev) => {
+        const next = prev.map((e) =>
+          e.id === enquiryId
+            ? {
+                ...e,
+                ...(patch.status ? { status: patch.status } : {}),
+                ...(patch.staffNotes !== undefined ? { staffNotes: patch.staffNotes } : {}),
+                updatedAt: new Date().toISOString(),
+              }
+            : e,
+        );
+        writePreviewEnquiries(next);
+        return next;
+      });
+      return;
+    }
+    const res = await publishingApi.updateStaffEnquiry(enquiryId, patch);
+    setWebsiteEnquiries((prev) =>
+      prev.map((e) => (e.id === enquiryId ? res.enquiry : e)),
+    );
+  };
+
   const handleSaveBookCertificate = async (
     next: BookCertificateRecord,
   ): Promise<BookCertificateRecord> => {
@@ -1275,6 +1363,20 @@ export default function App() {
         href: '#/finance/royalty-income',
         group: 'Subviews',
       },
+      {
+        id: 'sub:plans:promo-codes',
+        label: 'Plans & Offers — Promo Codes',
+        context: 'Discount coupons for Website & Author Portal',
+        href: '#/plans/promo-codes',
+        group: 'Subviews',
+      },
+      {
+        id: 'sub:enquiries:inbox',
+        label: 'Enquiries — Website Consultations & Contact Forms',
+        context: 'First-party form inbox with instant email routing',
+        href: '#/enquiries',
+        group: 'Subviews',
+      },
     ];
     for (const a of crm.authors) {
       items.push({
@@ -1337,6 +1439,10 @@ export default function App() {
     return items;
   }, [crm.authors, projects, agreements, commercial.paymentPlans, commercial.requests, support]);
 
+  const unreadEnquiriesCount = useMemo(
+    () => websiteEnquiries.filter((e) => e.status === 'new').length,
+    [websiteEnquiries],
+  );
   const financeRoyaltyIncomeTotalPaise = useMemo(
     () =>
       royalties.statements
@@ -1715,6 +1821,8 @@ export default function App() {
     );
   }
 
+  const isPlansMode = /^#\/?plans(?:\/|$)/i.test(rawHash);
+  const isEnquiriesMode = /^#\/?enquiries(?:\/|$)/i.test(rawHash);
   const isFinanceRoyaltyIncome = /^#\/?(?:finance|commercial)\/royalty-income(?:\/|$)/i.test(rawHash);
   const isFinanceMode = financeRoute.isFinance || isFinanceRoyaltyIncome;
   const effectiveRoute = financeRoute.redirectToAgreements ? 'agreements' : route;
@@ -1849,11 +1957,23 @@ export default function App() {
   return (
     <AdminShell
       key={sessionKey}
-      route={isFinanceMode ? 'finance' : effectiveRoute}
+      route={
+        isPlansMode
+          ? 'plans'
+          : isEnquiriesMode
+            ? 'enquiries'
+            : isFinanceMode
+              ? 'finance'
+              : effectiveRoute
+      }
       selected={
-        isFinanceRoyaltyIncome
-          ? 'royalty-income'
-          : isFinanceMode
+        isPlansMode
+          ? selected
+          : isEnquiriesMode
+            ? ''
+            : isFinanceRoyaltyIncome
+              ? 'royalty-income'
+              : isFinanceMode
             ? financeRoute.recordProjectId
               ? 'record'
               : financeRoute.tab === 'receivables'
@@ -1878,6 +1998,7 @@ export default function App() {
       firebaseProjectId={FIREBASE_PROJECT_ID}
       searchItems={searchItems}
       taskFeeds={adminTaskFeeds}
+      unreadEnquiriesCount={unreadEnquiriesCount}
       onRefresh={() => {
         if(effectiveRoute==='agreements')window.dispatchEvent(new Event('agreements:refresh'));
         void refreshWorkspace();
@@ -1886,7 +2007,21 @@ export default function App() {
       onSignOut={() => void signOutUser()}
       onNavigate={navigate}
       pageHeading={
-        isFinanceRoyaltyIncome ? (
+        isPlansMode ? (
+          <AdminModuleHeader
+            key="plans"
+            title="Plans & Offers"
+            subtitle="Website publishing packages, GST pricing modes, and live promo codes."
+            icon={<Tag size={20} />}
+          />
+        ) : isEnquiriesMode ? (
+          <AdminModuleHeader
+            key="enquiries"
+            title="Enquiries"
+            subtitle="Website consultations, contact messages, and instant email notifications."
+            icon={<Inbox size={20} />}
+          />
+        ) : isFinanceRoyaltyIncome ? (
           <AdminModuleHeader
             key="finance:royalty-income"
             title="Finance"
@@ -1942,7 +2077,30 @@ export default function App() {
           </DsButton>
         </div>
       )}
-      {isFinanceMode ? (
+      {isPlansMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Plans & Offers…" />}>
+          <PlansAndOffersWorkspace
+            selectedSubTab={selected}
+            onSelectSubTab={(sub) => {
+              location.hash = sub ? `/plans/${sub}` : '/plans';
+            }}
+            catalog={planCatalogConfig}
+            onSaveCatalog={handleSavePlanCatalog}
+            isConnectedAdmin={isConnectedAdmin}
+            previewMode={isPreviewMode}
+            publishingApi={isConnectedAdmin ? publishingApi : undefined}
+          />
+        </Suspense>
+      ) : isEnquiriesMode ? (
+        <Suspense fallback={<WorkspaceLoadingFallback label="Loading Enquiries…" />}>
+          <EnquiriesWorkspace
+            enquiries={websiteEnquiries}
+            catalog={planCatalogConfig}
+            onSaveCatalogSettings={handleSavePlanCatalog}
+            onUpdateEnquiry={handleUpdateWebsiteEnquiry}
+          />
+        </Suspense>
+      ) : isFinanceMode ? (
         <Suspense fallback={<WorkspaceLoadingFallback label="Loading Finance…" />}>
           {isFinanceRoyaltyIncome ? (
             <div className="space-y-5">

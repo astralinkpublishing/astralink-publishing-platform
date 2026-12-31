@@ -118,6 +118,8 @@ import AuthorBookJourneyTracker, {
 import PortalAuthorStudioBooks from './components/PortalAuthorStudioBooks';
 import type { AuthorStudioBookEntry } from './components/PortalAuthorStudioBooks';
 import PortalMinimalPaymentsDocs from './components/PortalMinimalPaymentsDocs';
+import PortalNewBookPlanStudio from './components/PortalNewBookPlanStudio';
+import { readPreviewPlanCatalog } from '../plans/planCatalogModel';
 import PublishingPlansFlow from './components/PublishingPlansFlow';
 import type { PreviewPlanRequestPayload } from './components/PublishingPlansFlow';
 import {
@@ -1118,13 +1120,20 @@ export default function AuthorPortal({
     setError('');
     setNotice('');
     try {
-      const selectedPlan = getAuthoritativePlan(payload.planId);
+      const customPlan = readPreviewPlanCatalog().plans.find((p) => p.planId === payload.planId);
+      const fallbackPlanId = ['orbit', 'galaxy', 'infinity', 'elite'].includes(
+        payload.planId.toLowerCase(),
+      )
+        ? payload.planId
+        : 'infinity';
+      const selectedPlan = getAuthoritativePlan(fallbackPlanId);
+      const displayPlanName = customPlan?.planName || selectedPlan.planName;
       const syntheticProjectId = `NEW-BOOK-${Date.now().toString(36).toUpperCase()}`;
       const syntheticProject: Project = {
         id: syntheticProjectId,
         authorId: effectiveAuthor.id,
         title: payload.bookTitle,
-        plan: { name: selectedPlan.id, tier: selectedPlan.id },
+        plan: { name: displayPlanName as Project['plan']['name'], tier: selectedPlan.id },
         stage: 'Agreement & Kickoff',
         target: '',
         state: 'active',
@@ -1184,7 +1193,7 @@ export default function AuthorPortal({
         ag.id === enrichedAgreement.id ? enrichedAgreement : ag,
       );
       onConfirmAgreement(enrichedState, enrichedAgreement);
-      setNotice(`${selectedPlan.planName} agreement submitted for "${payload.bookTitle}".`);
+      setNotice(`${displayPlanName} agreement submitted for "${payload.bookTitle}".`);
       if (eligibility.state === 'activated_author') {
         navigatePortal('books');
       } else {
@@ -1999,6 +2008,32 @@ export default function AuthorPortal({
 
               if (showTracker) {
                 const isStartingNew = trackerNewBook || nav === 'plans' || (!openBookProject && !projectRequest && !projectReview && !activeLocalAg);
+                if (isStartingNew) {
+                  return (
+                    <PortalNewBookPlanStudio
+                      key={`new-book-studio-${incomingPlanId ?? 'choose'}`}
+                      author={effectiveAuthor}
+                      connected={connected}
+                      isDemoMode={isDemoMode}
+                      publishingApi={publishingApi}
+                      initialPlanId={incomingPlanId}
+                      onBackToBooks={handleBackToBooks}
+                      onSubmittedConnected={(res) => {
+                        setTrackerNewBook(false);
+                        setIncomingPlanId(undefined);
+                        setOpenRequestId(res.id);
+                        setNav('books');
+                        setNotice(
+                          `${res.planName} agreement request submitted for "${res.bookTitle}".`,
+                        );
+                        agreementReadSequence.current++;
+                        agreementPending.current = null;
+                        void refreshConnectedAgreements();
+                      }}
+                      onSubmitPreview={handlePreviewPlanSubmit}
+                    />
+                  );
+                }
                 const trackerProject = isStartingNew ? null : openBookProject;
                 const trackerRequest = isStartingNew ? null : projectRequest;
                 const trackerReview = isStartingNew ? null : projectReview;

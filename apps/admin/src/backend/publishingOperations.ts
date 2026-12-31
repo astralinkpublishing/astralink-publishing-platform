@@ -343,6 +343,8 @@ export class PublishingOperationsAdapter {
       manuscriptSummary?: string;
       planCustomizationComment?: string;
       agreementCustomizationComment?: string;
+      promoCode?: string;
+      promoRevision?: number;
     },
     key: string = crypto.randomUUID(),
   ) {
@@ -728,5 +730,57 @@ export class PublishingOperationsAdapter {
       items: import('../features/certificates/certificateModel').BookCertificateRecord[];
       masterSettings: import('../features/certificates/certificateModel').CertificateMasterSettings | null;
     }>('/author-portal/certificates');
+  }
+
+  quoteWebsitePromoCode(input: {
+    planId: string;
+    planVersion?: string;
+    promoCode: string;
+  }) {
+    return this.request<{
+      code: string;
+      revision?: number;
+      discountPaise: number;
+      payablePaise?: number;
+      finalPricePaise?: number;
+      originalPaise?: number;
+      test?: boolean;
+    }>('/website-promo-quote', 'POST', {
+      planId: input.planId,
+      planVersion: input.planVersion,
+      promoCode: input.promoCode,
+    });
+  }
+
+  getStaffPlanCatalog() {
+    return this.request<import('../features/plans/planCatalogModel').PlanCatalogConfig>(
+      '/admin/plan-catalog',
+    );
+  }
+
+  saveStaffPlanCatalog(payload: import('../features/plans/planCatalogModel').PlanCatalogConfig) {
+    return this.request<import('../features/plans/planCatalogModel').PlanCatalogConfig>(
+      '/admin/plan-catalog',
+      'PUT',
+      payload,
+    );
+  }
+
+  listStaffEnquiries() {
+    return this.request<{
+      items: import('../features/plans/planCatalogModel').WebsiteEnquiryRecord[];
+    }>('/enquiries');
+  }
+
+  updateStaffEnquiry(
+    enquiryId: string,
+    patch: {
+      status?: import('../features/plans/planCatalogModel').EnquiryStatus;
+      staffNotes?: string;
+    },
+  ) {
+    return this.request<{
+      enquiry: import('../features/plans/planCatalogModel').WebsiteEnquiryRecord;
+    }>(`/enquiries/${encodeURIComponent(enquiryId)}`, 'PATCH', patch);
   }
 }

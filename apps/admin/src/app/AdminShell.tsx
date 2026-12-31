@@ -12,6 +12,7 @@ import {
   FileSignature,
   FolderKanban,
   Headphones,
+  Inbox,
   IndianRupee,
   Layers,
   LayoutGrid,
@@ -27,6 +28,7 @@ import {
   Settings,
   ShoppingBag,
   Store,
+  Tag,
   UserCheck,
   Users,
   Wallet,
@@ -67,13 +69,15 @@ export interface WorkspaceSearchItem {
   label: string;
   context: string;
   href: string;
-  group: 'Modules' | 'Subviews' | 'Records';
+  group: 'Modules' | 'Subviews' | 'Sections' | 'Records';
 }
 
 const SIDEBAR_MODULES: { id: ShellRoute; title: string; href: string; icon: typeof CalendarCheck2 }[] = [
   { id: 'dashboard', title: 'Today', href: '#/dashboard', icon: CalendarCheck2 },
   { id: 'authors', title: 'Authors', href: '#/authors', icon: Users },
+  { id: 'enquiries', title: 'Enquiries', href: '#/enquiries', icon: Inbox },
   { id: 'agreements', title: 'Agreements', href: '#/agreements', icon: FileSignature },
+  { id: 'plans', title: 'Plans & Offers', href: '#/plans', icon: Tag },
   { id: 'projects', title: 'Projects', href: '#/projects', icon: FolderKanban },
   { id: 'royalties', title: 'Royalties', href: '#/royalties', icon: Wallet },
   { id: 'finance', title: 'Finance', href: '#/finance', icon: IndianRupee },
@@ -83,7 +87,9 @@ const SIDEBAR_MODULES: { id: ShellRoute; title: string; href: string; icon: type
 const ROUTE_TITLES: Record<ShellRoute, string> = {
   dashboard: 'Today',
   authors: 'Authors',
+  enquiries: 'Enquiries',
   agreements: 'Agreements',
+  plans: 'Plans & Offers',
   projects: 'Projects',
   books: 'Books',
   royalties: 'Royalties',
@@ -151,6 +157,7 @@ export interface AdminShellProps {
   firebaseProjectId: string;
   searchItems?: WorkspaceSearchItem[];
   taskFeeds?: AdminTaskFeeds;
+  unreadEnquiriesCount?: number;
   onRefresh: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -174,6 +181,7 @@ export default function AdminShell({
   signingIn,
   searchItems = [],
   taskFeeds,
+  unreadEnquiriesCount = 0,
   onRefresh,
   onSignIn,
   onSignOut,
@@ -567,7 +575,11 @@ export default function AdminShell({
   const moduleTitle =
     route === 'finance' || route === 'commercial'
       ? 'Finance'
-        : (modules.find((m) => m.id === route)?.title ?? 'Today');
+      : route === 'plans'
+        ? 'Plans & Offers'
+        : route === 'enquiries'
+          ? 'Enquiries'
+          : (modules.find((m) => m.id === route)?.title ?? 'Today');
 
   const crumbs = useMemo(() => {
     const list: { label: string; href: string }[] = [{ label: 'Today', href: '#/dashboard' }];
@@ -895,8 +907,9 @@ export default function AdminShell({
           {SIDEBAR_MODULES.map((m) => {
             const Icon = m.icon;
             const feed=taskFeeds && taskModules.includes(m.id as TaskModule)?taskFeeds[m.id as TaskModule]:undefined;
-            const count=feed?taskCount(feed):null;
-            const showCount=Boolean(feed && (feed.items.length>0 || feed.state==='partial'));
+            const extraCount = m.id === 'enquiries' && unreadEnquiriesCount > 0 ? unreadEnquiriesCount : null;
+            const count=feed?taskCount(feed):extraCount;
+            const showCount=Boolean((feed && (feed.items.length>0 || feed.state==='partial')) || extraCount);
             const isActive =
               route === m.id || (m.id === 'finance' && route === 'commercial');
             return (
@@ -1215,6 +1228,10 @@ export default function AdminShell({
                 onClick={() => {
                   if (route === 'finance' || route === 'commercial') {
                     location.hash = '/finance';
+                  } else if (route === 'plans') {
+                    location.hash = '/plans';
+                  } else if (route === 'enquiries') {
+                    location.hash = '/enquiries';
                   } else {
                     onNavigate(route);
                   }

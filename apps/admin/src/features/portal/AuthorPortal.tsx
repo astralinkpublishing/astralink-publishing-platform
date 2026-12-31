@@ -120,6 +120,18 @@ import type { AuthorStudioBookEntry } from './components/PortalAuthorStudioBooks
 import PortalMinimalPaymentsDocs from './components/PortalMinimalPaymentsDocs';
 import PortalNewBookPlanStudio from './components/PortalNewBookPlanStudio';
 import { readPreviewPlanCatalog } from '../plans/planCatalogModel';
+import {
+  DEFAULT_FINANCE_INVOICE_SETTINGS,
+  createLocalFinanceTransactionAndInvoice,
+  readPreviewFinanceLedger,
+  writePreviewFinanceLedger,
+} from '../finance/financeBillingModel';
+import type {
+  FinanceGstInvoiceRecord,
+  FinanceInvoiceSettings,
+  FinancePaymentTransaction,
+} from '../finance/financeBillingModel';
+import { downloadGstInvoicePdf } from '../finance/gstInvoicePdf';
 import PublishingPlansFlow from './components/PublishingPlansFlow';
 import type { PreviewPlanRequestPayload } from './components/PublishingPlansFlow';
 import {
@@ -352,6 +364,20 @@ export default function AuthorPortal({
   const [authorCertMaster, setAuthorCertMaster] = useState<CertificateMasterSettings>(() =>
     readPreviewCertificateMasterSettings(),
   );
+  const [authorGstInvoices, setAuthorGstInvoices] = useState<FinanceGstInvoiceRecord[]>(() =>
+    readPreviewFinanceLedger().invoices.filter((i) => i.authorId === effectiveAuthor.id),
+  );
+  const [authorFinanceTransactions, setAuthorFinanceTransactions] = useState<
+    FinancePaymentTransaction[]
+  >(() => readPreviewFinanceLedger().transactions.filter((t) => t.authorId === effectiveAuthor.id));
+  const [authorInvoiceSettings, setAuthorInvoiceSettings] = useState<FinanceInvoiceSettings>(
+    () => readPreviewFinanceLedger().settings,
+  );
+  const [authorPackageOverrides, setAuthorPackageOverrides] = useState<Record<string, number>>(
+    () => readPreviewFinanceLedger().packageOverridesPaise,
+  );
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [payingOnline, setPayingOnline] = useState(false);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -454,6 +480,178 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   const effectiveSupport = liveSupportTickets ?? support;
+
+  useEffect(() => {
+    if (!connected || isAdminPreview || !publishingApi?.configured) {
+      const localLedger = readPreviewFinanceLedger();
+      setAuthorGstInvoices(
+        localLedger.invoices.filter((i) => i.authorId === effectiveAuthor.id),
+      );
+      setAuthorFinanceTransactions(
+        localLedger.transactions.filter((t) => t.authorId === effectiveAuthor.id),
+      );
+      setAuthorInvoiceSettings(localLedger.settings);
+      setAuthorPackageOverrides(localLedger.packageOverridesPaise);
+      setRazorpayConfigured(false);
+      return;
+    }
+    let alive = true;
+    void publishingApi
+      .listMyAuthorInvoices()
+      .then((res) => {
+        if (!alive || !res) return;
+        setAuthorGstInvoices(Array.isArray(res.invoices) ? res.invoices : []);
+        setAuthorFinanceTransactions(Array.isArray(res.transactions) ? res.transactions : []);
+        if (res.settings) {
+          setAuthorInvoiceSettings({
+            ...DEFAULT_FINANCE_INVOICE_SETTINGS,
+            ...res.settings,
+          });
+        }
+        setAuthorPackageOverrides(res.packageOverridesPaise ?? {});
+        setRazorpayConfigured(Boolean(res.razorpayConfigured));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
+
+  async function handlePayPackageDue(params: {
+    projectId: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+  }) {
+    setError('');
+    setNotice('');
+    setPayingOnline(true);
+    try {
+      if (connected && !isDemoMode && !isAdminPreview && publishingApi?.configured) {
+        const order = await publishingApi.createMyRazorpayOrder(params);
+        await new Promise<void>((resolve, reject) => {
+          const win = window as unknown as {
+            Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+          };
+          const launch = () => {
+            if (!win.Razorpay) {
+              reject(new Error('Razorpay Checkout script failed to load.'));
+              return;
+            }
+            const rzp = new win.Razorpay({
+              key: order.keyId,
+              amount: order.amountPaise,
+              currency: order.currency,
+              name: authorInvoiceSettings.legalBusinessName || 'Astralink Publishing',
+              description: `Publishing Fee — ${order.bookTitle}`,
+              order_id: order.orderId,
+              prefill: {
+                name: effectiveAuthor.name,
+                email: effectiveAuthor.portalEmail || '',
+                contact:
+                  effectiveAuthor.mobileNumber || effectiveAuthor.whatsappNumber || '',
+              },
+              theme: { color: '#0A2A66' },
+              modal: {
+                ondismiss: () => resolve(),
+              },
+              handler: (resp: {
+                razorpay_order_id: string;
+                razorpay_payment_id: string;
+                razorpay_signature: string;
+              }) => {
+                publishingApi
+                  .verifyMyRazorpayPayment(resp)
+                  .then((verified) => {
+                    if (verified?.invoice) {
+                      setAuthorGstInvoices((prev) => [
+                        verified.invoice,
+                        ...prev.filter((i) => i.id !== verified.invoice.id),
+                      ]);
+                    }
+                    if (verified?.transaction) {
+                      setAuthorFinanceTransactions((prev) => [
+                        verified.transaction,
+                        ...prev.filter((t) => t.id !== verified.transaction.id),
+                      ]);
+                    }
+                    setNotice(
+                      `Payment verified — Invoice ${verified?.invoice?.invoiceNumber ?? ''} is ready to download below.`,
+                    );
+                    onRefresh?.();
+                    resolve();
+                  })
+                  .catch((err) => reject(err));
+              },
+            });
+            rzp.open();
+          };
+
+          if (win.Razorpay) {
+            launch();
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          script.async = true;
+          script.onload = launch;
+          script.onerror = () =>
+            reject(new Error('Unable to load Razorpay Checkout. Check your network connection.'));
+          document.body.appendChild(script);
+        });
+        return;
+      }
+
+      // Preview / Demo Mode instant payment + GST invoice generation
+      const targetProj =
+        scoped.books.find((b) => b.id === params.projectId) ??
+        ({
+          id: params.projectId,
+          authorId: effectiveAuthor.id,
+          title: 'Book Project',
+          plan: { name: 'Infinity' },
+          stage: 'Agreement & Kickoff',
+          target: '',
+          editions: [],
+          proofs: [],
+        } as unknown as Project);
+
+      const planEntry = readPreviewPlanCatalog().plans.find(
+        (p) =>
+          p.planName.toLowerCase() === String(targetProj.plan?.name || '').toLowerCase() ||
+          p.planId.toLowerCase() === String(targetProj.plan?.name || '').toLowerCase(),
+      );
+
+      const currentLedger = readPreviewFinanceLedger();
+      const { nextLedger, invoice } = createLocalFinanceTransactionAndInvoice({
+        ledger: currentLedger,
+        project: targetProj,
+        author: effectiveAuthor,
+        gstMode: planEntry?.gstMode ?? currentLedger.settings.defaultGstMode,
+        amountPaise: params.amountPaise,
+        packageAgreedPaise: params.packageAgreedPaise,
+        method: 'razorpay_online',
+        referenceId: `pay_preview_${Date.now().toString(36)}`,
+        paidAt: new Date().toISOString(),
+        recordedBy: effectiveAuthor.portalEmail || effectiveAuthor.name,
+      });
+      writePreviewFinanceLedger(nextLedger);
+      setAuthorGstInvoices(
+        nextLedger.invoices.filter((i) => i.authorId === effectiveAuthor.id),
+      );
+      setAuthorFinanceTransactions(
+        nextLedger.transactions.filter((t) => t.authorId === effectiveAuthor.id),
+      );
+      setAuthorInvoiceSettings(nextLedger.settings);
+      setAuthorPackageOverrides(nextLedger.packageOverridesPaise);
+      setNotice(
+        `Payment recorded — Invoice ${invoice.invoiceNumber} is ready in Invoices & Receipts below.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete online payment.');
+    } finally {
+      setPayingOnline(false);
+    }
+  }
 
   useEffect(() => {
     if (!connected || isAdminPreview || !publishingApi?.configured) {
@@ -2184,6 +2382,23 @@ export default function AuthorPortal({
                 documents={documentsList}
                 authorCertificates={authorCertificates}
                 authorCertMaster={authorCertMaster}
+                authorGstInvoices={authorGstInvoices}
+                authorFinanceTransactions={authorFinanceTransactions}
+                packageOverridesPaise={authorPackageOverrides}
+                razorpayConfigured={razorpayConfigured}
+                payingOnline={payingOnline}
+                onPayPackageDue={handlePayPackageDue}
+                onDownloadGstInvoice={async (inv) => {
+                  setDownloadingId(inv.id);
+                  setError('');
+                  try {
+                    await downloadGstInvoicePdf(inv, authorInvoiceSettings);
+                  } catch {
+                    setError('Unable to download GST invoice PDF.');
+                  } finally {
+                    setDownloadingId('');
+                  }
+                }}
                 downloadingId={downloadingId}
                 onDownloadLocalAgreement={(ag) => void handlePdfDownload(ag)}
                 onDownloadConnectedAgreement={(id, rev) =>

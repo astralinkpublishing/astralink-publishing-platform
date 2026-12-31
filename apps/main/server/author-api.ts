@@ -16,6 +16,7 @@ import {createPublishingRequestApiHandler} from '../../admin/server/publishing-r
 import {createAuthorIdentityApiHandler} from '../../admin/server/author-identity/apiHandler.mjs';
 import {createCommercialRoutes} from '../../admin/server/commercial/apiHandler.mjs';
 import {createPlansAndEnquiriesService} from '../../admin/server/plans/plansAndEnquiriesService.mjs';
+import {createRazorpayAndInvoiceService} from '../../admin/server/finance/razorpayAndInvoiceService.mjs';
 import {
   ENABLE_PUBLIC_ZERO_TEST_PLAN,
   PUBLIC_ZERO_TEST_PLAN,
@@ -46,6 +47,7 @@ export function websitePlans() {
 function staffRoute(method:string, path:string, signing:boolean) {
   if(path==='admin/promo-codes'&&(method==='GET'||method==='POST'))return 'agreement';
   if(method==='GET'){
+    if(path==='finance/ledger')return 'finance';
     if(path==='admin/plan-catalog'||path==='enquiries')return 'plans';
     if(path==='certificate-settings'||path==='publishing-certificates')return 'identity';
     if(path==='royalty-book-configs')return 'identity';
@@ -56,6 +58,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^(authors(\/[\w-]+\/profile)?|author-accounts\/[\w-]+(\/audit)?)$/.test(path))return 'identity';
     if(/^(agreement-plans|publishing-requests(\/[\w-]+(\/audit|\/production-scope)?)?)$/.test(path))return 'agreement';
   }
+  if(method==='PUT' && path==='finance/invoice-settings')return 'finance';
   if(method==='PUT' && path==='admin/plan-catalog')return 'plans';
   if(method==='PUT' && (path==='certificate-settings'||/^publishing-certificates\/[\w-]+$/.test(path)))return 'identity';
   if(method==='PUT' && /^royalty-book-configs\/[\w-]+$/.test(path))return 'identity';
@@ -67,6 +70,7 @@ function staffRoute(method:string, path:string, signing:boolean) {
     if(/^authors\/[\w-]+\/(profile|public-visibility|bio)$/.test(path))return 'identity';
   }
   if(method==='POST'){
+    if(path==='finance/offline-payments'||path==='finance/other-income')return 'finance';
     if(path==='support-tickets')return 'identity';
     if(/^crm\/leads(\/[\w-]+\/(consultations|link-request|convert))?$/.test(path))return 'crm';
     if(/^crm\/agreement-authors\/[\w-]+$/.test(path))return 'crm';
@@ -93,6 +97,7 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
   const operations=createWorkflowRoutes(deps,workflow);
   const crm=createCrmAndRegistrationApiHandler({db,auth,projectId,clock:undefined,idGenerator:undefined,ownerUid:undefined});
   const plansService=createPlansAndEnquiriesService({db,planCatalogRef:deps.planCatalog});
+  const financeService=createRazorpayAndInvoiceService({db,planCatalogRef:deps.planCatalog});
   return async (req,res,next)=>{
     if(!req.path.startsWith('/api/v1/'))return next();
     res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
@@ -105,6 +110,17 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
     if(read && /^public\/certificates\/[A-Za-z0-9-]+$/.test(path)){
       const result=await identity({method:req.method,url:req.originalUrl,headers:req.headers,body:null});
       return res.status(result.status).json(result.body);
+    }
+    if(req.method==='POST' && path==='webhooks/razorpay'){
+      try{
+        const sig=String(req.headers['x-razorpay-signature']??'');
+        const rawBuf=(req as unknown as {rawBody?:Buffer|string}).rawBody;
+        const rawText=Buffer.isBuffer(rawBuf)?rawBuf.toString('utf8'):typeof rawBuf==='string'?rawBuf:typeof req.body==='string'?req.body:JSON.stringify(req.body??{});
+        return res.json(await financeService.handleRazorpayWebhook(rawText,sig));
+      }catch(error){
+        if(error instanceof BackendHttpError)return res.status(error.status).json({code:error.code,error:error.message});
+        return res.status(503).json({code:'WEBHOOK_UNAVAILABLE'});
+      }
     }
     if((read && path==='public/publishing-plans') || (req.method==='POST' && (path==='public/promo-quote'||path==='public/enquiries'))){
       try{
@@ -134,8 +150,9 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
         (staffWorkspace&&['process','settle','batch','reverse'].includes(req.body?.action)));
     const staff=staffWorkspace && staffRoute(req.method,path,firstPartySigningEnabled);
     const royaltyAdmin=submit&&staffWorkspace&&path==='admin/royalty-access';
+    const authorFinance=(read&&path==='author-portal/invoices')||(submit&&(path==='author-portal/payments/create-order'||path==='author-portal/payments/verify'));
     const royaltySelf=submit&&path==='account/existing-royalties';
-    const allowed=royaltyAdmin||royaltySelf||staff||createBook||statement||sign||pdf||profile||payments||review||invite||comment||
+    const allowed=authorFinance||royaltyAdmin||royaltySelf||staff||createBook||statement||sign||pdf||profile||payments||review||invite||comment||
       (read&&['website-publishing-plans','my-agreement-requests','agreement-reviews'].includes(path))||
       (submit&&(path==='website-promo-quote'||path==='website-publishing-requests'||/^publishing-requests\/[\w-]+\/(clause-proposals|author-resubmit)$/.test(path)));
     if(!allowed)return res.status(404).json({code:'NOT_FOUND'});
@@ -147,12 +164,25 @@ export function authorApi(native:Firestore, auth:Auth, projectId:string,
         const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
         return res.json(royaltyAdmin ? await manageRoyaltyAccess(db,actor,req.body) : await readExistingRoyalties(db,actor));
       }
-      if(['website-publishing-plans','website-promo-quote','website-publishing-requests','admin/promo-codes','agreement-plans'].includes(path)){
+      if(['website-publishing-plans','website-promo-quote','website-publishing-requests','admin/promo-codes','agreement-plans','finance/offline-payments','author-portal/payments/verify'].includes(path)){
         await plansService.ensurePlanCatalogHydrated();
+      }
+      if(authorFinance){
+        const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
+        if(read && path==='author-portal/invoices') return res.json(await financeService.listAuthorInvoicesAndBalance(actor));
+        if(path==='author-portal/payments/create-order') return res.json(await financeService.createAuthorRazorpayOrder(actor,req.body??{}));
+        return res.json(await financeService.verifyAuthorRazorpayPayment(actor,req.body??{}));
       }
       if(staff){
         const actor=await resolveVerifiedActorFromRequest({...deps,headers:req.headers,ownerUid:undefined});
         if(!hasCapability(actor,'publishing_request:read_all'))return res.status(403).json({code:'FORBIDDEN'});
+        if(staff==='finance'){
+          if(path==='finance/ledger' && req.method==='GET') return res.json(await financeService.getStaffLedger(actor));
+          if(path==='finance/invoice-settings' && req.method==='PUT') return res.json(await financeService.saveInvoiceSettings(actor,req.body??{}));
+          if(path==='finance/offline-payments' && req.method==='POST') return res.status(201).json(await financeService.recordStaffOfflinePayment(actor,req.body??{}));
+          if(path==='finance/other-income' && req.method==='POST') return res.status(201).json(await financeService.addStaffMiscOtherIncome(actor,req.body??{}));
+          return res.status(404).json({code:'NOT_FOUND'});
+        }
         if(staff==='plans'){
           if(path==='admin/plan-catalog' && req.method==='GET') return res.json(await plansService.getStaffCatalog(actor));
           if(path==='admin/plan-catalog' && req.method==='PUT') return res.json(await plansService.saveStaffCatalog(actor,req.body??{}));

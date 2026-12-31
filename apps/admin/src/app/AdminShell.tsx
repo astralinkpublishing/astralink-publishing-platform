@@ -591,8 +591,8 @@ export default function AdminShell({
           list.push({ label: 'Transactions', href: '#/finance/transactions' });
         } else if (selected === 'invoices') {
           list.push({ label: 'Invoices', href: '#/finance/invoices' });
-        } else if (selected === 'royalty-income') {
-          list.push({ label: 'Royalty Income', href: '#/finance/royalty-income' });
+        } else if (selected === 'royalty-income' || selected === 'other-income') {
+          list.push({ label: 'Other Income', href: '#/finance/other-income' });
         } else if (selected === 'receivables' || selected === 'overview' || selected === 'payment-plans') {
           // Default Finance tab
         } else {

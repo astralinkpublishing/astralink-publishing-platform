@@ -783,4 +783,82 @@ export class PublishingOperationsAdapter {
       enquiry: import('../features/plans/planCatalogModel').WebsiteEnquiryRecord;
     }>(`/enquiries/${encodeURIComponent(enquiryId)}`, 'PATCH', patch);
   }
+
+  getStaffFinanceLedger() {
+    return this.request<import('../features/finance/financeBillingModel').FinanceLedgerPayload>(
+      '/finance/ledger',
+    );
+  }
+
+  saveStaffFinanceInvoiceSettings(
+    settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings,
+  ) {
+    return this.request<{
+      settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings;
+    }>('/finance/invoice-settings', 'PUT', settings);
+  }
+
+  recordStaffOfflinePayment(input: {
+    projectId: string;
+    agreementId?: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+    method: import('../features/finance/financeBillingModel').PaymentChannelMethod;
+    referenceId: string;
+    paidAt: string;
+    buyerGstin?: string;
+    notes?: string;
+  }) {
+    return this.request<{
+      transaction: import('../features/finance/financeBillingModel').FinancePaymentTransaction;
+      invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
+    }>('/finance/offline-payments', 'POST', input);
+  }
+
+  addStaffMiscOtherIncome(input: {
+    title: string;
+    category: string;
+    amountPaise: number;
+    receivedDate: string;
+    reference?: string;
+  }) {
+    return this.request<{
+      entry: import('../features/finance/financeBillingModel').MiscOtherIncomeEntry;
+    }>('/finance/other-income', 'POST', input);
+  }
+
+  listMyAuthorInvoices() {
+    return this.request<{
+      invoices: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord[];
+      transactions: import('../features/finance/financeBillingModel').FinancePaymentTransaction[];
+      settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings;
+      packageOverridesPaise: Record<string, number>;
+      razorpayConfigured: boolean;
+    }>('/author-portal/invoices');
+  }
+
+  createMyRazorpayOrder(input: {
+    projectId: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+  }) {
+    return this.request<{
+      keyId: string;
+      orderId: string;
+      amountPaise: number;
+      currency: 'INR';
+      bookTitle: string;
+    }>('/author-portal/payments/create-order', 'POST', input);
+  }
+
+  verifyMyRazorpayPayment(input: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) {
+    return this.request<{
+      transaction: import('../features/finance/financeBillingModel').FinancePaymentTransaction;
+      invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
+    }>('/author-portal/payments/verify', 'POST', input);
+  }
 }

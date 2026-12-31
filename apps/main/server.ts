@@ -95,7 +95,12 @@ async function startServer() {
       '/api/v1/publishing-requests/:id/publisher-signature',
       '/api/v1/publishing-requests/:id/author-signature',
     ], express.json({limit:'256kb'}));
-    app.use('/api/v1', express.json({limit:'64kb'}));
+    app.use('/api/v1', express.json({
+      limit: '64kb',
+      verify: (req, _res, buf) => {
+        (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+      },
+    }));
     const acceptance=process.env.ASTRALINK_AUTHOR_ACCEPTANCE==='true'&&Boolean(privateStorage);
     const {ASTRALINK_PDF_LATIN_FONT:latinFontPath,ASTRALINK_PDF_DEVANAGARI_FONT:devanagariFontPath}=process.env;
     const pdfOptions={latinFontPath,devanagariFontPath,chromiumSandbox:true};

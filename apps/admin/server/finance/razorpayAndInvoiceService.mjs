@@ -5,6 +5,7 @@ import {
   BackendHttpError,
 } from '../foundation/auth.mjs';
 import { buildAuthorEmailKeyPath } from '../crm/repository.mjs';
+import { initializeWorkflow } from '../ppms/workflow.mjs';
 import { documentId } from '../submissions/access.mjs';
 
 const SETTINGS_PATH = 'finance_invoice_settings/default';
@@ -81,9 +82,22 @@ function splitCollectedGst(amountPaise, gstMode, sellerState, buyerState) {
     cgstPaise: 0,
     sgstPaise: 0,
     igstPaise: totalTaxPaise,
-    totalTaxPaise,
     grandTotalPaise,
   };
+}
+
+function computeGrossPackagePaise(netContractPaise, gstMode) {
+  const clean = Math.max(0, Math.round(Number(netContractPaise) || 0));
+  if (gstMode === 'exclusive_18') {
+    return clean + Math.round(clean * 0.18);
+  }
+  return clean;
+}
+
+function deriveProjectIdFromAgreement(agreementId) {
+  const clean = documentId(agreementId);
+  const suffix = clean.replace(/^(?:REQ|AGR)-/i, '');
+  return `PRJ-${suffix}`.slice(0, 64);
 }
 
 /**
@@ -103,11 +117,36 @@ export function createRazorpayAndInvoiceService({
     return (c instanceof Date ? c : new Date(c)).toISOString();
   };
 
-  const getRazorpayCreds = () => ({
-    keyId: str(process.env.RAZORPAY_KEY_ID || '', 120),
-    keySecret: str(process.env.RAZORPAY_KEY_SECRET || '', 160),
-    webhookSecret: str(process.env.RAZORPAY_WEBHOOK_SECRET || '', 160),
-  });
+  const getRazorpayCreds = () => {
+    const keyId = str(
+      process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_TEST_KEY_ID || '',
+      120,
+    );
+    const keySecret = str(
+      process.env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_TEST_KEY_SECRET || '',
+      160,
+    );
+    const webhookSecret = str(
+      process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_TEST_WEBHOOK_SECRET || '',
+      160,
+    );
+    const mode =
+      keyId && keySecret
+        ? keyId.startsWith('rzp_test_')
+          ? 'test'
+          : 'live'
+        : 'unconfigured';
+    return { keyId, keySecret, webhookSecret, mode };
+  };
+
+  function resolvePlanGstMode(planIdOrName, defaultGstMode) {
+    const needle = str(planIdOrName, 80).toLowerCase();
+    const hit = Object.values(planCatalogRef || {}).find(
+      (p) =>
+        p?.planId?.toLowerCase() === needle || p?.planName?.toLowerCase() === needle,
+    );
+    return hit?.gstMode || defaultGstMode || 'exclusive_18';
+  }
 
   async function queryAll(collection, limitMax = 250) {
     const items = [];
@@ -130,10 +169,15 @@ export function createRazorpayAndInvoiceService({
   async function resolveLinkedAuthorIds(actor) {
     const uid = documentId(actor.uid);
     const email = str(actor.email, 160).toLowerCase();
-    const [accSnap, linkSnap, emailSnap] = await Promise.all([
+    const [accSnap, linkSnap, emailSnap, ownedReqs] = await Promise.all([
       db.getDoc(`author_accounts/${uid}`),
       db.getDoc(`author_uid_links/${uid}`),
       email ? db.getDoc(buildAuthorEmailKeyPath(email)) : Promise.resolve(null),
+      typeof db.query === 'function'
+        ? db
+            .query('publishing_requests', { filters: { authorUid: uid }, limit: 25 })
+            .catch(() => [])
+        : Promise.resolve([]),
     ]);
     return Array.from(
       new Set(
@@ -142,6 +186,7 @@ export function createRazorpayAndInvoiceService({
           linkSnap?.exists ? linkSnap.data()?.authorId : null,
           emailSnap?.exists ? emailSnap.data()?.authorId : null,
           actor.authorId,
+          ...ownedReqs.map((r) => r?.authorId),
         ].filter(Boolean),
       ),
     );
@@ -151,21 +196,46 @@ export function createRazorpayAndInvoiceService({
     txId,
     projectId,
     agreementId,
+    authorUidHint,
     amountPaise,
     packageAgreedPaise,
     method,
     referenceId,
     razorpayOrderId,
+    paymentMode,
     paidAt,
     buyerGstin,
     notes,
     recordedBy,
   }) {
-    const cleanProjectId = documentId(projectId);
     const cleanTxId = documentId(txId);
+    const cleanAgreementId = agreementId ? documentId(agreementId) : '';
+    const cleanProjectId = projectId
+      ? documentId(projectId)
+      : cleanAgreementId
+        ? deriveProjectIdFromAgreement(cleanAgreementId)
+        : '';
+    if (!cleanProjectId) {
+      throw new BackendHttpError(
+        400,
+        'PROJECT_REQUIRED',
+        'Book project or agreement ID is required.',
+      );
+    }
     const at = nowIso();
 
+    // Read existing transactions before entering transaction so all tx.get calls stay ahead of tx.set
+    const priorTxsOutside = await db
+      .query(TX_COLLECTION, {
+        filters: { projectId: cleanProjectId },
+        sort: '__name__',
+        direction: 'asc',
+        limit: 100,
+      })
+      .catch(() => []);
+
     return db.runTransaction(async (tx) => {
+      // ---------------- PHASE 1: ALL TRANSACTIONAL READS ----------------
       const existingTxSnap = await tx.get(`${TX_COLLECTION}/${cleanTxId}`);
       if (existingTxSnap.exists) {
         const existingTx = existingTxSnap.data();
@@ -173,28 +243,74 @@ export function createRazorpayAndInvoiceService({
         return {
           transaction: existingTx,
           invoice: existingInv.exists ? existingInv.data() : null,
+          projectId: existingTx.projectId,
           replayed: true,
         };
       }
 
-      const [projSnap, settingsSnap, overridesSnap] = await Promise.all([
+      const [projSnap, reqSnap, settingsSnap, overridesSnap, revBindSnap] = await Promise.all([
         tx.get(`projects/${cleanProjectId}`),
+        cleanAgreementId
+          ? tx.get(`publishing_requests/${cleanAgreementId}`)
+          : Promise.resolve(null),
         tx.get(SETTINGS_PATH),
         tx.get(OVERRIDES_PATH),
+        cleanAgreementId
+          ? tx.get(`agreement_project_bindings/${cleanAgreementId}`)
+          : Promise.resolve(null),
       ]);
 
-      if (!projSnap.exists) {
-        throw new BackendHttpError(404, 'PROJECT_NOT_FOUND', 'Book project not found.');
+      const existingProject = projSnap.exists ? projSnap.data() : null;
+      const reqDoc = reqSnap?.exists ? reqSnap.data() : null;
+
+      if (!existingProject && !reqDoc) {
+        throw new BackendHttpError(
+          404,
+          'PROJECT_NOT_FOUND',
+          'Book project or signed agreement not found.',
+        );
       }
-      const project = projSnap.data();
-      const authorDocId = documentId(project.authorId);
-      const [legacyAuthorSnap, crmAuthorSnap] = await Promise.all([
-        tx.get(`authors/${authorDocId}`),
-        tx.get(`crm_authors/${authorDocId}`),
+      if (!existingProject && reqDoc && !reqDoc.agreementExecuted) {
+        throw new BackendHttpError(
+          409,
+          'AGREEMENT_NOT_SIGNED',
+          'Sign the publishing agreement before completing payment.',
+        );
+      }
+
+      const resolvedAuthorId = documentId(
+        existingProject?.authorId || reqDoc?.authorId || `AUTH-${cleanProjectId.slice(-8)}`,
+      );
+      const [legacyAuthorSnap, crmAuthorSnap, mappingSnap, approvedAuthorSnap] = await Promise.all([
+        tx.get(`authors/${resolvedAuthorId}`),
+        tx.get(`crm_authors/${resolvedAuthorId}`),
+        tx.get(`author_identity_mappings/${resolvedAuthorId}`),
+        tx.get(`approved_authors/${resolvedAuthorId}`),
       ]);
+
+      const mappingDoc = mappingSnap.exists ? mappingSnap.data() : null;
+      const resolvedUid = str(
+        authorUidHint || reqDoc?.authorUid || mappingDoc?.firebaseUid || '',
+        128,
+      );
+      const validUid = /^[A-Za-z0-9_-]{1,128}$/.test(resolvedUid) ? resolvedUid : '';
+
+      const [accountSnap, uidLinkSnap] = await Promise.all([
+        validUid ? tx.get(`author_accounts/${validUid}`) : Promise.resolve(null),
+        validUid ? tx.get(`author_uid_links/${validUid}`) : Promise.resolve(null),
+      ]);
+
+      // ---------------- PHASE 2: COMPUTATIONS & WRITES ----------------
+      const crmAuthor = crmAuthorSnap.exists ? crmAuthorSnap.data() : null;
+      const legacyAuthor = legacyAuthorSnap.exists ? legacyAuthorSnap.data() : null;
       const author = {
-        ...(legacyAuthorSnap.exists ? legacyAuthorSnap.data() : {}),
-        ...(crmAuthorSnap.exists ? crmAuthorSnap.data() : {}),
+        ...(legacyAuthor ?? {}),
+        ...(crmAuthor ?? {}),
+        name: crmAuthor?.name || legacyAuthor?.name || reqDoc?.authorName || resolvedAuthorId,
+        portalEmail:
+          crmAuthor?.email || legacyAuthor?.portalEmail || reqDoc?.authorEmail || '',
+        mobileNumber:
+          crmAuthor?.phone || legacyAuthor?.mobileNumber || reqDoc?.authorPhone || '',
       };
 
       const settings = settingsSnap.exists
@@ -202,28 +318,241 @@ export function createRazorpayAndInvoiceService({
         : { ...DEFAULT_SETTINGS };
       const overrides = overridesSnap.exists ? overridesSnap.data()?.byProject ?? {} : {};
 
-      const planName = str(project?.plan?.name || 'Standard', 80);
+      // Auto-provision or promote Book Project so Step 4 unlocks immediately upon payment
+      let activeProject = existingProject;
+      const planSnap = reqDoc?.selectedPlanSnapshot ?? {};
+      const planName = str(activeProject?.plan?.name || planSnap.planName || 'Standard', 80);
+      const planId = str(
+        activeProject?.plan?.planId || planSnap.planId || planName.toLowerCase(),
+        60,
+      );
+      const gstMode = resolvePlanGstMode(planId || planName, settings.defaultGstMode);
+
+      if (
+        !activeProject ||
+        activeProject.state === 'pending_payment' ||
+        activeProject.financeOnly === true
+      ) {
+        const bookLang = str(reqDoc?.language || 'Hindi', 40) || 'Hindi';
+        const isEbookOnly =
+          ['starlite', 'nova'].includes(planId.toLowerCase()) ||
+          planSnap.series === 'ebook' ||
+          planSnap.supportedFormats === 'ebook';
+        const editions = isEbookOnly
+          ? [
+              {
+                id: `${cleanProjectId}-EBK`,
+                format: 'ebook',
+                language: bookLang,
+                isbnStatus: 'not_recorded',
+              },
+            ]
+          : [
+              {
+                id: `${cleanProjectId}-PBK`,
+                format: 'paperback',
+                language: bookLang,
+                isbnStatus: 'not_recorded',
+              },
+              {
+                id: `${cleanProjectId}-EBK`,
+                format: 'ebook',
+                language: bookLang,
+                isbnStatus: 'not_recorded',
+              },
+            ];
+
+        activeProject = {
+          ...(existingProject ?? {}),
+          id: cleanProjectId,
+          authorId: resolvedAuthorId,
+          bookId: existingProject?.bookId || `BOOK-${cleanProjectId}`,
+          title: str(existingProject?.title || reqDoc?.bookTitle || 'Book Project', 200),
+          state: 'active',
+          financeOnly: false,
+          financeAgreementId: cleanAgreementId || existingProject?.financeAgreementId || null,
+          stage:
+            existingProject?.stage && existingProject.stage !== 'initiated'
+              ? existingProject.stage
+              : 'editorial_review',
+          publishedDemo: false,
+          plan: {
+            planId,
+            name: planName,
+            capturedAt: existingProject?.plan?.capturedAt || at,
+            source: 'razorpay_agreement_checkout',
+          },
+          versions: Array.isArray(existingProject?.versions) ? existingProject.versions : [],
+          tasks: Array.isArray(existingProject?.tasks) ? existingProject.tasks : [],
+          editions:
+            Array.isArray(existingProject?.editions) && existingProject.editions.length > 0
+              ? existingProject.editions
+              : editions,
+          proofs: Array.isArray(existingProject?.proofs) ? existingProject.proofs : [],
+          events: Array.isArray(existingProject?.events) ? existingProject.events : [],
+          finalManuscriptId: existingProject?.finalManuscriptId ?? null,
+          milestones:
+            existingProject?.milestones && Object.keys(existingProject.milestones).length > 0
+              ? existingProject.milestones
+              : initializeWorkflow(),
+          workflowRevision: (existingProject?.workflowRevision ?? 0) + 1,
+          workflowUpdatedAt: at,
+          progress: existingProject?.progress ?? 15,
+          coordinatorUid: existingProject?.coordinatorUid ?? reqDoc?.coordinatorUid ?? null,
+          staffUids: Array.isArray(existingProject?.staffUids) ? existingProject.staffUids : [],
+          departmentAssignments: existingProject?.departmentAssignments ?? {},
+          needsIntervention: false,
+          createdAt: existingProject?.createdAt || at,
+          updatedAt: at,
+        };
+        tx.set(`projects/${cleanProjectId}`, activeProject);
+      }
+
+      if (reqDoc && cleanAgreementId) {
+        if (reqDoc.projectId !== cleanProjectId || reqDoc.stage !== 'author_activation') {
+          tx.set(`publishing_requests/${cleanAgreementId}`, {
+            ...reqDoc,
+            projectId: cleanProjectId,
+            stage: 'author_activation',
+            paymentReady: true,
+            updatedAt: at,
+          });
+        }
+        if (!revBindSnap?.exists) {
+          tx.set(`agreement_project_bindings/${cleanAgreementId}`, {
+            projectId: cleanProjectId,
+            agreementId: cleanAgreementId,
+            revision: reqDoc.approvedRevision || reqDoc.revision || 1,
+            authorId: resolvedAuthorId,
+            createdAt: at,
+          });
+        }
+      }
+
+      const existingAcc = accountSnap?.exists ? accountSnap.data() : null;
+      const existingLink = uidLinkSnap?.exists ? uidLinkSnap.data() : null;
+      const mergedProjectIds = Array.from(
+        new Set([
+          ...(existingAcc?.authorizedProjectIds ?? []),
+          ...(crmAuthor?.linkedProjectIds ?? []),
+          cleanProjectId,
+        ]),
+      );
+      const mergedRequestIds = Array.from(
+        new Set([
+          ...(existingAcc?.linkedPublishingRequestIds ?? []),
+          ...(crmAuthor?.linkedPublishingRequestIds ?? []),
+          ...(cleanAgreementId ? [cleanAgreementId] : []),
+        ]),
+      );
+
+      if (crmAuthor) {
+        tx.set(`crm_authors/${resolvedAuthorId}`, {
+          ...crmAuthor,
+          linkedProjectIds: mergedProjectIds,
+          linkedPublishingRequestIds: mergedRequestIds,
+          status: crmAuthor.status === 'onboarding' ? 'active' : crmAuthor.status || 'active',
+          updatedAt: at,
+        });
+      }
+
+      if (validUid && (!existingAcc || !['suspended', 'revoked'].includes(existingAcc.status))) {
+        const nextRoles = Array.from(
+          new Set([...(Array.isArray(existingAcc?.roles) ? existingAcc.roles : []), 'author']),
+        );
+        const verifiedEmail = str(
+          existingAcc?.verifiedEmail || author.portalEmail || '',
+          160,
+        ).toLowerCase();
+
+        tx.set(`author_accounts/${validUid}`, {
+          schemaVersion: '1.0.0',
+          ...(existingAcc ?? {}),
+          id: validUid,
+          firebaseUid: validUid,
+          authorId: resolvedAuthorId,
+          verifiedEmail,
+          phone: author.mobileNumber || existingAcc?.phone || '',
+          roles: nextRoles,
+          status: 'active',
+          activationState: 'author_workspace_active',
+          authorWorkspaceEligible: true,
+          customerCapabilityIndependent: true,
+          linkedPublishingRequestIds: mergedRequestIds,
+          authorizedProjectIds: mergedProjectIds,
+          paymentStatus: 'paid_or_partial_verified',
+          identityProofMethod: existingAcc?.identityProofMethod || 'authenticated_holder_link',
+          identityVerifiedAt: existingAcc?.identityVerifiedAt || at,
+          linkedAt: existingAcc?.linkedAt || at,
+          activatedAt: existingAcc?.activatedAt || at,
+          revision: (existingAcc?.revision ?? 0) + 1,
+          createdAt: existingAcc?.createdAt || at,
+          updatedAt: at,
+        });
+
+        tx.set(`author_uid_links/${validUid}`, {
+          schemaVersion: '1.0.0',
+          ...(existingLink ?? {}),
+          firebaseUid: validUid,
+          authorId: resolvedAuthorId,
+          verifiedEmail,
+          identityProofMethod: existingLink?.identityProofMethod || 'authenticated_holder_link',
+          status: 'active',
+          linkedAt: existingLink?.linkedAt || at,
+          updatedAt: at,
+        });
+
+        tx.set(`author_identity_mappings/${resolvedAuthorId}`, {
+          schemaVersion: '1.0.0',
+          ...(mappingDoc ?? {}),
+          authorId: resolvedAuthorId,
+          authorEmail: verifiedEmail,
+          firebaseUid: validUid,
+          firebaseUidVerified: true,
+          identityProofMethod: mappingDoc?.identityProofMethod || 'authenticated_holder_link',
+          verificationStatus: 'verified_identity_prepared',
+          entitlementDocPath: `author_accounts/${validUid}`,
+          entitlementStatus: 'active',
+          authorWorkspaceEligible: true,
+          updatedAt: at,
+        });
+
+        const prevApproved = approvedAuthorSnap.exists ? approvedAuthorSnap.data() : {};
+        tx.set(`approved_authors/${resolvedAuthorId}`, {
+          ...prevApproved,
+          schemaVersion: '1.0.0',
+          id: resolvedAuthorId,
+          authorId: resolvedAuthorId,
+          firebaseUid: validUid,
+          email: verifiedEmail,
+          name: author.name,
+          status: 'active',
+          authorWorkspaceEligible: true,
+          authorizedProjectIds: mergedProjectIds,
+          updatedAt: at,
+        });
+      }
+
+      const priorPaidPaise = priorTxsOutside
+        .filter((r) => r.id !== cleanTxId)
+        .reduce((s, r) => s + (Number(r.amountPaise) || 0), 0);
+
+      const fallbackGrossFromReq = reqDoc
+        ? computeGrossPackagePaise(reqDoc.agreedTotalPaise, gstMode)
+        : 0;
       const catalogHit = Object.values(planCatalogRef || {}).find(
         (p) =>
-          p?.planId?.toLowerCase() === planName.toLowerCase() ||
+          p?.planId?.toLowerCase() === planId.toLowerCase() ||
           p?.planName?.toLowerCase() === planName.toLowerCase(),
       );
-      const gstMode = catalogHit?.gstMode || settings.defaultGstMode || 'exclusive_18';
-
-      const priorTxs = await db.query(TX_COLLECTION, {
-        filters: { projectId: cleanProjectId },
-        sort: '__name__',
-        direction: 'asc',
-        limit: 100,
-      });
-      const priorPaidPaise = priorTxs.reduce((s, r) => s + (Number(r.amountPaise) || 0), 0);
 
       const resolvedAgreedPaise = Math.max(
         priorPaidPaise + amountPaise,
         Number(packageAgreedPaise) ||
           Number(overrides[cleanProjectId]) ||
+          fallbackGrossFromReq ||
           Number(catalogHit?.payableTotalPaise) ||
-          Number(catalogHit?.basePricePaise) ||
+          computeGrossPackagePaise(catalogHit?.basePricePaise || 0, gstMode) ||
           amountPaise,
       );
 
@@ -249,7 +578,12 @@ export function createRazorpayAndInvoiceService({
 
       const buyerState = str(author.state || settings.homeState, 80);
       const buyerAddress =
-        [author.addressLine || author.address, author.city, author.state, author.pinCode]
+        [
+          author.addressLine || author.address || reqDoc?.billingAddress,
+          author.city,
+          author.state,
+          author.pinCode,
+        ]
           .filter(Boolean)
           .join(', ') || 'India';
 
@@ -259,7 +593,9 @@ export function createRazorpayAndInvoiceService({
 
       const methodLabel =
         method === 'razorpay_online'
-          ? 'Razorpay Online'
+          ? paymentMode === 'test'
+            ? 'Razorpay Online (Test Mode)'
+            : 'Razorpay Online'
           : method === 'upi_transfer'
             ? 'UPI Transfer'
             : method === 'bank_neft_imps'
@@ -269,12 +605,14 @@ export function createRazorpayAndInvoiceService({
       const transaction = {
         id: cleanTxId,
         projectId: cleanProjectId,
-        ...(agreementId ? { agreementId: str(agreementId, 80) } : {}),
-        authorId: project.authorId,
-        authorName: str(author.name || project.authorId, 140),
-        bookTitle: str(project.title, 200),
+        ...(cleanAgreementId ? { agreementId: cleanAgreementId } : {}),
+        ...(validUid ? { authorUid: validUid } : {}),
+        authorId: resolvedAuthorId,
+        authorName: str(author.name || resolvedAuthorId, 140),
+        bookTitle: str(activeProject.title, 200),
         amountPaise,
         method,
+        ...(paymentMode ? { paymentEnvironment: paymentMode } : {}),
         referenceId: str(referenceId, 120),
         ...(razorpayOrderId ? { razorpayOrderId: str(razorpayOrderId, 120) } : {}),
         invoiceId,
@@ -290,9 +628,10 @@ export function createRazorpayAndInvoiceService({
         invoiceNumber,
         documentKind: taxSplit.documentKind,
         projectId: cleanProjectId,
-        ...(agreementId ? { agreementId: str(agreementId, 80) } : {}),
+        ...(cleanAgreementId ? { agreementId: cleanAgreementId } : {}),
+        ...(validUid ? { authorUid: validUid } : {}),
         transactionId: cleanTxId,
-        authorId: project.authorId,
+        authorId: resolvedAuthorId,
         authorName: transaction.authorName,
         ...(author.portalEmail ? { authorEmail: str(author.portalEmail, 160) } : {}),
         ...(author.mobileNumber ? { authorPhone: str(author.mobileNumber, 40) } : {}),
@@ -315,6 +654,7 @@ export function createRazorpayAndInvoiceService({
         remainingDuePaise,
         paymentMethodLabel: methodLabel,
         paymentReference: transaction.referenceId,
+        ...(paymentMode ? { paymentEnvironment: paymentMode } : {}),
         issuedAt: transaction.paidAt,
         createdAt: at,
       };
@@ -322,7 +662,7 @@ export function createRazorpayAndInvoiceService({
       tx.set(`${TX_COLLECTION}/${cleanTxId}`, transaction);
       tx.set(`${INV_COLLECTION}/${documentId(invoiceId)}`, invoice);
 
-      return { transaction, invoice, replayed: false };
+      return { transaction, invoice, projectId: cleanProjectId, replayed: false };
     });
   }
 
@@ -347,6 +687,7 @@ export function createRazorpayAndInvoiceService({
         invoices,
         miscOtherIncome,
         razorpayConfigured: Boolean(creds.keyId && creds.keySecret),
+        razorpayMode: creds.mode,
         razorpayKeyId: creds.keyId || undefined,
       };
     },
@@ -380,11 +721,15 @@ export function createRazorpayAndInvoiceService({
     async recordStaffOfflinePayment(actor, input = {}) {
       assertAuthorized(actor, 'finance:manage');
       const amountPaise = Math.round(Number(input.amountPaise) || 0);
-      if (!input.projectId || amountPaise <= 0 || !str(input.referenceId, 120)) {
+      if (
+        (!input.projectId && !input.agreementId) ||
+        amountPaise <= 0 ||
+        !str(input.referenceId, 120)
+      ) {
         throw new BackendHttpError(
           400,
           'INVALID_OFFLINE_PAYMENT',
-          'Project, positive amount, and UTR/reference are required.',
+          'Project or agreement, positive amount, and UTR/reference are required.',
         );
       }
       const method = ['upi_transfer', 'bank_neft_imps', 'cheque_cash'].includes(input.method)
@@ -432,9 +777,19 @@ export function createRazorpayAndInvoiceService({
     async listAuthorInvoicesAndBalance(actor) {
       assertAuthenticatedHolder(actor);
       const authorIds = await resolveLinkedAuthorIds(actor);
-      const [settingsSnap, overridesSnap] = await Promise.all([
+      const [settingsSnap, overridesSnap, uidInvoices, uidTransactions] = await Promise.all([
         db.getDoc(SETTINGS_PATH),
         db.getDoc(OVERRIDES_PATH),
+        typeof db.query === 'function'
+          ? db
+              .query(INV_COLLECTION, { filters: { authorUid: actor.uid }, limit: 50 })
+              .catch(() => [])
+          : Promise.resolve([]),
+        typeof db.query === 'function'
+          ? db
+              .query(TX_COLLECTION, { filters: { authorUid: actor.uid }, limit: 50 })
+              .catch(() => [])
+          : Promise.resolve([]),
       ]);
       const settings = settingsSnap.exists
         ? { ...DEFAULT_SETTINGS, ...settingsSnap.data() }
@@ -444,18 +799,9 @@ export function createRazorpayAndInvoiceService({
         : {};
       const creds = getRazorpayCreds();
 
-      if (authorIds.length === 0) {
-        return {
-          invoices: [],
-          transactions: [],
-          settings,
-          packageOverridesPaise: {},
-          razorpayConfigured: Boolean(creds.keyId && creds.keySecret),
-        };
-      }
+      const invMap = new Map(uidInvoices.map((i) => [i.id, i]));
+      const txMap = new Map(uidTransactions.map((t) => [t.id, t]));
 
-      const invoices = [];
-      const transactions = [];
       for (const authorId of authorIds) {
         const [invRows, txRows] = await Promise.all([
           db.query(INV_COLLECTION, {
@@ -471,16 +817,21 @@ export function createRazorpayAndInvoiceService({
             limit: 50,
           }),
         ]);
-        invoices.push(...invRows);
-        transactions.push(...txRows);
+        for (const r of invRows) invMap.set(r.id, r);
+        for (const t of txRows) txMap.set(t.id, t);
       }
 
       return {
-        invoices,
-        transactions,
+        invoices: Array.from(invMap.values()).sort((a, b) =>
+          String(b.issuedAt || '').localeCompare(String(a.issuedAt || '')),
+        ),
+        transactions: Array.from(txMap.values()).sort((a, b) =>
+          String(b.paidAt || '').localeCompare(String(a.paidAt || '')),
+        ),
         settings,
         packageOverridesPaise,
         razorpayConfigured: Boolean(creds.keyId && creds.keySecret),
+        razorpayMode: creds.mode,
       };
     },
 
@@ -491,25 +842,103 @@ export function createRazorpayAndInvoiceService({
         throw new BackendHttpError(
           503,
           'RAZORPAY_UNCONFIGURED',
-          'Online payment gateway is being activated. Please contact support or pay via bank/UPI.',
+          'Online payment gateway is being activated. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on server.',
         );
       }
 
-      const projectId = documentId(input.projectId);
       const amountPaise = Math.round(Number(input.amountPaise) || 0);
-      if (!projectId || amountPaise < 100) {
+      if (amountPaise < 100) {
         throw new BackendHttpError(400, 'INVALID_AMOUNT', 'Minimum payment amount is INR 1.00.');
       }
 
       const authorIds = await resolveLinkedAuthorIds(actor);
-      const projSnap = await db.getDoc(`projects/${projectId}`);
-      if (!projSnap.exists || !authorIds.includes(projSnap.data()?.authorId)) {
-        throw new BackendHttpError(403, 'FORBIDDEN_PROJECT', 'You do not have access to this book.');
+      const rawProjectId = input.projectId ? documentId(input.projectId) : '';
+      const rawAgreementId = input.agreementId ? documentId(input.agreementId) : '';
+
+      let targetProjectId = rawProjectId;
+      let targetAgreementId = rawAgreementId;
+      let targetAuthorId = '';
+      let bookTitle = 'Book Publishing Package';
+      let packageAgreedPaise = Math.max(0, Math.round(Number(input.packageAgreedPaise) || 0));
+
+      if (rawProjectId) {
+        const projSnap = await db.getDoc(`projects/${rawProjectId}`);
+        if (projSnap.exists) {
+          const proj = projSnap.data();
+          if (!authorIds.includes(proj.authorId)) {
+            throw new BackendHttpError(
+              403,
+              'FORBIDDEN_PROJECT',
+              'You do not have access to this book.',
+            );
+          }
+          targetAuthorId = proj.authorId;
+          bookTitle = proj.title || bookTitle;
+          if (!targetAgreementId && proj.financeAgreementId) {
+            targetAgreementId = proj.financeAgreementId;
+          }
+        }
       }
-      const project = projSnap.data();
+
+      if (!targetAuthorId && rawAgreementId) {
+        const [reqSnap, settingsSnap] = await Promise.all([
+          db.getDoc(`publishing_requests/${rawAgreementId}`),
+          db.getDoc(SETTINGS_PATH),
+        ]);
+        if (!reqSnap.exists) {
+          throw new BackendHttpError(404, 'AGREEMENT_NOT_FOUND', 'Agreement not found.');
+        }
+        const reqDoc = reqSnap.data();
+        const actorEmail = str(actor.email, 160).toLowerCase();
+        const reqEmail = str(reqDoc.authorEmail, 160).toLowerCase();
+        const ownsAgreement =
+          (reqDoc.authorUid && reqDoc.authorUid === actor.uid) ||
+          (reqDoc.authorId && authorIds.includes(reqDoc.authorId)) ||
+          (!reqDoc.authorUid && actorEmail && actorEmail === reqEmail);
+
+        if (!ownsAgreement) {
+          throw new BackendHttpError(
+            403,
+            'FORBIDDEN_AGREEMENT',
+            'You do not have access to this agreement.',
+          );
+        }
+        if (!reqDoc.agreementExecuted) {
+          throw new BackendHttpError(
+            409,
+            'AGREEMENT_NOT_SIGNED',
+            'Please sign the publishing agreement first before paying.',
+          );
+        }
+
+        targetProjectId = reqDoc.projectId
+          ? documentId(reqDoc.projectId)
+          : deriveProjectIdFromAgreement(rawAgreementId);
+        targetAuthorId = reqDoc.authorId || authorIds[0] || `AUTH-${actor.uid.slice(0, 8)}`;
+        bookTitle = reqDoc.bookTitle || bookTitle;
+
+        if (!packageAgreedPaise) {
+          const defGst = settingsSnap.exists
+            ? settingsSnap.data()?.defaultGstMode
+            : DEFAULT_SETTINGS.defaultGstMode;
+          const gstMode = resolvePlanGstMode(
+            reqDoc.selectedPlanSnapshot?.planId || reqDoc.selectedPlanSnapshot?.planName,
+            defGst,
+          );
+          packageAgreedPaise = computeGrossPackagePaise(reqDoc.agreedTotalPaise, gstMode);
+        }
+      }
+
+      if (!targetProjectId || !targetAuthorId) {
+        throw new BackendHttpError(
+          400,
+          'PAYMENT_TARGET_MISSING',
+          'Select a signed agreement or active book project to make a payment.',
+        );
+      }
 
       const authHeader = Buffer.from(`${creds.keyId}:${creds.keySecret}`).toString('base64');
-      const receipt = `ast_${projectId.slice(-10)}_${Date.now().toString(36)}`;
+      const receipt = `ast_${targetProjectId.slice(-10)}_${Date.now().toString(36)}`;
       const upstream = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
         headers: {
@@ -521,26 +950,36 @@ export function createRazorpayAndInvoiceService({
           currency: 'INR',
           receipt,
           notes: {
-            projectId,
-            authorId: project.authorId,
-            bookTitle: str(project.title, 120),
+            projectId: targetProjectId,
+            ...(targetAgreementId ? { agreementId: targetAgreementId } : {}),
+            authorId: targetAuthorId,
+            authorUid: actor.uid,
+            bookTitle: str(bookTitle, 120),
           },
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!upstream.ok) {
-        throw new BackendHttpError(502, 'RAZORPAY_ORDER_FAILED', 'Unable to initiate Razorpay order.');
+        throw new BackendHttpError(
+          502,
+          'RAZORPAY_ORDER_FAILED',
+          'Unable to initiate Razorpay order.',
+        );
       }
       const order = await upstream.json();
 
       await db.runTransaction(async (tx) => {
         tx.set(`${ORDERS_COLLECTION}/${documentId(order.id)}`, {
           orderId: order.id,
-          projectId,
-          authorId: project.authorId,
+          projectId: targetProjectId,
+          ...(targetAgreementId ? { agreementId: targetAgreementId } : {}),
+          authorId: targetAuthorId,
+          authorUid: actor.uid,
+          bookTitle,
           amountPaise,
-          packageAgreedPaise: Number(input.packageAgreedPaise) || 0,
+          packageAgreedPaise,
+          paymentMode: creds.mode,
           status: 'created',
           createdAt: nowIso(),
         });
@@ -548,10 +987,13 @@ export function createRazorpayAndInvoiceService({
 
       return {
         keyId: creds.keyId,
+        mode: creds.mode,
         orderId: order.id,
+        projectId: targetProjectId,
+        ...(targetAgreementId ? { agreementId: targetAgreementId } : {}),
         amountPaise,
         currency: 'INR',
-        bookTitle: project.title,
+        bookTitle,
       };
     },
 
@@ -563,12 +1005,20 @@ export function createRazorpayAndInvoiceService({
       const signature = str(input.razorpay_signature, 200);
 
       if (!orderId || !paymentId || !signature) {
-        throw new BackendHttpError(400, 'MISSING_PAYMENT_PROOF', 'Incomplete Razorpay confirmation.');
+        throw new BackendHttpError(
+          400,
+          'MISSING_PAYMENT_PROOF',
+          'Incomplete Razorpay confirmation.',
+        );
       }
 
       const valid = verifyHmacHex(`${orderId}|${paymentId}`, creds.keySecret, signature);
       if (!valid) {
-        throw new BackendHttpError(400, 'INVALID_SIGNATURE', 'Razorpay signature verification failed.');
+        throw new BackendHttpError(
+          400,
+          'INVALID_SIGNATURE',
+          'Razorpay signature verification failed.',
+        );
       }
 
       const orderSnap = await db.getDoc(`${ORDERS_COLLECTION}/${documentId(orderId)}`);
@@ -580,9 +1030,12 @@ export function createRazorpayAndInvoiceService({
       return commitPaymentAndIssueInvoice({
         txId: `RZP-${paymentId.replace(/[^A-Za-z0-9]/g, '')}`,
         projectId: orderDoc.projectId,
+        agreementId: orderDoc.agreementId,
+        authorUidHint: orderDoc.authorUid || actor.uid,
         amountPaise: orderDoc.amountPaise,
         packageAgreedPaise: orderDoc.packageAgreedPaise || undefined,
         method: 'razorpay_online',
+        paymentMode: orderDoc.paymentMode || creds.mode,
         referenceId: paymentId,
         razorpayOrderId: orderId,
         paidAt: nowIso(),
@@ -600,16 +1053,23 @@ export function createRazorpayAndInvoiceService({
       }
       const event = JSON.parse(rawBodyText);
       const entity = event?.payload?.payment?.entity;
-      if (event?.event === 'payment.captured' && entity?.order_id && entity?.id) {
+      if (
+        (event?.event === 'payment.captured' || event?.event === 'order.paid') &&
+        entity?.order_id &&
+        entity?.id
+      ) {
         const orderSnap = await db.getDoc(`${ORDERS_COLLECTION}/${documentId(entity.order_id)}`);
         if (orderSnap.exists) {
           const orderDoc = orderSnap.data();
           await commitPaymentAndIssueInvoice({
             txId: `RZP-${String(entity.id).replace(/[^A-Za-z0-9]/g, '')}`,
             projectId: orderDoc.projectId,
+            agreementId: orderDoc.agreementId,
+            authorUidHint: orderDoc.authorUid,
             amountPaise: Number(entity.amount) || orderDoc.amountPaise,
             packageAgreedPaise: orderDoc.packageAgreedPaise || undefined,
             method: 'razorpay_online',
+            paymentMode: orderDoc.paymentMode || creds.mode,
             referenceId: entity.id,
             razorpayOrderId: entity.order_id,
             paidAt: nowIso(),

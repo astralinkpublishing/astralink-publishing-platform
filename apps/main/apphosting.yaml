@@ -27,6 +27,17 @@ env:
   # - variable: ASTRALINK_BREVO_SENDER_EMAIL
   #   value: "Astralink Publishing <noreply@astralink.in>"
   #   availability: [RUNTIME]
+  # Universal Razorpay Checkout (Test Mode for all accounts: use rzp_test_... keys; switch to rzp_live_... when going live):
+  # - variable: RAZORPAY_KEY_ID
+  #   secret: RAZORPAY_KEY_ID
+  #   availability: [RUNTIME]
+  # - variable: RAZORPAY_KEY_SECRET
+  #   secret: RAZORPAY_KEY_SECRET
+  #   availability: [RUNTIME]
+  # Optional Razorpay Webhook backup secret (URL: https://astralink.in/api/v1/webhooks/razorpay, Event: payment.captured):
+  # - variable: RAZORPAY_WEBHOOK_SECRET
+  #   secret: RAZORPAY_WEBHOOK_SECRET
+  #   availability: [RUNTIME]
   # Safe non-secret Firebase defaults (derived from existing config)
   - variable: FIREBASE_PROJECT_ID
     value: spartan-monument-v7cdj

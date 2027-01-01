@@ -394,6 +394,7 @@ export default function AuthorPortal({
     () => readPreviewFinanceLedger().packageOverridesPaise,
   );
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [razorpayMode, setRazorpayMode] = useState<'test' | 'live' | 'unconfigured'>('unconfigured');
   const [payingOnline, setPayingOnline] = useState(false);
   const [myChallengeEntries, setMyChallengeEntries] = useState<ChallengeParticipantEntry[]>(() =>
     readPreviewChallengeEntries(),
@@ -615,6 +616,7 @@ export default function AuthorPortal({
       setAuthorInvoiceSettings(localLedger.settings);
       setAuthorPackageOverrides(localLedger.packageOverridesPaise);
       setRazorpayConfigured(false);
+      setRazorpayMode('unconfigured');
       return;
     }
     let alive = true;
@@ -632,6 +634,7 @@ export default function AuthorPortal({
         }
         setAuthorPackageOverrides(res.packageOverridesPaise ?? {});
         setRazorpayConfigured(Boolean(res.razorpayConfigured));
+        setRazorpayMode(res.razorpayMode ?? (res.razorpayConfigured ? 'live' : 'unconfigured'));
       })
       .catch(() => undefined);
     return () => {
@@ -640,7 +643,8 @@ export default function AuthorPortal({
   }, [connected, isAdminPreview, publishingApi, nav, effectiveAuthor.id]);
 
   async function handlePayPackageDue(params: {
-    projectId: string;
+    projectId?: string;
+    agreementId?: string;
     amountPaise: number;
     packageAgreedPaise?: number;
   }) {
@@ -696,9 +700,14 @@ export default function AuthorPortal({
                         ...prev.filter((t) => t.id !== verified.transaction.id),
                       ]);
                     }
+                    const nextProjId = verified?.projectId || order.projectId;
+                    if (nextProjId) {
+                      setOpenBookId(nextProjId);
+                    }
                     setNotice(
-                      `Payment verified — Invoice ${verified?.invoice?.invoiceNumber ?? ''} is ready to download below.`,
+                      `Payment verified — Invoice ${verified?.invoice?.invoiceNumber ?? ''} is ready & Step 4 (Project) is unlocked.`,
                     );
+                    void refreshConnectedAgreements();
                     onRefresh?.();
                     resolve();
                   })
@@ -724,10 +733,13 @@ export default function AuthorPortal({
       }
 
       // Preview / Demo Mode instant payment + GST invoice generation
+      const previewProjectId =
+        params.projectId ||
+        (params.agreementId ? `PRJ-${params.agreementId}` : `PRJ-DEMO-${Date.now().toString(36)}`);
       const targetProj =
-        scoped.books.find((b) => b.id === params.projectId) ??
+        scoped.books.find((b) => b.id === previewProjectId) ??
         ({
-          id: params.projectId,
+          id: previewProjectId,
           authorId: effectiveAuthor.id,
           title: 'Book Project',
           plan: { name: 'Infinity' },
@@ -2520,6 +2532,25 @@ export default function AuthorPortal({
                     onSignAgreement={onSignAgreement}
                     onOpenProfile={profilePendingCount > 0 ? () => navigatePortal('profile') : undefined}
                     onOpenPaymentsAndDocs={() => navigatePortal('payments')}
+                    razorpayConfigured={razorpayConfigured}
+                    razorpayMode={razorpayMode}
+                    payingOnline={payingOnline}
+                    planGstMode={authorInvoiceSettings.defaultGstMode}
+                    authorGstInvoices={authorGstInvoices}
+                    authorFinanceTransactions={authorFinanceTransactions}
+                    packageOverridesPaise={authorPackageOverrides}
+                    onPayPackageDue={handlePayPackageDue}
+                    onDownloadGstInvoice={async (inv) => {
+                      setDownloadingId(inv.id);
+                      setError('');
+                      try {
+                        await downloadGstInvoicePdf(inv, authorInvoiceSettings);
+                      } catch {
+                        setError('Unable to download GST invoice PDF.');
+                      } finally {
+                        setDownloadingId('');
+                      }
+                    }}
                     onProductionLoaded={handleProductionLoaded}
                     onError={setError}
                     onNotice={setNotice}
@@ -2630,6 +2661,8 @@ export default function AuthorPortal({
                 authorFinanceTransactions={authorFinanceTransactions}
                 packageOverridesPaise={authorPackageOverrides}
                 razorpayConfigured={razorpayConfigured}
+                razorpayMode={razorpayMode}
+                planGstMode={authorInvoiceSettings.defaultGstMode}
                 payingOnline={payingOnline}
                 onPayPackageDue={handlePayPackageDue}
                 onDownloadGstInvoice={async (inv) => {

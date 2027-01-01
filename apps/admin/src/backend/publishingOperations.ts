@@ -903,17 +903,22 @@ export class PublishingOperationsAdapter {
       settings: import('../features/finance/financeBillingModel').FinanceInvoiceSettings;
       packageOverridesPaise: Record<string, number>;
       razorpayConfigured: boolean;
+      razorpayMode?: 'test' | 'live' | 'unconfigured';
     }>('/author-portal/invoices');
   }
 
   createMyRazorpayOrder(input: {
-    projectId: string;
+    projectId?: string;
+    agreementId?: string;
     amountPaise: number;
     packageAgreedPaise?: number;
   }) {
     return this.request<{
       keyId: string;
+      mode?: 'test' | 'live' | 'unconfigured';
       orderId: string;
+      projectId: string;
+      agreementId?: string;
       amountPaise: number;
       currency: 'INR';
       bookTitle: string;
@@ -928,6 +933,8 @@ export class PublishingOperationsAdapter {
     return this.request<{
       transaction: import('../features/finance/financeBillingModel').FinancePaymentTransaction;
       invoice: import('../features/finance/financeBillingModel').FinanceGstInvoiceRecord;
+      projectId?: string;
+      replayed?: boolean;
     }>('/author-portal/payments/verify', 'POST', input);
   }
 

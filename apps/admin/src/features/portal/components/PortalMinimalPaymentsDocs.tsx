@@ -69,9 +69,12 @@ export interface PortalMinimalPaymentsDocsProps {
   authorFinanceTransactions?: readonly FinancePaymentTransaction[];
   packageOverridesPaise?: Record<string, number>;
   razorpayConfigured?: boolean;
+  razorpayMode?: 'test' | 'live' | 'unconfigured';
+  planGstMode?: 'exclusive_18' | 'inclusive_18' | 'non_gst';
   payingOnline?: boolean;
   onPayPackageDue?: (params: {
-    projectId: string;
+    projectId?: string;
+    agreementId?: string;
     amountPaise: number;
     packageAgreedPaise?: number;
   }) => Promise<void>;
@@ -120,6 +123,8 @@ export default function PortalMinimalPaymentsDocs({
   authorFinanceTransactions = [],
   packageOverridesPaise = {},
   razorpayConfigured = false,
+  razorpayMode = 'unconfigured',
+  planGstMode = 'exclusive_18',
   payingOnline = false,
   onPayPackageDue,
   onDownloadGstInvoice,
@@ -264,36 +269,49 @@ export default function PortalMinimalPaymentsDocs({
   }, [connected, publishingApi, executedConnectedReviews]);
 
   const activePayBookId =
-    (connected ? liveSummary?.projectId || selectedConnectedPaymentBook?.id : undefined) ||
+    (connected
+      ? liveSummary?.projectId ||
+        selectedConnectedPaymentBook?.id ||
+        (selectedPaymentReview?.agreementId
+          ? `PRJ-${selectedPaymentReview.agreementId.replace(/^(?:REQ|AGR)-/i, '')}`.slice(0, 64)
+          : '')
+      : undefined) ||
     selectedFinance?.projectId ||
     '';
 
+  const activeAgreementId = connected ? selectedPaymentReview?.agreementId || '' : '';
+
   const phase3bPaidForBook = useMemo(
     () =>
-      activePayBookId
+      activePayBookId || activeAgreementId
         ? authorFinanceTransactions
-            .filter((t) => t.projectId === activePayBookId)
+            .filter(
+              (t) =>
+                (activePayBookId && t.projectId === activePayBookId) ||
+                (activeAgreementId && t.agreementId === activeAgreementId),
+            )
             .reduce((s, t) => s + t.amountPaise, 0)
         : authorFinanceTransactions.reduce((s, t) => s + t.amountPaise, 0),
-    [activePayBookId, authorFinanceTransactions],
+    [activePayBookId, activeAgreementId, authorFinanceTransactions],
   );
 
   const displayBalance = useMemo(() => {
     if (connected) {
       if (!liveSummary && authorFinanceTransactions.length === 0) return null;
-      const baseAgreed =
-        (activePayBookId ? packageOverridesPaise[activePayBookId] : undefined) ??
-        liveSummary?.agreedPaise ??
-        0;
+      const overrideGross = activePayBookId ? packageOverridesPaise[activePayBookId] : undefined;
+      const rawAgreed = liveSummary?.agreedPaise ?? 0;
+      const grossFromAgreement =
+        !liveSummary?.projectId && rawAgreed > 0 && planGstMode === 'exclusive_18'
+          ? rawAgreed + Math.round(rawAgreed * 0.18)
+          : rawAgreed;
+      const baseAgreed = overrideGross ?? grossFromAgreement;
       const paid = Math.max(liveSummary?.paidPaise ?? 0, phase3bPaidForBook);
       const total = Math.max(baseAgreed, paid);
-      const due =
-        liveSummary && phase3bPaidForBook === 0
-          ? liveSummary.outstandingPaise
-          : Math.max(0, total - paid);
+      const due = Math.max(0, total - paid);
       return {
         loading: Boolean(liveSummary?.loading),
-        projectId: activePayBookId,
+        projectId: liveSummary?.projectId || selectedConnectedPaymentBook?.id || '',
+        agreementId: activeAgreementId,
         bookTitle:
           liveSummary?.bookTitle ||
           selectedConnectedPaymentBook?.title ||
@@ -317,6 +335,7 @@ export default function PortalMinimalPaymentsDocs({
     return {
       loading: false,
       projectId: activePayBookId,
+      agreementId: '',
       bookTitle: selectedFinance?.bookTitle || 'Publishing Package',
       totalPaise: total,
       paidPaise: paid,
@@ -328,6 +347,8 @@ export default function PortalMinimalPaymentsDocs({
     liveSummary,
     authorFinanceTransactions.length,
     activePayBookId,
+    activeAgreementId,
+    planGstMode,
     packageOverridesPaise,
     phase3bPaidForBook,
     selectedConnectedPaymentBook,
@@ -479,7 +500,9 @@ export default function PortalMinimalPaymentsDocs({
     if (!onPayPackageDue || !displayBalance) return;
     const targetProjectId =
       displayBalance.projectId || selectedConnectedPaymentBook?.id || '';
-    if (!targetProjectId) return;
+    const targetAgreementId =
+      displayBalance.agreementId || selectedPaymentReview?.agreementId || '';
+    if (!targetProjectId && !targetAgreementId) return;
 
     setPayFieldErr('');
     const targetPaise =
@@ -497,7 +520,8 @@ export default function PortalMinimalPaymentsDocs({
     }
 
     await onPayPackageDue({
-      projectId: targetProjectId,
+      projectId: targetProjectId || undefined,
+      agreementId: targetAgreementId || undefined,
       amountPaise: targetPaise,
       packageAgreedPaise: displayBalance.totalPaise || undefined,
     });
@@ -519,6 +543,11 @@ export default function PortalMinimalPaymentsDocs({
             <h1 className="text-sm font-semibold text-[#0F172A]">
               {displayBalance ? displayBalance.bookTitle : 'Payments'}
             </h1>
+            {razorpayMode === 'test' && (
+              <span className="rounded-full border border-[#FDBA74] bg-[#FFF4EC] px-2.5 py-0.5 text-[11px] font-bold text-[#9A3412]">
+                Razorpay Test Mode
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -554,6 +583,15 @@ export default function PortalMinimalPaymentsDocs({
         </div>
 
         <div className="p-5 space-y-4" data-testid="author-portal-finance">
+          {razorpayMode === 'test' && (
+            <div className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2.5 text-xs text-[#9A3412]">
+              <strong>Test Mode Active (All Accounts):</strong> In the Razorpay popup, choose UPI and enter{' '}
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">
+                success@razorpay
+              </code>{' '}
+              (or use a test card) to verify online checkout and GST invoice generation without real charges.
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 tabular-nums sm:grid-cols-3">
             <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3.5">
               <div className="text-xs font-medium text-[#64748B]">Total Amount</div>
@@ -587,12 +625,12 @@ export default function PortalMinimalPaymentsDocs({
             displayBalance.duePaise > 0 &&
             (((!connected || razorpayConfigured) &&
               onPayPackageDue &&
-              Boolean(displayBalance.projectId)) ||
+              Boolean(displayBalance.projectId || displayBalance.agreementId)) ||
               Boolean(displayBalance.checkoutUrl)) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] bg-[#EEF3FB]/60 p-3.5">
                 {(!connected || razorpayConfigured) &&
                 onPayPackageDue &&
-                displayBalance.projectId ? (
+                (displayBalance.projectId || displayBalance.agreementId) ? (
                   <>
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex rounded-xl bg-white p-1 ring-1 ring-[#CBD5E1]">
@@ -642,7 +680,7 @@ export default function PortalMinimalPaymentsDocs({
                       leadingIcon={<CreditCard className="size-3.5" />}
                       onClick={() => void triggerQuickPay()}
                     >
-                      Pay Now
+                      {razorpayMode === 'test' ? 'Pay Now (Test Mode)' : 'Pay Now'}
                     </Button>
                   </>
                 ) : displayBalance.checkoutUrl ? (

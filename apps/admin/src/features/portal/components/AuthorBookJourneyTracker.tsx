@@ -33,7 +33,11 @@ import type { Author } from '../../authors/crmModel';
 import type { AgreementState, DemoAgreement } from '../../agreements/agreementModel';
 import type { OpsState } from '../../books/distributionModel';
 import type { AuthorPortalFinanceRecord } from '../../finance/financeModel';
-import { formatInrPaise } from '../../finance/financeModel';
+import type {
+  FinanceGstInvoiceRecord,
+  FinancePaymentTransaction,
+} from '../../finance/financeBillingModel';
+import type { PlanGstMode } from '../../plans/planCatalogModel';
 import {
   PLATFORM_DEFINITIONS,
   resolveEffectiveIsbnEditions,
@@ -47,7 +51,6 @@ import {
 import type { Project } from '../../projects/projectModel';
 import { ConnectedSubmissionWorkspace } from '../../submissions/components/ConnectedSubmissions';
 import AgreementPaymentSummaryPanel from '../../commercial/components/AgreementPaymentSummaryPanel';
-import AuthorPaymentBalance from '../../commercial/components/AuthorPaymentBalance';
 import AgreementPdfPreview from '../../agreements/AgreementPdfPreview';
 import type { CanonicalAgreementPdfInput } from '../../agreements/agreementPdf';
 import { AGREEMENT_PREAMBLE_TEXT, DEFAULT_AGREEMENT_CLAUSES } from '../../agreements/agreementModel';
@@ -123,6 +126,20 @@ export interface AuthorBookJourneyTrackerProps {
   onOpenProfile?: () => void;
   onOpenPaymentsAndDocs?: () => void;
   onOpenRoyalties?: () => void;
+  razorpayConfigured?: boolean;
+  razorpayMode?: 'test' | 'live' | 'unconfigured';
+  payingOnline?: boolean;
+  planGstMode?: PlanGstMode;
+  authorGstInvoices?: readonly FinanceGstInvoiceRecord[];
+  authorFinanceTransactions?: readonly FinancePaymentTransaction[];
+  packageOverridesPaise?: Record<string, number>;
+  onPayPackageDue?: (params: {
+    projectId?: string;
+    agreementId?: string;
+    amountPaise: number;
+    packageAgreedPaise?: number;
+  }) => Promise<void>;
+  onDownloadGstInvoice?: (invoice: FinanceGstInvoiceRecord) => void;
   onProductionLoaded?: (projectId: string, state: BookProductionState) => void;
   onError?: (msg: string) => void;
   onNotice?: (msg: string) => void;
@@ -825,6 +842,15 @@ export default function AuthorBookJourneyTracker({
   onOpenProfile,
   onOpenPaymentsAndDocs,
   onOpenRoyalties,
+  razorpayConfigured = false,
+  razorpayMode = 'unconfigured',
+  payingOnline = false,
+  planGstMode = 'exclusive_18',
+  authorGstInvoices = [],
+  authorFinanceTransactions = [],
+  packageOverridesPaise = {},
+  onPayPackageDue,
+  onDownloadGstInvoice,
   onProductionLoaded,
   onError,
   onNotice,
@@ -860,6 +886,9 @@ export default function AuthorBookJourneyTracker({
   const [resubmitError, setResubmitError] = useState('');
 
   const step3Ref = useRef<HTMLElement>(null);
+  const [step3PayMode, setStep3PayMode] = useState<'full' | 'partial'>('full');
+  const [step3PartialRupees, setStep3PartialRupees] = useState('');
+  const [step3PayErr, setStep3PayErr] = useState('');
 
   useEffect(() => {
     setResubmitName(request?.authorName ?? author.name ?? '');
@@ -988,6 +1017,79 @@ export default function AuthorBookJourneyTracker({
 
   const title =
     project?.title || reviewSummary?.bookTitle || request?.bookTitle || activeAgreement?.snapshot?.title || 'New Book';
+
+  const derivedTargetProjectId = useMemo(() => {
+    if (project?.id) return project.id;
+    if (paymentSummary?.projectId) return paymentSummary.projectId;
+    if (request?.projectId) return request.projectId;
+    if (effectiveAgreementId) {
+      return `PRJ-${effectiveAgreementId.replace(/^(?:REQ|AGR)-/i, '')}`.slice(0, 64);
+    }
+    return '';
+  }, [project?.id, paymentSummary?.projectId, request?.projectId, effectiveAgreementId]);
+
+  const bookInvoices = useMemo(
+    () =>
+      authorGstInvoices.filter(
+        (inv) =>
+          (derivedTargetProjectId && inv.projectId === derivedTargetProjectId) ||
+          (effectiveAgreementId && inv.agreementId === effectiveAgreementId),
+      ),
+    [authorGstInvoices, derivedTargetProjectId, effectiveAgreementId],
+  );
+
+  const bookTxPaidPaise = useMemo(
+    () =>
+      authorFinanceTransactions
+        .filter(
+          (t) =>
+            (derivedTargetProjectId && t.projectId === derivedTargetProjectId) ||
+            (effectiveAgreementId && t.agreementId === effectiveAgreementId),
+        )
+        .reduce((sum, t) => sum + t.amountPaise, 0),
+    [authorFinanceTransactions, derivedTargetProjectId, effectiveAgreementId],
+  );
+
+  const step3GrossTotalPaise = useMemo(() => {
+    const override = derivedTargetProjectId ? packageOverridesPaise[derivedTargetProjectId] : undefined;
+    if (override && override > 0) return override;
+    const netBase = snapshot.agreedTotalPaise;
+    if (netBase <= 0) return 0;
+    if (planGstMode === 'exclusive_18') {
+      return netBase + Math.round(netBase * 0.18);
+    }
+    return netBase;
+  }, [derivedTargetProjectId, packageOverridesPaise, snapshot.agreedTotalPaise, planGstMode]);
+
+  const step3PaidPaise = Math.max(snapshot.paidPaise, bookTxPaidPaise);
+  const step3DuePaise = Math.max(0, step3GrossTotalPaise - step3PaidPaise);
+  const step3PaidDone =
+    snapshot.paymentDone || (step3GrossTotalPaise > 0 && step3DuePaise === 0);
+  const step3Partial = !step3PaidDone && step3PaidPaise > 0 && step3DuePaise > 0;
+
+  async function handleStep3PayNow() {
+    if (!onPayPackageDue) return;
+    setStep3PayErr('');
+    const targetPaise =
+      step3PayMode === 'full' && step3DuePaise > 0
+        ? step3DuePaise
+        : Math.round((Number(step3PartialRupees) || 0) * 100);
+    if (targetPaise < 100) {
+      setStep3PayErr('Enter at least ₹1.');
+      return;
+    }
+    if (step3DuePaise > 0 && targetPaise > step3DuePaise) {
+      setStep3PayErr('Amount cannot exceed pending dues.');
+      return;
+    }
+    await onPayPackageDue({
+      projectId: project?.id || paymentSummary?.projectId || undefined,
+      agreementId: effectiveAgreementId || undefined,
+      amountPaise: targetPaise,
+      packageAgreedPaise: step3GrossTotalPaise || undefined,
+    });
+    setStep3PartialRupees('');
+  }
 
   async function handleDownloadSignedPdf() {
     if (pdfBusy) return;
@@ -1196,14 +1298,18 @@ export default function AuthorBookJourneyTracker({
             id: 'payment',
             number: 3,
             label: 'Payments & GST Invoice',
-            sublabel: snapshot.paymentDone
-              ? 'Paid'
-              : !snapshot.agreementDone
-                ? '₹0 Due Before E-Sign'
-                : snapshot.paymentSummaryLabel,
-            state: snapshot.paymentDone
+            sublabel: step3PaidDone
+              ? 'Paid · GST Invoice Ready'
+              : step3Partial
+                ? `${formatPaise(step3DuePaise)} Pending`
+                : !snapshot.agreementDone
+                  ? '₹0 Due Before E-Sign'
+                  : step3DuePaise > 0
+                    ? `${formatPaise(step3DuePaise)} Payable`
+                    : snapshot.paymentSummaryLabel,
+            state: step3PaidDone
               ? 'done'
-              : snapshot.paymentPartial
+              : step3Partial
                 ? 'warning'
                 : snapshot.agreementDone
                   ? 'active'
@@ -1594,7 +1700,7 @@ export default function AuthorBookJourneyTracker({
       )}
 
       {/* ================================================================ */}
-      {/* TAB 3 PANEL: PAYMENTS & GST INVOICE                              */}
+      {/* TAB 3 PANEL: PAYMENTS & GST INVOICE (UNIVERSAL TEST/LIVE RZP)    */}
       {/* ================================================================ */}
       {activeMajorTab === 'payment' && (
         <section
@@ -1606,9 +1712,9 @@ export default function AuthorBookJourneyTracker({
               <MajorIconBadge
                 icon={ReceiptIndianRupee}
                 state={
-                  snapshot.paymentDone
+                  step3PaidDone
                     ? 'done'
-                    : snapshot.paymentPartial
+                    : step3Partial
                       ? 'partial'
                       : snapshot.agreementDone
                         ? 'active'
@@ -1616,12 +1722,27 @@ export default function AuthorBookJourneyTracker({
                 }
               />
               <div>
-                <h2 className="text-sm font-semibold text-[#0F172A]">3. Payments &amp; GST Invoice</h2>
-                <p className="text-xs text-[#64748B]">{snapshot.paymentSummaryLabel}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-[#0F172A]">
+                    3. Payments &amp; GST Invoice
+                  </h2>
+                  {razorpayMode === 'test' && (
+                    <span className="rounded-full border border-[#FDBA74] bg-[#FFF4EC] px-2.5 py-0.5 text-[11px] font-bold text-[#9A3412]">
+                      Razorpay Test Mode
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#64748B]">
+                  {step3PaidDone
+                    ? 'Payment complete · GST Invoice ready'
+                    : step3Partial
+                      ? `${formatPaise(step3PaidPaise)} Paid · ${formatPaise(step3DuePaise)} Pending`
+                      : snapshot.paymentSummaryLabel}
+                </p>
               </div>
             </div>
-            {snapshot.paymentDone ? (
-              <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#116344]">
+            {step3PaidDone ? (
+              <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-semibold text-[#166534]">
                 Paid
               </span>
             ) : !snapshot.agreementDone ? (
@@ -1631,12 +1752,16 @@ export default function AuthorBookJourneyTracker({
             ) : null}
           </div>
 
-          <div className="p-4 sm:p-5">
+          <div className="p-4 sm:p-5 space-y-4">
             {!snapshot.agreementDone ? (
               <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-4 text-xs leading-relaxed text-[#166534]">
                 <strong>No payment is required right now (₹0 due today).</strong> Complete Step 2 (Agreement &amp; E-Sign) first; payment options and automated 18% GST invoices unlock here immediately after signing.
               </div>
-            ) : isConnectedApi && publishingApi && effectiveAgreementId ? (
+            ) : snapshot.agreedTotalPaise === 0 &&
+              (request?.isInternalTestRecord || paymentSummary?.paymentMode === 'zero_due_test') &&
+              isConnectedApi &&
+              publishingApi &&
+              effectiveAgreementId ? (
               <AgreementPaymentSummaryPanel
                 key={effectiveAgreementId}
                 compact
@@ -1647,38 +1772,165 @@ export default function AuthorBookJourneyTracker({
                 }}
                 sandboxApi={publishingApi}
               />
-            ) : financeRecord ? (
-              <div className="space-y-4">
-                <AuthorPaymentBalance
-                  agreed={financeRecord.agreedPaise}
-                  received={financeRecord.receivedPaise}
-                  outstanding={financeRecord.outstandingPaise}
-                />
-                {financeRecord.installments.length > 0 && (
-                  <ul className="divide-y divide-[#EEF2F6] text-[13.5px]">
-                    {financeRecord.installments.map((inst) => (
-                      <li key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                        <span>
-                          <strong>{inst.label}</strong>
-                          <span className="ml-2 text-[12.5px] text-[#64748B]">Due {inst.dueDate}</span>
-                        </span>
-                        <span className="font-semibold tabular-nums">
-                          {formatInrPaise(inst.amountPaise)} · {inst.status}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {onOpenPaymentsAndDocs && (
-                  <Button size="sm" variant="secondary" onClick={onOpenPaymentsAndDocs}>
-                    View GST Invoices &amp; Receipts
-                  </Button>
-                )}
-              </div>
             ) : (
-              <p className="text-[13px] text-[#64748B]">
-                Payment installments, Razorpay checkout, and GST invoices appear here once your agreement is executed.
-              </p>
+              <>
+                {razorpayMode === 'test' && (
+                  <div className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2.5 text-xs text-[#9A3412]">
+                    <strong>Test Mode Active (All Accounts):</strong> No real money is charged. In the Razorpay popup, choose UPI and enter{' '}
+                    <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">
+                      success@razorpay
+                    </code>{' '}
+                    (or any Razorpay test card) to test full/partial payment, GST invoice PDF, and instant Step 4 unlock.
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 tabular-nums sm:grid-cols-3">
+                  <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3">
+                    <div className="text-xs font-medium text-[#64748B]">
+                      Total Payable {planGstMode === 'non_gst' ? '(No GST)' : '(Incl. 18% GST)'}
+                    </div>
+                    <div className="mt-1 text-xl font-bold text-[#0F172A]">
+                      {formatPaise(step3GrossTotalPaise)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3">
+                    <div className="text-xs font-medium text-[#64748B]">Paid</div>
+                    <div className="mt-1 text-xl font-bold text-[#166534]">
+                      {formatPaise(step3PaidPaise)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#DCE4EF] bg-[#F8FAFC] px-4 py-3">
+                    <div className="text-xs font-medium text-[#64748B]">Pending Dues</div>
+                    <div
+                      className={cn(
+                        'mt-1 text-xl font-bold',
+                        step3DuePaise > 0 ? 'text-[#B45309]' : 'text-[#0A2A66]',
+                      )}
+                    >
+                      {formatPaise(step3DuePaise)}
+                    </div>
+                  </div>
+                </div>
+
+                {!isAdminPreview &&
+                  step3DuePaise > 0 &&
+                  onPayPackageDue &&
+                  (!connected || isDemoMode || razorpayConfigured) && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4EF] bg-[#EEF3FB]/60 p-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-xl bg-white p-1 ring-1 ring-[#CBD5E1]">
+                          <button
+                            type="button"
+                            onClick={() => setStep3PayMode('full')}
+                            className={cn(
+                              'rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
+                              step3PayMode === 'full'
+                                ? 'bg-[#0A2A66] text-white'
+                                : 'text-[#475569] hover:text-[#0F172A]',
+                            )}
+                          >
+                            Full ({formatPaise(step3DuePaise)})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStep3PayMode('partial')}
+                            className={cn(
+                              'rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
+                              step3PayMode === 'partial'
+                                ? 'bg-[#0A2A66] text-white'
+                                : 'text-[#475569] hover:text-[#0F172A]',
+                            )}
+                          >
+                            Partial
+                          </button>
+                        </div>
+
+                        {step3PayMode === 'partial' && (
+                          <input
+                            type="number"
+                            min={1}
+                            placeholder="₹ Amount"
+                            value={step3PartialRupees}
+                            onChange={(e) => setStep3PartialRupees(e.target.value)}
+                            className="h-9 w-36 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold tabular-nums text-[#0F172A]"
+                          />
+                        )}
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        loading={payingOnline}
+                        onClick={() => void handleStep3PayNow()}
+                      >
+                        {razorpayMode === 'test' ? 'Pay Now (Test Mode)' : 'Pay Now'}
+                      </Button>
+                    </div>
+                  )}
+
+                {connected && !isDemoMode && !razorpayConfigured && step3DuePaise > 0 && (
+                  <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#64748B]">
+                    Configure <code className="font-mono font-semibold">RAZORPAY_KEY_ID</code> and{' '}
+                    <code className="font-mono font-semibold">RAZORPAY_KEY_SECRET</code> on the server to enable online checkout for all accounts.
+                  </p>
+                )}
+
+                {step3PayErr && (
+                  <p role="alert" className="text-xs font-semibold text-[#991B1B]">
+                    {step3PayErr}
+                  </p>
+                )}
+
+                {bookInvoices.length > 0 && (
+                  <div className="overflow-hidden rounded-xl border border-[#DCE4EF]">
+                    <div className="bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#0F172A]">
+                      GST Tax Invoices &amp; Payment Receipts ({bookInvoices.length})
+                    </div>
+                    <ul className="divide-y divide-[#EEF2F6] bg-white text-xs">
+                      {bookInvoices.map((inv) => (
+                        <li
+                          key={inv.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+                        >
+                          <div>
+                            <strong className="font-semibold text-[#0F172A]">
+                              {inv.invoiceNumber}
+                            </strong>
+                            <span className="ml-2 text-[#64748B]">
+                              {formatPaise(inv.grandTotalPaise)} · {inv.issuedAt.slice(0, 10)}
+                            </span>
+                          </div>
+                          {onDownloadGstInvoice && !isAdminPreview && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              leadingIcon={<Download className="size-3.5" />}
+                              onClick={() => onDownloadGstInvoice(inv)}
+                            >
+                              Download GST Invoice PDF
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(step3PaidPaise > 0 || snapshot.projectUnlocked) && (
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setActiveMajorTab('project')}
+                    >
+                      Continue to 4. Project →
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
